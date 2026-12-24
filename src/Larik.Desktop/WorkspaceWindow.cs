@@ -1,4 +1,5 @@
 using Goo;
+using Goo.Widgets;
 using Larik.Editor;
 
 namespace Larik.Desktop;
@@ -23,6 +24,8 @@ internal sealed class WorkspaceWindow : Cell
     private LibraryView? library;
     private double split = 0.5;
     private bool outlining;
+    private bool splitting;
+    private bool beside = true;
 
     internal WorkspaceWindow(Launcher launcher)
     {
@@ -59,7 +62,7 @@ internal sealed class WorkspaceWindow : Cell
             }
         }
 
-        var window = new Window { Title = "Larik", Size = new LayoutSize(1200, 800), Root = new WorkspaceWindow(launcher) };
+        var window = new Window { Title = "Larik", Size = new LayoutSize(1200, 800), MinSize = new LayoutSize(900, 560), Root = new WorkspaceWindow(launcher) };
         picker.Window = window;
         launcher.Window = window;
         Goo.Application.Run(window);
@@ -84,7 +87,9 @@ internal sealed class WorkspaceWindow : Cell
         return 0;
     }
 
-    protected override Blob Build()
+    protected override Blob Build() => Theme.Scope(Look.Theme, Content, null!, "window");
+
+    private Blob Content()
     {
         if (launcher.Desk is not { } desk)
         {
@@ -100,62 +105,181 @@ internal sealed class WorkspaceWindow : Cell
             desk.Workspace.SaveStateChanged += Rebuild;
         }
 
-        var theme = desk.Theme;
-        var workspace = desk.Workspace;
-        var state = desk.Document is { } open
-            ? string.Join("  ", [commands!.SaveState, .. workspace.ModuleStatus(open)])
-            : "";
-        Blob center = outlining
-            ? OutlineView.Build(workspace, theme, desk.Refresh)
+        Blob center = outlining ? OutlineView.Build(desk.Workspace, desk.Refresh)
             : desk.Left is null
-            ? Kit.Label(desk, "This project has no document.")
-            : new Row(
-                EditorLayout.Body(desk.Left.CreateView(theme, styled: false), desk.Right!.CreateView(theme, styled: false), split, value =>
-                {
-                    split = value;
-                    Rebuild();
-                }),
-                side switch
-                {
-                    Side.Revise => revise!.View(),
-                    Side.Library => library!.View(launcher.Window),
-                    _ => InspectorView.Build(desk.Inspector!, theme, Rebuild),
-                })
+            ? new Column(new EmptyState("This project has no document", "Add one with the New document button above the binder."))
             {
                 FlexGrow = 1,
-                MinHeight = 0,
-            };
+                JustifyContent = JustifyContent.Center,
+            }
+            : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
         return new Column(
-            Kit.Line(
-                Kit.Press(desk, outlining ? "Editor" : "Outline", () =>
-                {
-                    outlining = !outlining;
-                    Rebuild();
-                }),
-                Kit.Press(desk, "Metadata", () => Show(Side.Metadata)),
-                Kit.Press(desk, "Revise", () => Show(Side.Revise)),
-                Kit.Press(desk, "Library", () => Show(Side.Library)),
-                Kit.Press(desk, "Close project", launcher.CloseAsync)),
-            commands!.View(),
-            new Row(binder!.View(), new Column(center) { FlexGrow = 1, MinWidth = 0, MinHeight = 0 })
+            Header(desk),
+            new Row(binder!.View(), new Column(center) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0 })
             {
                 FlexGrow = 1,
+                FlexBasis = 0,
                 MinHeight = 0,
             },
-            Kit.Label(desk, $"{state}  {desk.Message}"),
+            Footer(desk),
             Kit.Dialog(desk))
         {
             Width = Length.Percent(100),
             Height = Length.Percent(100),
-            BackgroundColor = theme.Canvas,
-            OnKeyDown = key => commands.Key(key) || revise!.Key(key),
+            BackgroundColor = desk.Theme.Canvas,
+            OnKeyDown = key => commands!.Key(key) || revise!.Key(key),
         };
     }
 
-    private void Show(Side chosen)
+    private Blob Header(Desk desk)
     {
-        side = chosen;
-        Rebuild();
+        void Flip(ref bool value)
+        {
+            value = !value;
+            Rebuild();
+        }
+
+        var writing = !outlining && desk.Left is not null;
+        return new Row(
+            new Text(desk.Workspace.Name)
+            {
+                FontSize = 15,
+                FontWeight = 600,
+                TextMaxLines = 1,
+                TextTrimming = TextTrimming.Ellipsis,
+                Width = 232,
+                FlexShrink = 0,
+            },
+            new ToggleGroup(
+                [new ToggleOption("write", "Write", null!, false), new ToggleOption("outline", "Outline", null!, false)],
+                outlining ? "outline" : "write",
+                id =>
+                {
+                    outlining = id == "outline";
+                    Rebuild();
+                })
+            {
+                Density = Density.Compact,
+                AccessibilityName = "View",
+            },
+            Kit.Picture(Icon.Undo, "Undo a change to the project", () => { _ = Kit.Run(desk, commands!.UndoAsync); }),
+            Kit.Picture(Icon.Redo, "Redo a change to the project", () => { _ = Kit.Run(desk, commands!.RedoAsync); }),
+            new Column { FlexGrow = 1 },
+            Kit.Picture(Icon.Columns, "Two views of the document", () => Flip(ref splitting), splitting, !writing),
+            Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside, !writing),
+            commands!.View())
+        {
+            Gap = 8,
+            Padding = new Edges(8, 14),
+            AlignItems = AlignItems.Center,
+            FlexShrink = 0,
+            BackgroundColor = Look.Panel,
+            BorderWidth = new Edges(0, 0, 1, 0),
+            BorderColor = Look.Border,
+        };
+    }
+
+    private Blob Editors(Desk desk)
+    {
+        // The text keeps a readable measure in a wide window.
+        Blob Page(EditorPane pane)
+        {
+            var view = pane.CreateView(desk.Theme, styled: false);
+            (view.FontSize, view.LineHeight, view.MaxWidth) = (17, 1.6, 760);
+            view.Padding = new Edges(28, 32);
+            view.Placeholder = "Start writing\u2026";
+            view.PlaceholderColor = desk.Theme.Secondary;
+            return new Row(view) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0, JustifyContent = JustifyContent.Center };
+        }
+
+        // A mounted editor cannot move to another parent, so one view is a split with nothing beside it.
+        return new Column(new SplitPane
+        {
+            First = Page(desk.Left!),
+            Second = splitting ? Page(desk.Right!) : new Column(),
+            Value = splitting ? split : 1,
+            Disabled = !splitting,
+            DividerStyle = splitting ? null! : new Style { Display = Display.None },
+            AccessibilityName = "Width of the two views",
+            OnChange = value =>
+            {
+                split = value;
+                Rebuild();
+            },
+        })
+        {
+            FlexGrow = 1,
+            FlexBasis = 0,
+            MinWidth = 0,
+            MinHeight = 0,
+        };
+    }
+
+    private Blob SidePanel(Desk desk) => new Column(
+        new Column(new ToggleGroup(
+            [.. Enum.GetValues<Side>().Select(s => new ToggleOption(s.ToString(), s.ToString(), null!, false))],
+            side.ToString(),
+            id =>
+            {
+                side = Enum.Parse<Side>(id);
+                Rebuild();
+            })
+        {
+            Stretch = true,
+            Density = Density.Compact,
+            AccessibilityName = "What the side panel shows",
+        })
+        {
+            Padding = 10,
+            FlexShrink = 0,
+        },
+        side switch
+        {
+            Side.Revise => revise!.View(),
+            Side.Library => library!.View(launcher.Window),
+            _ => InspectorView.Build(desk.Inspector!, desk.Theme, Rebuild),
+        })
+    {
+        Width = 320,
+        FlexShrink = 0,
+        MinHeight = 0,
+        BackgroundColor = Look.Panel,
+        BorderWidth = new Edges(0, 0, 0, 1),
+        BorderColor = Look.Border,
+    };
+
+    /// <summary>Whether everything is saved, the last message in full, and the length of the text.</summary>
+    private Blob Footer(Desk desk)
+    {
+        var failed = desk.Workspace.SaveFailure is not null;
+        var items = new List<Blob>
+        {
+            new Column { Width = 8, Height = 8, BorderRadius = 4, FlexShrink = 0, BackgroundColor = commands!.SaveColor },
+            new Text(commands.SaveState) { FontSize = 12, Color = failed ? Look.Bad : Look.Body },
+            new Text(desk.Message) { FontSize = 12, Color = Look.Muted, FlexGrow = 1, FlexBasis = 0, MinWidth = 0 },
+        };
+        if (desk.Document is { } open)
+        {
+            items.AddRange(desk.Workspace.ModuleStatus(open).Select(Kit.Muted));
+            var outline = desk.Workspace.Outline();
+            if (outline.Rows.FirstOrDefault(row => row.NodeId == open) is { } row)
+            {
+                items.Add(Kit.Muted($"{row.Own.Body:N0} words here"));
+            }
+
+            items.Add(Kit.Muted($"{outline.Manuscript.Body:N0} in the manuscript"));
+        }
+
+        return new Row([.. items])
+        {
+            Gap = 10,
+            Padding = new Edges(5, 14),
+            AlignItems = AlignItems.Center,
+            FlexShrink = 0,
+            BackgroundColor = Look.Panel,
+            BorderWidth = new Edges(1, 0, 0, 0),
+            BorderColor = Look.Border,
+        };
     }
 }
 

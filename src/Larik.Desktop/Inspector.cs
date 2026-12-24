@@ -1,4 +1,5 @@
 using Goo;
+using Goo.Widgets;
 using Larik.Editor;
 using Larik.Markdown;
 
@@ -81,34 +82,38 @@ internal static class InspectorView
 {
     public static Blob Build(Inspector inspector, EditorTheme theme, Action changed)
     {
-        Blob Label(string text) => new Text(text) { Color = theme.Body };
-
-        Blob Press(string text, Action action) => new Button(
+        Blob Press(string text, Action action, ButtonVariant variant = ButtonVariant.Outline) => Kit.Press(
+            text,
             () =>
             {
                 action();
                 changed();
             },
-            Label(text))
-        {
-            Padding = 6,
-            BorderRadius = 6,
-        };
+            variant);
 
-        var rows = new List<Blob> { Label($"Title: {string.Join(", ", inspector.Effective("title").Values)}") };
+        var sections = new List<Blob>
+        {
+            Kit.Section("Title", null, Kit.Label(string.Join(", ", inspector.Effective("title").Values))),
+        };
+        if (inspector.Blocks.Count == 0)
+        {
+            sections.Add(Kit.Section(
+                "Metadata", "This document has none. Fields written in its header or beside a paragraph appear here."));
+        }
+
         foreach (var block in inspector.Blocks)
         {
-            rows.Add(Label(block.Scope == MetadataScope.Document ? "Document" : $"Paragraph, line {block.Line}"));
+            var rows = new List<Blob>();
             if (block.Problem is { } problem)
             {
-                rows.Add(Label(problem));
+                rows.Add(new Banner(problem, Tone.Warning));
             }
 
             foreach (var field in block.Fields)
             {
                 if (block.Problem is not null)
                 {
-                    rows.Add(Label($"{field.Key}: {string.Join(", ", field.Values)}"));
+                    rows.Add(Kit.Label($"{field.Key}: {string.Join(", ", field.Values)}"));
                     continue;
                 }
 
@@ -120,9 +125,21 @@ internal static class InspectorView
 
                 // A list is typed with commas between its values.
                 var isList = field.Key == "tags" || field.Values.Count != 1;
-                rows.Add(Label(field.Key));
-                rows.Add(new TextEditor(box) { Color = theme.Body, CaretColor = theme.Accent, Height = 28 });
-                rows.Add(new Row(
+                rows.Add(Kit.Muted(isList ? $"{field.Key}, separated by commas" : field.Key));
+                rows.Add(new TextEditor(box)
+                {
+                    Color = theme.Body,
+                    CaretColor = theme.Accent,
+                    BackgroundColor = theme.Canvas,
+                    Height = 32,
+                    FlexShrink = 0,
+                    Padding = new Edges(6, 8),
+                    BorderWidth = 1,
+                    BorderColor = theme.Secondary,
+                    BorderRadius = 6,
+                    AccessibilityName = field.Key,
+                });
+                rows.Add(Kit.Line(
                     Press("Set", () =>
                     {
                         var text = box.Document.GetText();
@@ -133,24 +150,25 @@ internal static class InspectorView
                             inspector.Commit();
                         }
                     }),
-                    Press("Remove", () => inspector.Propose(block.Line, field.Key, null)))
-                {
-                    Gap = 6,
-                });
+                    Press("Remove", () => inspector.Propose(block.Line, field.Key, null), ButtonVariant.Ghost)));
             }
+
+            sections.Add(Kit.Section(
+                block.Scope == MetadataScope.Document ? "Document" : $"Paragraph, line {block.Line}", null, rows));
         }
 
         if (inspector.Proposed is { } proposed)
         {
-            rows.Add(Label(proposed.Summary));
-            rows.Add(new Row(Press("Confirm", () => inspector.Commit()), Press("Cancel", inspector.Cancel)) { Gap = 6 });
+            sections.Add(Kit.Section("Confirm the change", proposed.Summary, Kit.Line(
+                Press("Confirm", () => inspector.Commit(), ButtonVariant.Primary),
+                Press("Cancel", inspector.Cancel, ButtonVariant.Ghost))));
         }
 
         if (inspector.Message.Length > 0)
         {
-            rows.Add(Label(inspector.Message));
+            sections.Add(Kit.Section("Not changed", inspector.Message));
         }
 
-        return new Column([.. rows]) { Width = 260, Gap = 4, Padding = 8 };
+        return Kit.Scroll(sections);
     }
 }

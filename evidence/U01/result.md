@@ -15,3 +15,13 @@ Not met or not verified:
 ## Check of the published app
 
 2026-12-24, native win-arm64. The publish passed with only accepted diagnostics (50). The app was started on a disposable project and with no arguments; the start screen and the main window with binder and toolbar were captured, and it closed with exit 0. The Revise and Library columns were also rendered offscreen from a Release (not native) build. No control was operated in the running app: posted clicks did not reach it, so the manual check of the actions is still owed. win-x64 was not published.
+
+## Window restyled
+
+2026-12-24. The two rows of text buttons and the binder's button block became one header, a binder with icons and an actions menu, a tabbed side panel, an outline table and a status line. `Desktop/Look.cs` holds the theme, icons and shared controls. One editor view is shown by default; a header button shows two. Rename is a dialog (F2 or the menu).
+
+Operated in a live window of a Release (not native) build, through Goo's own pointer and key input on a disposable project: create, type and autosave, rename by F2 and by menu, both menus, side panel and two-view toggles, a module switch, the outline checkbox, undo and close. This found that moving a mounted editor to another parent ends the app; the layout now keeps its place. U01 to U04, P04, O06 and O11 tests pass.
+
+Not verified: a person's use, a real drag, Trash and restore from the menu, file choosers in the restyled window, screen readers, win-x64.
+
+Published natively for win-arm64 with only accepted diagnostics (50). The published app opened a new disposable project and closed with exit 0; its controls were not operated.
