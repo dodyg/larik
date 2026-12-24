@@ -697,7 +697,8 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
             | :? AssetDescribed
             | :? AssetRemoved
             | :? SourceSaved
-            | :? SourceRemoved when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
+            | :? SourceRemoved
+            | :? SpellingSet when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
             | :? ThreadOpened
             | :? ThreadReplied
             | :? ThreadResolved
@@ -798,3 +799,6 @@ let decideSaveSources (shared: Shared) (header: Header) (role: ActorRole) (comma
 
 let decideRemoveSource (shared: Shared) (header: Header) (role: ActorRole) (command: RemoveSourceCommand) =
     cataloguing shared header role (SourceRemoved command.SourceId)
+
+let decideSpelling (shared: Shared) (header: Header) (role: ActorRole) (command: SetSpellingCommand) =
+    cataloguing shared header role (SpellingSet command.Settings)

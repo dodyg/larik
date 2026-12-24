@@ -48,6 +48,8 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(RemoveSourceCommand command) => Commit(Engine.Decide(State, command, role));
 
+    public Rejection Execute(SetSpellingCommand command) => Commit(Engine.Decide(State, command, role));
+
     public Rejection Execute(ImportCommand command) => Commit(Engine.Decide(State, command, role));
 
     public Rejection Execute(OpenThreadCommand command) => Commit(Engine.Decide(State, command, role));

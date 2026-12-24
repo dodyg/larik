@@ -138,4 +138,18 @@ let apply (shared: Shared) (event: ProjectEvent) : Result<Shared, Rejection> =
             Ok
                 { shared with
                     Sources = shared.Sources.Remove removed.SourceId }
+    | :? SpellingSet as set ->
+        let settings = set.Settings
+
+        if
+            isNull (box settings)
+            || not (short settings.Language)
+            || String.IsNullOrWhiteSpace settings.Language
+            || isNull (box settings.Words)
+            || settings.Words.Count > 10000
+            || not (settings.Words |> Seq.forall (fun word -> short word && word.Length <= 100))
+        then
+            Error Rejection.InvalidText
+        else
+            Ok { shared with Spelling = Some settings }
     | _ -> Error Rejection.UnknownEvent

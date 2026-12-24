@@ -87,6 +87,7 @@ type internal Shared =
         Assets: Map<Guid, Larik.Contracts.AssetRecord>
         AssetFolders: Map<Guid, Larik.Contracts.AssetFolder>
         Sources: Map<Guid, Larik.Contracts.BibliographySource>
+        Spelling: Larik.Contracts.SpellingSettings option
         Named: Map<Guid, Larik.Contracts.NamedRevision>
         /// Newest first. Undone holds what redo can apply again.
         Done: HistoryAction list

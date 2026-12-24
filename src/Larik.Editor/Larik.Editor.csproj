@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="Goo" />
+    <ProjectReference Include="..\Larik.Markdown\Larik.Markdown.csproj" />
   </ItemGroup>
 </Project>

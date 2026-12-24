@@ -30,6 +30,8 @@ internal sealed class WorkspaceWindow : Cell
     private bool binding = true;
     private bool header = true;
     private bool reading;
+    private ReaderView? reader;
+    private bool continuous;
     private readonly FocusMode focus = new();
     private ThemeService? themes;
     private ThemeView? looks;
@@ -187,11 +189,13 @@ internal sealed class WorkspaceWindow : Cell
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
             (revise, side) = (new ReviseView(desk), Side.Metadata);
             library = new LibraryView(desk);
+            (reader, continuous) = (new ReaderView(desk), false);
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
             desk.Workspace.SaveStateChanged += Rebuild;
         }
 
-        Blob center = outlining ? OutlineView.Build(desk.Workspace, desk.Refresh)
+        Blob center = continuous ? Reading(desk)
+            : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh)
             : desk.Left is null
             ? new Column(new EmptyState("This project has no document", "Add one with the New document button above the binder."))
             {
@@ -259,6 +263,16 @@ internal sealed class WorkspaceWindow : Cell
         }
     }
 
+    private Blob Reading(Desk desk)
+    {
+        var profile = themes?.Current.Reading ?? Appearance.Default.Reading;
+        return reader!.View(profile, Themes.Family(profile.Font, Installed), () =>
+        {
+            continuous = false;
+            Rebuild();
+        });
+    }
+
     private Blob Header(Desk desk)
     {
         void Flip(ref bool value)
@@ -279,11 +293,20 @@ internal sealed class WorkspaceWindow : Cell
                 FlexShrink = 0,
             },
             new ToggleGroup(
-                [new ToggleOption("write", "Write", null!, false), new ToggleOption("outline", "Outline", null!, false)],
-                outlining ? "outline" : "write",
+                [
+                    new ToggleOption("write", "Write", null!, false), new ToggleOption("outline", "Outline", null!, false),
+                    new ToggleOption("read", "Read", null!, false),
+                ],
+                continuous ? "read" : outlining ? "outline" : "write",
                 id =>
                 {
                     outlining = id == "outline";
+                    continuous = id == "read";
+                    if (continuous)
+                    {
+                        reader!.Open();
+                    }
+
                     Rebuild();
                 })
             {

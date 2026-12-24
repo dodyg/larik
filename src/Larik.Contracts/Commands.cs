@@ -384,3 +384,16 @@ public sealed record RemoveSourceCommand(
     DateTimeOffset Timestamp,
     long ExpectedVersion,
     Guid SourceId);
+
+/// <summary>The project's writing language and its own words, which travel with the project.</summary>
+public sealed record SpellingSettings(string Language, IReadOnlyList<string> Words);
+
+public sealed record SetSpellingCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    SpellingSettings Settings);

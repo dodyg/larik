@@ -72,6 +72,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private DiagramPreview? diagrams;
     private PreviewView? publication;
     private EditableView? editable;
+    private SpellView? spelling;
+
+    public SpellView Spelling => spelling ??= new SpellView(desk, WindowsSpelling.For);
 
     public EditableView Editable => editable ??= new EditableView(desk);
 
@@ -550,6 +553,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             DiagramSection(),
             Publication.Section(),
             Editable.Section(),
+            Spelling.Section(),
             Kit.Section(
                 "Search the project", null,
                 [
