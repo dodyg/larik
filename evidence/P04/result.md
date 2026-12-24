@@ -124,6 +124,10 @@ words	styled	chars	operation	samples	p50_ms	p95_ms	max_ms	bytes_per_op	no_frame	
 
 - 33 tests pass, 0 build warnings. P04 cases: shared document with independent selections, shared undo and redo clearing, exact bytes through paste, undo and redo (CRLF, trailing spaces, Arabic, combining mark, non-BMP), grapheme backspace, undo after eviction, dirty or visible buffer not evicted, older save acknowledgement stays dirty, late styles rejected, styler offsets, latest-input debounce, late result not published, dispose, failed analysis keeps the stream alive, both panes visible, long document laid out only where visible.
 
+## CI
+
+[Run 51574729965](https://github.com/dodyg/larik/actions/runs/51574729965) at `e4d8d56` passed on windows-2025 (win-x64) and windows-11-arm (win-arm64): 33 tests, none skipped, including the layout check; 23 registered tests and 2 proofs; only the three accepted publish diagnostics. CI does not open the editor, so the measurements above are local ARM64 only.
+
 ## Not verified
 
 - Theme, font and styling buttons and dragging the divider were built but not exercised.
@@ -132,7 +136,6 @@ words	styled	chars	operation	samples	p50_ms	p95_ms	max_ms	bytes_per_op	no_frame	
 - With the software renderer in a window, typing at 100,000 words produced no frame (3 of 3, before the fix). Not re-tested.
 - Bundled fonts: the prototype uses installed Windows fonts.
 - x64 was published and probed under emulation only; no editor run.
-- The layout check has not run on CI.
 - The Markdown styler is a line-based stand-in, not the dialect (D09).
 
 ## Other findings
