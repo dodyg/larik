@@ -9,6 +9,7 @@ using Larik.Core;
 using Larik.Editor;
 using Larik.Markdown;
 using Larik.Publishing;
+using Larik.Search;
 using Larik.Reactive;
 using Larik.Storage;
 
@@ -149,6 +150,43 @@ internal sealed class Workspace : IDisposable
         return opened;
     }
 
+    /// <summary>What search looks through, with open buffers ahead of what is saved.</summary>
+    public IReadOnlyList<SearchEntry> Searchable() => Corpus.Build(session.State, Nodes
+        .Where(n => n.Kind == NodeKinds.Document)
+        .ToDictionary(n => n.NodeId, n => Current(n.NodeId)));
+
+    /// <summary>Occurrences in one document, to review before replacing.</summary>
+    public IReadOnlyList<Match> Occurrences(Guid documentId, string find, bool matchCase = false) =>
+        Matching.Occurrences(Current(documentId), find, matchCase);
+
+    /// <summary>
+    /// Replaces one occurrence, or all of them when <paramref name="occurrence"/> is null, as one undo
+    /// step in this document only. Returns how many were replaced.
+    /// </summary>
+    public int ReplaceText(Guid documentId, string find, string with, bool matchCase = false, int? occurrence = null)
+    {
+        var text = Current(documentId);
+        var all = Matching.Occurrences(text, find, matchCase);
+        var chosen = occurrence is { } one ? all.Skip(one).Take(one < 0 ? 0 : 1).ToList() : [.. all];
+        if (chosen.Count == 0)
+        {
+            return 0;
+        }
+
+        var start = chosen[0].Start;
+        var end = chosen[^1].Start + chosen[^1].Length;
+        var replaced = new System.Text.StringBuilder();
+        var at = start;
+        foreach (var match in chosen)
+        {
+            replaced.Append(text, at, match.Start - at).Append(with);
+            at = match.Start + match.Length;
+        }
+
+        Splice(documentId, start, end - start, replaced.ToString());
+        return chosen.Count;
+    }
+
     /// <summary>Where each image is used, counting what is typed and not yet saved.</summary>
     public UsageReport AssetUses() => Usage.Scan(project, session.State, Nodes
         .Where(n => n.Kind == NodeKinds.Document)
@@ -186,13 +224,13 @@ internal sealed class Workspace : IDisposable
     public Outline Outline() => Desktop.Outline.Build(
         Nodes, session.State.RootId, Engine.Research(session.State), Current, counts);
 
-    public Rejection SetDetails(Guid node, NodeDetails details) => session.Execute(new SetDetailsCommand(
+    public Rejection SetDetails(Guid node, NodeDetails details) => session.BetweenSaves(() => session.Execute(new SetDetailsCommand(
         ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
-        services.Time.GetUtcNow(), session.State.Version, node, details));
+        services.Time.GetUtcNow(), session.State.Version, node, details)));
 
-    public Rejection Move(Guid node, Guid parent, int position) => session.Execute(new MoveNodeCommand(
+    public Rejection Move(Guid node, Guid parent, int position) => session.BetweenSaves(() => session.Execute(new MoveNodeCommand(
         ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
-        services.Time.GetUtcNow(), session.State.Version, node, parent, position));
+        services.Time.GetUtcNow(), session.State.Version, node, parent, position)));
 
     /// <summary>Moves an item among its siblings, as the arrow buttons and keys do.</summary>
     public Rejection MoveBy(Guid node, int delta)

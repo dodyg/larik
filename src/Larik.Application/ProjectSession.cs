@@ -110,6 +110,23 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
         }
     }
 
+    /// <summary>
+    /// Runs a change between body saves, so that a version read inside it cannot be overtaken by a save
+    /// that is still being written.
+    /// </summary>
+    public Rejection BetweenSaves(Func<Rejection> change)
+    {
+        saving.Wait();
+        try
+        {
+            return change();
+        }
+        finally
+        {
+            saving.Release();
+        }
+    }
+
     private Rejection Commit(Decision decision)
     {
         if (!decision.Accepted)

@@ -229,7 +229,13 @@
     "Larik.Tests.O08.UsageTests.An_interrupted_removal_finishes_on_retry",
     "Larik.Tests.O08.UsageTests.A_restored_archive_keeps_unused_shared_and_earlier_draft_originals",
     "Larik.Tests.O08.UsageTests.Relinking_takes_only_the_expected_bytes",
-    "Larik.Tests.O08.UsageTests.Editing_one_placement_and_undoing_it_leaves_the_other_and_survives_reopening"
+    "Larik.Tests.O08.UsageTests.Editing_one_placement_and_undoing_it_leaves_the_other_and_survives_reopening",
+    "Larik.Tests.O09.SearchTests.Identical_paragraphs_are_told_apart_and_an_edit_invalidates_old_results",
+    "Larik.Tests.O09.SearchTests.Scope_path_diacritics_synopsis_and_Trash_are_respected",
+    "Larik.Tests.O09.SearchTests.The_cache_can_be_deleted_and_rebuilt",
+    "Larik.Tests.O09.SearchTests.Replace_one_or_all_is_one_undo_step_in_the_current_document",
+    "Larik.Tests.O09.SearchTests.Only_the_newest_query_publishes_after_a_pause",
+    "Larik.Tests.O09.SearchTests.Trash_is_left_out_unless_asked_for_and_asset_and_comment_text_is_found"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
