@@ -73,6 +73,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private PreviewView? publication;
     private EditableView? editable;
     private SpellView? spelling;
+    private HealthView? health;
+
+    public HealthView Health => health ??= new HealthView(desk);
 
     public SpellView Spelling => spelling ??= new SpellView(desk, WindowsSpelling.For);
 
@@ -554,6 +557,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             Publication.Section(),
             Editable.Section(),
             Spelling.Section(),
+            Health.Section(),
             Kit.Section(
                 "Search the project", null,
                 [

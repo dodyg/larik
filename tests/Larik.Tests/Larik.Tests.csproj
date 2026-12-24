@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\Larik.Desktop\Larik.Desktop.csproj" />
     <ProjectReference Include="..\..\src\Larik.Editor\Larik.Editor.csproj" />
     <ProjectReference Include="..\..\src\Larik.Reactive\Larik.Reactive.csproj" />
+    <ProjectReference Include="..\..\tools\Verifier\Larik.Verifier.csproj" />
     <ProjectReference Include="..\..\src\Larik.Search\Larik.Search.csproj" />
     <ProjectReference Include="..\..\src\Larik.RemoteContent\Larik.RemoteContent.csproj" />
     <ProjectReference Include="..\..\src\Larik.Assets\Larik.Assets.csproj" />

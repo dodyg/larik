@@ -303,7 +303,9 @@
     "Larik.Tests.R09.NavigationTests.Lines_headings_history_and_the_last_edit_are_reached_by_command",
     "Larik.Tests.R09.NavigationTests.The_interface_locale_is_separate_from_the_text_which_is_never_normalized",
     "Larik.Tests.R07.ThemeTests.Every_surface_a_control_draws_on_keeps_its_text_readable_in_every_theme",
-    "Larik.Tests.R09.NavigationTests.Documents_opened_any_way_become_tabs_and_pinned_ones_stay_first"
+    "Larik.Tests.R09.NavigationTests.Documents_opened_any_way_become_tabs_and_pinned_ones_stay_first",
+    "Larik.Tests.R10.HealthTests.A_healthy_project_passes_the_app_check_and_the_independent_verifier",
+    "Larik.Tests.R10.HealthTests.Faults_are_named_and_repair_makes_a_new_copy_without_inventing_an_original"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
