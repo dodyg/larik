@@ -40,4 +40,8 @@ public enum Rejection
     MetadataWouldMove,
     UnknownThread,
     DuplicateThread,
+    UnknownAsset,
+    DuplicateAsset,
+    AssetInUse,
+    UnknownFolder,
 }

@@ -11,6 +11,7 @@
     <Compile Include="Tree.fs" />
     <Compile Include="Structure.fs" />
     <Compile Include="Review.fs" />
+    <Compile Include="Library.fs" />
     <Compile Include="Undo.fs" />
     <Compile Include="Decisions.fs" />
     <Compile Include="Engine.fs" />

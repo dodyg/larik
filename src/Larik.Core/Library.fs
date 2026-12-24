@@ -1,0 +1,103 @@
+/// The asset catalog. Bytes live outside the log under their digest; the catalog gives each image a
+/// stable ID that text refers to, so renaming and moving it never breaks a placement.
+module internal Larik.Core.Library
+
+open System
+open Larik.Contracts
+open Larik.Core.Structure
+
+let reference (assetId: Guid) = "asset://" + assetId.ToString("N")
+
+/// The documents, Research and Trash included, whose text names the asset.
+let users (shared: Shared) (assetId: Guid) =
+    let link = reference assetId
+
+    [ for KeyValue(document, text) in shared.Bodies do
+          if text.Contains(link, StringComparison.OrdinalIgnoreCase) then
+              yield document ]
+
+let private short (text: string) =
+    not (isNull (box text)) && text.Length <= 4096 && isWellFormed text
+
+let private isDigest (text: string) =
+    text.Length = 64 && text |> Seq.forall Char.IsAsciiHexDigitLower
+
+let private describable (shared: Shared) (asset: AssetRecord) =
+    if asset.FolderId <> Guid.Empty && not (shared.AssetFolders.ContainsKey asset.FolderId) then
+        Rejection.UnknownFolder
+    elif
+        not (
+            short asset.Title && short asset.Description && short asset.Author && short asset.Source
+            && short asset.License && asset.Tags.Count <= 64 && Seq.forall short asset.Tags
+        )
+    then
+        Rejection.InvalidText
+    else
+        Rejection.None
+
+let private checkNew (shared: Shared) (asset: AssetRecord) =
+    if asset.AssetId = Guid.Empty then
+        Rejection.EmptyIdentity
+    elif shared.Assets.ContainsKey asset.AssetId then
+        Rejection.DuplicateAsset
+    elif
+        not (isDigest asset.Digest && short asset.FileName && short asset.Format)
+        || asset.Length <= 0L
+        || asset.Width < 0
+        || asset.Height < 0
+    then
+        Rejection.InvalidText
+    else
+        describable shared asset
+
+let apply (shared: Shared) (event: ProjectEvent) : Result<Shared, Rejection> =
+    let put (asset: AssetRecord) =
+        { shared with
+            Assets = shared.Assets.Add(asset.AssetId, asset) }
+
+    match event with
+    | :? AssetFolderAdded as added ->
+        let folder = added.Folder
+
+        if folder.FolderId = Guid.Empty || shared.AssetFolders.ContainsKey folder.FolderId then
+            Error Rejection.DuplicateAsset
+        elif folder.ParentId <> Guid.Empty && not (shared.AssetFolders.ContainsKey folder.ParentId) then
+            Error Rejection.UnknownFolder
+        elif not (short folder.Name) || String.IsNullOrWhiteSpace folder.Name then
+            Error Rejection.InvalidText
+        else
+            Ok
+                { shared with
+                    AssetFolders = shared.AssetFolders.Add(folder.FolderId, folder) }
+    | :? AssetAdded as added ->
+        match checkNew shared added.Asset with
+        | Rejection.None -> Ok(put added.Asset)
+        | rejection -> Error rejection
+    | :? AssetDescribed as described ->
+        let next = described.Asset
+
+        match shared.Assets.TryFind next.AssetId with
+        | None -> Error Rejection.UnknownAsset
+        | Some known when
+            next.Digest <> known.Digest
+            || next.Format <> known.Format
+            || next.Length <> known.Length
+            || next.Width <> known.Width
+            || next.Height <> known.Height
+            || next.FileName <> known.FileName
+            ->
+            Error Rejection.StaleRevision
+        | Some _ ->
+            match describable shared next with
+            | Rejection.None -> Ok(put next)
+            | rejection -> Error rejection
+    | :? AssetRemoved as removed ->
+        if not (shared.Assets.ContainsKey removed.AssetId) then
+            Error Rejection.UnknownAsset
+        elif not (users shared removed.AssetId).IsEmpty then
+            Error Rejection.AssetInUse
+        else
+            Ok
+                { shared with
+                    Assets = shared.Assets.Remove removed.AssetId }
+    | _ -> Error Rejection.UnknownEvent

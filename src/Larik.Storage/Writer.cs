@@ -439,8 +439,8 @@ public sealed partial class Project : ICommitSource
 
                     break;
                 // The event after it writes the change.
-                // Details are kept in the log and checkpoints.
-                case NodeDetailsChanged:
+                // Details and the asset catalog are kept in the log and checkpoints.
+                case NodeDetailsChanged or AssetFolderAdded or AssetAdded or AssetDescribed or AssetRemoved:
                     break;
                 case ActionUndone or ActionRedone:
                     break;

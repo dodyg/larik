@@ -267,3 +267,47 @@ public sealed record SetDetailsCommand(
     long ExpectedVersion,
     Guid NodeId,
     NodeDetails Details);
+
+/// <summary>Adds a library folder.</summary>
+public sealed record AddAssetFolderCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    AssetFolder Folder);
+
+/// <summary>Catalogs an original that is already stored.</summary>
+public sealed record AddAssetCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    AssetRecord Asset);
+
+/// <summary>Changes the folder or descriptive fields of an asset.</summary>
+public sealed record DescribeAssetCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    AssetRecord Asset);
+
+/// <summary>Takes an asset that no document refers to out of the catalog.</summary>
+public sealed record RemoveAssetCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid AssetId);

@@ -84,6 +84,8 @@ type internal Shared =
         Nodes: Map<Guid, Node>
         Trashed: Map<Guid, TrashEntry>
         Threads: Map<Guid, Note>
+        Assets: Map<Guid, Larik.Contracts.AssetRecord>
+        AssetFolders: Map<Guid, Larik.Contracts.AssetFolder>
         /// Newest first. Undone holds what redo can apply again.
         Done: HistoryAction list
         Undone: HistoryAction list

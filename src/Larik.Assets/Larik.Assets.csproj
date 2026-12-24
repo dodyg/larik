@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" />
+    <PackageReference Include="Svg.Skia" />
+    <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
+    <ProjectReference Include="..\Larik.Contracts\Larik.Contracts.csproj" />
+    <ProjectReference Include="..\Larik.Core\Larik.Core.fsproj" />
+    <ProjectReference Include="..\Larik.Markdown\Larik.Markdown.csproj" />
+    <ProjectReference Include="..\Larik.Storage\Larik.Storage.csproj" />
+  </ItemGroup>
+</Project>

@@ -60,3 +60,23 @@ public sealed record NodeDetails(string Synopsis, string Status, int Target, boo
 {
     public static NodeDetails None { get; } = new("", "", 0, false);
 }
+
+/// <summary>A folder of the asset library. The zero parent is the library itself.</summary>
+public sealed record AssetFolder(Guid FolderId, Guid ParentId, string Name);
+
+/// <summary>One catalogued image. Digest, format, size and original name never change.</summary>
+public sealed record AssetRecord(
+    Guid AssetId,
+    Guid FolderId,
+    string FileName,
+    string Title,
+    string Description,
+    IReadOnlyList<string> Tags,
+    string Author,
+    string Source,
+    string License,
+    string Digest,
+    string Format,
+    long Length,
+    int Width,
+    int Height);

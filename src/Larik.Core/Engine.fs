@@ -110,6 +110,8 @@ type Engine private () =
               Nodes = Map.empty
               Trashed = Map.empty
               Threads = Map.empty
+              Assets = Map.empty
+              AssetFolders = Map.empty
               Done = []
               Undone = []
               Operations = Map.empty
@@ -344,6 +346,16 @@ type Engine private () =
         | [ _; research; _ ] -> research
         | _ -> Guid.Empty
 
+    static member Assets(state: ProjectState) : System.Collections.Generic.IReadOnlyList<AssetRecord> =
+        Array.ofSeq state.Shared.Assets.Values
+
+    static member AssetFolders(state: ProjectState) : System.Collections.Generic.IReadOnlyList<AssetFolder> =
+        Array.ofSeq state.Shared.AssetFolders.Values
+
+    /// The documents whose current text, Trash included, names the asset.
+    static member AssetUsers(state: ProjectState, assetId: Guid) : System.Collections.Generic.IReadOnlyList<Guid> =
+        Array.ofList (Library.users state.Shared assetId)
+
     /// The private review threads, in ID order.
     static member Threads(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ReviewThread> =
         Array.ofList [ for thread in state.Shared.Threads.Values -> Review.publish thread ]
@@ -363,6 +375,54 @@ type Engine private () =
               ExpectedVersion = command.ExpectedVersion }
 
         decision (Decisions.decideDetails state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: AddAssetFolderCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideAssetFolder state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: AddAssetCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideAddAsset state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: DescribeAssetCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideDescribeAsset state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: RemoveAssetCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideRemoveAsset state.Shared header role command)
 
     /// What undo can reverse, newest first.
     static member Undoable(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ProjectAction> =
@@ -463,7 +523,9 @@ type Engine private () =
             (if shared.Threads.IsEmpty then
                  null
              else
-                 [| for thread in shared.Threads.Values -> Review.publish thread |])
+                 [| for thread in shared.Threads.Values -> Review.publish thread |]),
+            (if shared.Assets.IsEmpty then null else Array.ofSeq shared.Assets.Values),
+            (if shared.AssetFolders.IsEmpty then null else Array.ofSeq shared.AssetFolders.Values)
         )
 
     /// The state a checkpoint holds. The caller has verified the checkpoint's digest.
@@ -500,6 +562,14 @@ type Engine private () =
                 match checkpoint.Threads with
                 | null -> Map.empty
                 | threads -> Map.ofSeq [ for thread in threads -> thread.ThreadId, Review.restored thread ]
+              Assets =
+                match checkpoint.Assets with
+                | null -> Map.empty
+                | assets -> Map.ofSeq [ for asset in assets -> asset.AssetId, asset ]
+              AssetFolders =
+                match checkpoint.AssetFolders with
+                | null -> Map.empty
+                | folders -> Map.ofSeq [ for folder in folders -> folder.FolderId, folder ]
               Done = history false
               Undone = history true
               Trashed =

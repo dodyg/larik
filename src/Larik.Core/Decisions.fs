@@ -388,6 +388,24 @@ let decideDetails (shared: Shared) (header: Header) (role: ActorRole) (command: 
         | rejection -> Error rejection
     | rejection -> Error rejection
 
+let private cataloguing (shared: Shared) (header: Header) (role: ActorRole) (change: ProjectEvent) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        Library.apply shared change |> Result.bind (fun _ -> accept shared header change [||])
+    | rejection -> Error rejection
+
+let decideAssetFolder (shared: Shared) (header: Header) (role: ActorRole) (command: AddAssetFolderCommand) =
+    cataloguing shared header role (AssetFolderAdded command.Folder)
+
+let decideAddAsset (shared: Shared) (header: Header) (role: ActorRole) (command: AddAssetCommand) =
+    cataloguing shared header role (AssetAdded command.Asset)
+
+let decideDescribeAsset (shared: Shared) (header: Header) (role: ActorRole) (command: DescribeAssetCommand) =
+    cataloguing shared header role (AssetDescribed command.Asset)
+
+let decideRemoveAsset (shared: Shared) (header: Header) (role: ActorRole) (command: RemoveAssetCommand) =
+    cataloguing shared header role (AssetRemoved command.AssetId)
+
 /// Only an owner deletes for good, after seeing what still links there.
 let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: PurgeNodeCommand) =
     match admit shared header (role = ActorRole.Owner) with
@@ -613,6 +631,10 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
 
         let step (current: Shared, unused) (event: ProjectEvent) =
             match event with
+            | :? AssetFolderAdded
+            | :? AssetAdded
+            | :? AssetDescribed
+            | :? AssetRemoved when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
             | :? ThreadOpened
             | :? ThreadReplied
             | :? ThreadResolved

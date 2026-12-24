@@ -216,7 +216,14 @@
     "Larik.Tests.O05.ReviewTests.Review_text_reaches_no_export_or_search_and_survives_backup_and_restore",
     "Larik.Tests.O05.ReviewTests.Roles_bound_who_may_comment_and_who_may_resolve_another_persons_thread",
     "Larik.Tests.O06.OutlineTests.Captions_and_notes_are_counted_apart_from_the_body",
-    "Larik.Tests.O06.OutlineTests.Exclusion_and_status_change_totals_at_once_without_touching_descendants"
+    "Larik.Tests.O06.OutlineTests.Exclusion_and_status_change_totals_at_once_without_touching_descendants",
+    "Larik.Tests.O07.ImportTests.Each_raster_format_is_recognised_and_measured",
+    "Larik.Tests.O07.ImportTests.An_active_or_outward_reaching_drawing_is_refused",
+    "Larik.Tests.O07.ImportTests.A_plain_drawing_with_inner_references_is_taken",
+    "Larik.Tests.O07.ImportTests.The_same_bytes_under_two_names_are_one_original_that_survives_reopening",
+    "Larik.Tests.O07.ImportTests.An_invalid_paste_leaves_nothing_behind",
+    "Larik.Tests.O07.ImportTests.An_interrupted_import_finishes_on_retry_with_one_original",
+    "Larik.Tests.O07.ImportTests.Describing_and_moving_an_asset_keeps_its_identity_and_bytes"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

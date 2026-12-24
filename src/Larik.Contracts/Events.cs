@@ -21,6 +21,10 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(ThreadAssigned), "threadAssigned")]
 [JsonDerivedType(typeof(ThreadReattached), "threadReattached")]
 [JsonDerivedType(typeof(NodeDetailsChanged), "nodeDetailsChanged")]
+[JsonDerivedType(typeof(AssetFolderAdded), "assetFolderAdded")]
+[JsonDerivedType(typeof(AssetAdded), "assetAdded")]
+[JsonDerivedType(typeof(AssetDescribed), "assetDescribed")]
+[JsonDerivedType(typeof(AssetRemoved), "assetRemoved")]
 [JsonDerivedType(typeof(ActionUndone), "actionUndone")]
 [JsonDerivedType(typeof(ActionRedone), "actionRedone")]
 public abstract record ProjectEvent;
@@ -94,6 +98,14 @@ public sealed record ThreadReattached(
     Guid ThreadId, Guid DocumentId, int Start, int Length, string Excerpt, string Prefix, string Suffix) : ProjectEvent;
 
 public sealed record NodeDetailsChanged(Guid NodeId, NodeDetails Details, NodeDetails Previous) : ProjectEvent;
+
+public sealed record AssetFolderAdded(AssetFolder Folder) : ProjectEvent;
+
+public sealed record AssetAdded(AssetRecord Asset) : ProjectEvent;
+
+public sealed record AssetDescribed(AssetRecord Asset) : ProjectEvent;
+
+public sealed record AssetRemoved(Guid AssetId) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>

@@ -56,6 +56,14 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(SetDetailsCommand command) => Commit(Engine.Decide(State, command, role));
 
+    public Rejection Execute(AddAssetFolderCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(AddAssetCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(DescribeAssetCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(RemoveAssetCommand command) => Commit(Engine.Decide(State, command, role));
+
     public Rejection Execute(UndoCommand command) => Commit(Engine.Decide(State, command, role));
 
     public Rejection Execute(RedoCommand command) => Commit(Engine.Decide(State, command, role));

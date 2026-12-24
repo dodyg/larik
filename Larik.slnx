@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Larik.Application/Larik.Application.csproj" />
+    <Project Path="src/Larik.Assets/Larik.Assets.csproj" />
     <Project Path="src/Larik.Contracts/Larik.Contracts.csproj" />
     <Project Path="src/Larik.Core/Larik.Core.fsproj" />
     <Project Path="src/Larik.Desktop/Larik.Desktop.csproj" />
