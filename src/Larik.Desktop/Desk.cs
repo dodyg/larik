@@ -55,6 +55,9 @@ internal sealed class Desk
 
     public event Action? Changed;
 
+    /// <summary>Items left out of the next export only. Items excluded in their details are always out.</summary>
+    public HashSet<Guid> LeftOut { get; } = [];
+
     /// <summary>What a view holds open for this project, released when it closes.</summary>
     public List<IDisposable> Owned { get; } = [];
 

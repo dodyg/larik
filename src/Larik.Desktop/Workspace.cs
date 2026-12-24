@@ -27,7 +27,8 @@ public enum ProjectTemplate
 internal sealed record WorkspaceServices(
     IUiDispatcher Ui, TimeProvider Time, string PreferencesDirectory, Guid ActorId, Action<string>? Reached = null);
 
-internal sealed record Preferences(Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets);
+internal sealed record Preferences(
+    Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets, List<string>? Modules = null);
 
 [JsonSerializable(typeof(Preferences))]
 internal sealed partial class PreferencesJson : JsonSerializerContext;
@@ -157,6 +158,40 @@ internal sealed partial class Workspace : IDisposable
 
     /// <summary>The modules of this opening of the project. Their data stays in it when they are off.</summary>
     public PluginHost Modules => modules ??= new PluginHost(project, safeMode: false);
+
+    /// <summary>Turns a bundled module on, and remembers that for the next time on this device.</summary>
+    public async Task<bool> EnableModuleAsync(string moduleId)
+    {
+        if (!await Modules.ActivateAsync(BundledModule.Create(moduleId)))
+        {
+            return false;
+        }
+
+        Remember(moduleId, on: true);
+        return true;
+    }
+
+    public async Task DisableModuleAsync(string moduleId)
+    {
+        await Modules.DisableAsync(moduleId);
+        Remember(moduleId, on: false);
+    }
+
+    /// <summary>Turns on what was on when this copy of the project was last used here.</summary>
+    public async Task RestoreModulesAsync()
+    {
+        foreach (var id in (preferences.Modules ?? []).Where(BundledModule.Knows))
+        {
+            await Modules.ActivateAsync(BundledModule.Create(id));
+        }
+    }
+
+    private void Remember(string moduleId, bool on)
+    {
+        var rest = (preferences.Modules ?? []).Where(id => id != moduleId);
+        preferences = preferences with { Modules = [.. on ? rest.Append(moduleId) : rest] };
+        SavePreferences();
+    }
 
     /// <summary>What the active modules say about a document, in ID order.</summary>
     public IReadOnlyList<string> ModuleStatus(Guid documentId)
