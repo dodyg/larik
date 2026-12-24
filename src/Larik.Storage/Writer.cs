@@ -461,7 +461,7 @@ public sealed partial class Project : ICommitSource
     }
 
     /// <summary>A delimited SHA-256 in hexadecimal, as an asset reference holds.</summary>
-    [System.Text.RegularExpressions.GeneratedRegex("(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")]
+    [System.Text.RegularExpressions.GeneratedRegex("asset://[0-9a-f]{32}|(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")]
     private static partial System.Text.RegularExpressions.Regex Digests();
 
     private static Guid CurrentRevision(SqliteConnection connection, SqliteTransaction? transaction, Guid nodeId)

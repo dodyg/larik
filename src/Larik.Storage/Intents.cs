@@ -306,6 +306,38 @@ public sealed partial class Project
         }
     }
 
+    /// <summary>Whether any committed revision ever held this reference.</summary>
+    public bool Remembers(string reference)
+    {
+        lock (gate)
+        {
+            return Count("SELECT COUNT(*) FROM history_refs WHERE digest = $digest", ("$digest", reference)) != 0;
+        }
+    }
+
+    /// <summary>
+    /// Puts a missing or damaged original back. Only bytes with the expected digest are taken, and a
+    /// damaged file is set aside, not deleted.
+    /// </summary>
+    public void RestoreOriginal(Guid intentId, byte[] bytes, string extension, string digest)
+    {
+        if (StorageFiles.Digest(bytes) != digest)
+        {
+            throw new InvalidDataException("These are not the bytes of the original.");
+        }
+
+        lock (gate)
+        {
+            var path = OriginalPath(digest, extension);
+            if (File.Exists(path) && StorageFiles.DigestFile(path) != digest)
+            {
+                File.Move(path, $"{path}.damaged-{intentId:N}");
+            }
+
+            ImportOriginal(intentId, bytes, extension);
+        }
+    }
+
     /// <summary>Removes the catalog row and records that the file is to go. The bytes stay for now.</summary>
     public void RemoveOriginal(Guid intentId, string digest)
     {
@@ -377,7 +409,10 @@ public sealed partial class Project
         const string history = """
             SELECT (SELECT COUNT(*) FROM assets WHERE digest = $digest)
                  + (SELECT COUNT(*) FROM nodes WHERE instr(COALESCE(markdown, ''), $digest) > 0)
-                 + (SELECT COUNT(*) FROM operations WHERE instr(CAST(payload AS TEXT), $digest) > 0)
+                 -- A batch that only catalogued or described the image does not use it.
+                 + (SELECT COUNT(*) FROM operations WHERE instr(CAST(payload AS TEXT), $digest) > 0
+                        AND instr(CAST(payload AS TEXT), '"assetAdded"') = 0
+                        AND instr(CAST(payload AS TEXT), '"assetDescribed"') = 0)
                  + (SELECT COUNT(*) FROM history_refs WHERE digest = $digest)
             """;
         if (Count(history, ("$digest", digest)) != 0 || Intents.ReadAll().Any(i => i.Files.Any(f => f.Sha256 == digest)))

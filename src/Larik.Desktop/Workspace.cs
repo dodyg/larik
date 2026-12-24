@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Goo;
 using Larik.Application;
+using Larik.Assets;
 using Larik.Contracts;
 using Larik.Core;
 using Larik.Editor;
@@ -148,6 +149,39 @@ internal sealed class Workspace : IDisposable
         return opened;
     }
 
+    /// <summary>Where each image is used, counting what is typed and not yet saved.</summary>
+    public UsageReport AssetUses() => Usage.Scan(project, session.State, Nodes
+        .Where(n => n.Kind == NodeKinds.Document)
+        .ToDictionary(n => n.NodeId, n => Current(n.NodeId)));
+
+    /// <summary>Puts an image at an offset as a paragraph of its own, as one undoable edit.</summary>
+    public bool InsertImage(Guid documentId, int offset, Guid assetId, string alt, string? caption = null)
+    {
+        var text = Current(documentId);
+        if (offset < 0 || offset > text.Length)
+        {
+            return false;
+        }
+
+        var before = offset == 0 || text[..offset].EndsWith("\n\n", StringComparison.Ordinal) ? "" : text[offset - 1] == '\n' ? "\n" : "\n\n";
+        var after = offset == text.Length ? "\n" : text[offset..].StartsWith("\n\n", StringComparison.Ordinal) ? "" : text[offset] == '\n' ? "\n" : "\n\n";
+        Splice(documentId, offset, 0, before + Usage.Markdown(assetId, alt, caption) + after);
+        return true;
+    }
+
+    /// <summary>Changes the description and caption of one use; the other uses stay as they are.</summary>
+    public bool EditImage(Guid documentId, int occurrence, string alt, string? caption)
+    {
+        var placements = Placements.Find(Current(documentId));
+        if (occurrence < 0 || occurrence >= placements.Count || placements[occurrence] is not { AssetId: { } asset } found)
+        {
+            return false;
+        }
+
+        Splice(documentId, found.Start, found.Length, Usage.Markdown(asset, alt, caption));
+        return true;
+    }
+
     /// <summary>The binder with details and word counts, from the text as it is being edited.</summary>
     public Outline Outline() => Desktop.Outline.Build(
         Nodes, session.State.RootId, Engine.Research(session.State), Current, counts);
@@ -230,6 +264,20 @@ internal sealed class Workspace : IDisposable
         }
 
         return rejection;
+    }
+
+    private void Splice(Guid documentId, int start, int length, string inserted)
+    {
+        if (buffers.Find(Key(documentId)) is { } buffer)
+        {
+            buffer.Patch(start, length, inserted);
+            saves.Flush(documentId);
+        }
+        else
+        {
+            var text = Current(documentId);
+            Replace(documentId, string.Concat(text.AsSpan(0, start), inserted, text.AsSpan(start + length)));
+        }
     }
 
     /// <summary>Takes in text from outside, which ends typing undo for the document.</summary>

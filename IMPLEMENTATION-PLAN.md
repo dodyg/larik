@@ -196,3 +196,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • O05 • [evidence](evidence/O05/result.md) • not signed off. Private review threads that follow edits, split and merge, or detach. O05 11/11 and related tests pass. No window view; DOCX not checked.
 - 2026-12-24 • O06 • [evidence](evidence/O06/result.md) • not signed off. Item details, word counts and one outline model. O06 2/2 and related tests pass. No card view or drag and drop.
 - 2026-12-24 • O07 • [evidence](evidence/O07/result.md) • not signed off. Asset importer and catalog. O07 19/19 and related tests pass. No Assets view, picker or paste in the window.
+- 2026-12-24 • O08 • [evidence](evidence/O08/result.md) • not signed off. Asset usage, placements and guarded removal. O08 7/7 and related tests pass. No window UI.
