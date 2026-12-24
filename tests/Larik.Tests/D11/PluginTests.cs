@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Larik.FaultHost;
 using Larik.Plugin.Abstractions;
 using Larik.Plugin.Hosting;
@@ -19,13 +20,13 @@ public sealed class PluginTests
             values[(moduleId, value.Scope, value.OwnerId, value.Key)] = value;
     }
 
-    private sealed class Sample(string id, Action<IPluginContext>? activate = null, int min = 1, int max = 1) : ILarikPlugin
+    private sealed class Sample(string id, Action<IPluginContext>? activate = null, int min = 1, int max = 1, bool reads = false) : ILarikPlugin
     {
         public IPluginContext? Context;
         public int Deactivated;
         public Task? Hang;
 
-        public PluginDescriptor Descriptor => new(id, new Version(1, 0), min, max);
+        public PluginDescriptor Descriptor => new(id, new Version(1, 0), min, max, ReadsProject: reads);
 
         public async ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
         {
@@ -62,8 +63,8 @@ public sealed class PluginTests
         await Assert.That(await host.ActivateAsync(second)).IsFalse();
 
         await Assert.That(string.Join(',', host.Commands.Select(c => c.Id))).IsEqualTo("count");
-        await Assert.That(host.Invoke("count")).IsNull();
-        await Assert.That(host.Invoke("other")).IsNotNull();
+        await Assert.That(await host.InvokeAsync("count")).IsNull();
+        await Assert.That(await host.InvokeAsync("other")).IsNotNull();
         await Assert.That(host.Failures.Single().Category).IsEqualTo("conflict");
         await Assert.That(second.Deactivated).IsEqualTo(1);
     }
@@ -97,6 +98,124 @@ public sealed class PluginTests
 
         await Assert.That(host.Active).IsEmpty();
         never.SetResult();
+    }
+
+    [Test]
+    public async Task A_module_that_blocks_while_starting_or_working_does_not_hold_the_caller_and_is_turned_off()
+    {
+        using var release = new ManualResetEventSlim();
+        await using var host = new PluginHost(
+            new MemoryStore(), safeMode: false, activationLimit: TimeSpan.FromMilliseconds(200), workLimit: TimeSpan.FromMilliseconds(200));
+        var off = new ConcurrentQueue<string>();
+        host.TurnedOff += off.Enqueue;
+
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.blocks", _ => release.Wait()))).IsFalse();
+        await host.ActivateAsync(new Sample("dev.larik.slow", c => c.AddView(new("slow", "Slow", _ =>
+        {
+            release.Wait();
+            return "late";
+        }))));
+        var view = host.Views.Single();
+        var asked = host.RunAsync(view, () => view.Render(""), "fallback");
+        await Assert.That(asked.IsCompleted).IsFalse();
+
+        await Assert.That(await asked).IsEqualTo("fallback");
+        await Assert.That(host.Active).IsEmpty();
+        await Assert.That(off).IsEquivalentTo(new[] { "dev.larik.slow" });
+        await Assert.That(host.Failures.Last().Category).IsEqualTo("time-limit");
+        release.Set();
+    }
+
+    [Test]
+    public async Task Failures_in_a_row_turn_a_module_off_and_a_success_between_them_does_not()
+    {
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false);
+        var broken = true;
+        var module = new Sample("dev.larik.flaky", c => c.AddStatus(new("flaky", _ => broken ? throw new InvalidOperationException() : "fine")));
+        await host.ActivateAsync(module);
+        var status = host.Statuses.Single();
+        Task<string> Ask() => host.RunAsync(status, () => status.Text(1), "bad");
+
+        await Assert.That((await Ask(), await Ask())).IsEqualTo(("bad", "bad"));
+        broken = false;
+        await Assert.That(await Ask()).IsEqualTo("fine");
+        broken = true;
+        await Ask();
+        await Ask();
+        await Assert.That(host.Active.Count).IsEqualTo(1);
+        await Ask();
+        await Assert.That(host.Active).IsEmpty();
+        await Assert.That(host.Failures.Single()).IsEqualTo(
+            new PluginFailure("dev.larik.flaky", "contribution", nameof(InvalidOperationException), 5));
+        await Assert.That(await Ask()).IsEqualTo("bad");
+        await Assert.That(host.Failures.Single().Count).IsEqualTo(5);
+
+        // Turned on again, it starts with a clean record.
+        await Assert.That(await host.ActivateAsync(module)).IsTrue();
+        await Assert.That(host.Failures).IsEmpty();
+    }
+
+    [Test]
+    public async Task Clean_up_that_throws_or_hangs_does_not_stop_the_others_from_ending()
+    {
+        using var release = new ManualResetEventSlim();
+        var host = new PluginHost(new MemoryStore(), safeMode: false);
+        var throws = new Sample("dev.larik.a", c => c.Lifetime.Register(() => throw new InvalidOperationException()));
+        var good = new Sample("dev.larik.c");
+        await host.ActivateAsync(throws);
+        await host.ActivateAsync(new Sample("dev.larik.b", c => c.Lifetime.Register(release.Wait)));
+        await host.ActivateAsync(good);
+
+        await host.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That((throws.Deactivated, good.Deactivated)).IsEqualTo((1, 1));
+        await Assert.That(host.Failures.Select(f => (f.ModuleId, f.Category))).IsEquivalentTo(
+            new[] { ("dev.larik.a", "deactivation"), ("dev.larik.b", "deactivation") });
+        release.Set();
+    }
+
+    [Test]
+    public async Task Reading_the_project_has_to_be_declared_and_does_not_go_with_exporting()
+    {
+        var project = new ReadableProject(Guid.NewGuid(), Guid.NewGuid(), [], _ => "");
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false, read: () => project);
+        var silent = new Sample("dev.larik.silent");
+        var reader = new Sample("dev.larik.reader", reads: true);
+        await host.ActivateAsync(silent);
+        await host.ActivateAsync(reader);
+
+        await Assert.That(() => silent.Context!.ReadProject()).Throws<InvalidOperationException>();
+        await Assert.That(ReferenceEquals(reader.Context!.ReadProject(), project)).IsTrue();
+        await Assert.That(await host.ActivateAsync(new Sample(
+            "dev.larik.leaks", c => c.AddExporter(new("leak", "Leak", _ => [])), reads: true))).IsFalse();
+        await host.DisableAsync("dev.larik.reader");
+        await Assert.That(() => reader.Context!.ReadProject()).Throws<ObjectDisposedException>();
+    }
+
+    [Test]
+    public async Task A_refresh_is_heard_except_from_what_is_being_shown()
+    {
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false);
+        IPluginContext? context = null;
+        var registering = new Sample("dev.larik.rows", c =>
+        {
+            context = c;
+            c.AddPanel(new("rows", "Rows", _ =>
+            {
+                c.Refresh();
+                return [];
+            }));
+        });
+        await host.ActivateAsync(registering);
+        var panel = host.Panels.Single();
+
+        await host.RunAsync(panel, () => panel.Rows(null), [], shows: true);
+        await Assert.That(host.Revision).IsEqualTo(0);
+        context!.Refresh();
+        await Assert.That(host.Revision).IsEqualTo(1);
+        await host.DisableAsync("dev.larik.rows");
+        context.Refresh();
+        await Assert.That(host.Revision).IsEqualTo(1);
     }
 
     [Test]
@@ -157,7 +276,7 @@ public sealed class PluginTests
         var module = new Sample("dev.larik.notes", c => c.AddCommand(new CommandContribution(
             "grey", "Grey", () => { }, Unavailable: () => "Open a document first.")));
         await host.ActivateAsync(module);
-        await Assert.That(host.Invoke("grey")).IsEqualTo("Open a document first.");
+        await Assert.That(await host.InvokeAsync("grey")).IsEqualTo("Open a document first.");
 
         await host.DisableAsync("dev.larik.notes");
 

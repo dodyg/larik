@@ -50,19 +50,23 @@ internal sealed partial class Workspace
             return Refuse("Some changes are not saved yet.");
         }
 
-        var before = Nodes;
-        var items = before.Where(n => !Trashed(before, n.NodeId)).Select(n => new ProjectItem(
-            n.NodeId, n.ParentId, n.Position, n.Kind == NodeKinds.Folder, n.Title)).ToList();
+        var seen = session.State;
+        var items = Items(seen);
         if (items.FirstOrDefault(item => item.Id == documentId && !item.IsFolder) is not { } document)
         {
             return Refuse("Choose a document first.");
         }
 
-        var proposal = Modules.Run(
-            proposer.Id, () => proposer.Propose(new(document, Engine.Source(session.State, documentId), items)), null!);
+        var proposal = await Modules.RunAsync<Proposal?>(
+            proposer, () => proposer.Propose(new(document, Engine.Source(seen, documentId), items)), null);
         if (proposal is null)
         {
             return Refuse("The module failed.");
+        }
+
+        if (session.State.Version != seen.Version)
+        {
+            return Refuse("The project changed meanwhile. Try again.");
         }
 
         if (proposal.Changes.Count == 0)
@@ -127,19 +131,6 @@ internal sealed partial class Workspace
         TrashItem trash => new TrashItemChange(trash.Id),
         _ => throw new InvalidOperationException("The module proposed an unknown change."),
     };
-
-    private bool Trashed(IReadOnlyList<NodeSnapshot> nodes, Guid id)
-    {
-        for (var at = nodes.FirstOrDefault(n => n.NodeId == id); at is not null; at = nodes.FirstOrDefault(n => n.NodeId == at.ParentId))
-        {
-            if (at.ParentId == TrashId)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     /// <summary>What differs between the two states, in binder order, inside the folders that hold it.</summary>
     private List<ProposalRow> Rows(ProjectState before, ProjectState after)
@@ -212,7 +203,7 @@ internal sealed class ModuleActions(Desk desk)
     private IEnumerable<Item> Items() => Commands().Concat(Proposers());
 
     private IEnumerable<Item> Commands() => Workspace.Modules.Commands.Select(c => new Item(
-        c.Id, c.Title, c.Shortcut, () => desk.Say(Workspace.Modules.Invoke(c.Id) ?? "")));
+        c.Id, c.Title, c.Shortcut, () => { _ = Kit.Run(desk, async () => desk.Say(await Workspace.Modules.InvokeAsync(c.Id) ?? "")); }));
 
     private IEnumerable<Item> Proposers() => Workspace.Modules.Proposers.Select(p => new Item(
         p.Id, p.Title, p.Shortcut, () => { _ = Kit.Run(desk, () => ProposeAsync(p.Id)); }));
@@ -253,6 +244,7 @@ internal sealed class ModuleActions(Desk desk)
             return;
         }
 
+        desk.Say("Working\u2026");
         var staged = await Workspace.StageProposalAsync(proposerId, chosen);
         Staged = staged.Problem is null ? staged : null;
         desk.Say(staged.Problem is { } problem ? $"Not proposed: {problem}" : "Nothing changes until you accept.");

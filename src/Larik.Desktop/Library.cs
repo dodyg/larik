@@ -5,6 +5,7 @@ using Larik.Assets;
 using Larik.Contracts;
 using Larik.Core;
 using Larik.Markdown;
+using Larik.Plugin.Abstractions;
 using Larik.Search;
 
 namespace Larik.Desktop;
@@ -433,13 +434,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         }
     }
 
-    public static IReadOnlyList<(string Id, string Name)> Bundled { get; } =
-    [
-        (ReadingTimeModule.Id, "Reading time"),
-        (ChecklistViewModule.Id, "Checklist view"),
-        (TextExchangeModule.Id, "Text exchange"),
-        (HeadingSplitModule.Id, "Split by headings"),
-    ];
+    public static IReadOnlyList<(string Id, string Name)> Bundled => BundledModule.All;
 
     public bool IsOn(string moduleId) => Workspace.Modules.Active.Contains(moduleId);
 
@@ -453,7 +448,84 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             return;
         }
 
-        desk.Say(await Workspace.EnableModuleAsync(moduleId) ? $"{name} is on." : $"{name} could not be turned on.");
+        desk.Say(await Workspace.EnableModuleAsync(moduleId) ? $"{name} is on."
+            : Workspace.SafeMode ? SafeModeNote
+            : $"{name} could not be turned on. {Workspace.ModuleProblem(moduleId)}");
+    }
+
+    private const string SafeModeNote =
+        "Safe mode: modules stay off. To use them, close the project, turn safe mode off on the start screen and open it again.";
+
+    private IEnumerable<Blob> ModuleSwitches()
+    {
+        if (Workspace.SafeMode)
+        {
+            yield return Kit.Muted(SafeModeNote);
+            yield break;
+        }
+
+        foreach (var module in Bundled)
+        {
+            yield return new ToggleSwitch(
+                IsOn(module.Id), turned => { _ = Kit.Run(desk, () => ToggleAsync(module.Id)); }, module.Name)
+            {
+                Density = Density.Compact,
+            };
+            if (Workspace.ModuleProblem(module.Id) is { } problem)
+            {
+                yield return Kit.Muted(problem);
+            }
+        }
+    }
+
+    /// <summary>Opens what a row of a module's list stands for, with the text it points at selected.</summary>
+    public void OpenRow(PanelRow row)
+    {
+        if (row.Opens is not { } id)
+        {
+            return;
+        }
+
+        if (Workspace.Nodes.All(n => n.NodeId != id))
+        {
+            desk.Say("The item is not there any more.");
+            return;
+        }
+
+        desk.Select(id);
+        if (row.Length <= 0 || desk.Document != id)
+        {
+            return;
+        }
+
+        // The text may have changed since the list was made, and a module can be wrong.
+        var text = desk.Left!.Buffer.Text;
+        bool Between(int at) => at == text.Length || !char.IsLowSurrogate(text[at]);
+        if (row.Start >= 0 && row.Start <= text.Length && row.Length <= text.Length - row.Start
+            && Between(row.Start) && Between(row.Start + row.Length))
+        {
+            Point(row.Start, row.Length);
+        }
+    }
+
+    /// <summary>The lists of the modules that are on, each in its own group.</summary>
+    private IEnumerable<Blob> Panels() => Workspace.Modules.Panels.Select(panel => desk.Folds.Show(panel.Title, null, true, () =>
+        Workspace.RowsOf(panel, desk.Document) switch
+        {
+            null => [Kit.Muted("Working\u2026")],
+            { Count: 0 } => [Kit.Muted("Nothing to list.")],
+            var rows => [Kit.List(rows.Select(Line))],
+        }));
+
+    private Blob Line(PanelRow row)
+    {
+        var level = Math.Clamp(row.Level, 0, 6);
+        return row.Opens is { } id
+            ? Kit.Pick(row.Title, row.Note, () => OpenRow(row), marked: id == desk.Document && row.Length == 0, level: level)
+            : new Column(string.IsNullOrEmpty(row.Note) ? [Kit.Label(row.Title)] : [Kit.Label(row.Title), Kit.Muted(row.Note)])
+            {
+                Gap = 1, Padding = new Edges(5, 8, 5, 8 + (12 * level)), FlexShrink = 0,
+            };
     }
 
     /// <summary>The module view being read beside the editor.</summary>
@@ -527,7 +599,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             return;
         }
 
-        var staged = Workspace.StageImport(importerId, await File.ReadAllBytesAsync(path));
+        var staged = await Workspace.StageImportAsync(importerId, await File.ReadAllBytesAsync(path));
         if (staged.Problem is { } problem)
         {
             desk.Say($"Not imported: {problem}");
@@ -582,7 +654,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             if (ViewShown == view.Id && desk.Document is { } shown)
             {
                 // The column is for reading a little, not for laying out a whole book.
-                var text = Workspace.ViewOf(shown, view.Id);
+                var text = Workspace.ViewOf(shown, view.Id) ?? "Working\u2026";
                 yield return Kit.Card(Kit.Label(text.Length > 20_000 ? text[..20_000] + "\n(cut short)" : text));
             }
         }
@@ -637,7 +709,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         Blob Heading(string text) => new Column(Kit.Muted(text)) { Padding = new Edges(16, 14, 2, 14), FlexShrink = 0 };
         string? Count(int count) => count > 0 ? $"{count}" : null;
 
-        var sections = new List<Blob>
+        var sections = new List<Blob>(Panels())
         {
             folds.Show("Images", Count(Workspace.Assets.Count), true, () => Images(window)),
             folds.Show("Sources", Count(Workspace.Sources.Count), false, References.Items),
@@ -663,11 +735,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             Heading("Project"),
             folds.Show("Modules", Count(Bundled.Count(m => IsOn(m.Id))) is { } on ? $"{on} on" : null, false, () =>
             [
-                .. Bundled.Select(module => (Blob)new ToggleSwitch(
-                    IsOn(module.Id), turned => { _ = Kit.Run(desk, () => ToggleAsync(module.Id)); }, module.Name)
-                {
-                    Density = Density.Compact,
-                }),
+                .. ModuleSwitches(),
                 .. ModuleControls(),
             ]),
             folds.Show("Check the project", null, false, Health.Items),

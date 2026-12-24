@@ -19,6 +19,11 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
     public ProjectTemplate Template { get; set; } = ProjectTemplate.Novel;
 
+    /// <summary>Opens projects with every module off, for when one of them is the trouble.</summary>
+    public bool SafeMode { get; set; }
+
+    private WorkspaceServices Services => services with { SafeMode = SafeMode };
+
     public string Message { get; private set; } = "";
 
     /// <summary>The projects opened last on this device.</summary>
@@ -52,7 +57,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             return;
         }
 
-        Start(() => Workspace.Create(directory, Template, name, services));
+        Start(() => Workspace.Create(directory, Template, name, Services));
     }
 
     public async Task OpenAsync()
@@ -72,7 +77,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             return;
         }
 
-        Start(() => Workspace.Open(directory, services));
+        Start(() => Workspace.Open(directory, Services));
     }
 
     public void OpenRecent(RecentProject project)
@@ -202,12 +207,18 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         try
         {
             var workspace = open();
-            // The bundled modules start at once, so this does not stall the window.
-            workspace.RestoreModulesAsync().Wait(TimeSpan.FromSeconds(5));
+            // Modules mostly start at once. The project does not wait for one that does not.
+            workspace.RestoreModulesAsync().Wait(TimeSpan.FromSeconds(1));
             Desk = new Desk(workspace, picker);
             Recent.Add(workspace.Folder);
             workspace.Notice += text => Desk?.Say(text);
+            workspace.ModulesChanged += () => Changed?.Invoke();
             Desk.Changed += () => Changed?.Invoke();
+            if (SafeMode)
+            {
+                Desk.Say("Safe mode: all modules are off.");
+            }
+
             Say("");
         }
         catch (UnsupportedProjectException error)
@@ -255,6 +266,14 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             Kit.Strong("Existing project", 15),
             Wide("Open a project folder", OpenAsync, ButtonVariant.Outline),
             Wide("Restore a backup", RestoreAsync, ButtonVariant.Outline),
+            new ToggleSwitch(SafeMode, on =>
+            {
+                SafeMode = on;
+                Changed?.Invoke();
+            }, "Safe mode: open with all modules off")
+            {
+                Density = Density.Compact,
+            },
         };
         if (Message.Length > 0)
         {

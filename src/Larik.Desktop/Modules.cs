@@ -17,8 +17,17 @@ internal abstract class BundledModule(string id) : ILarikPlugin
 
     public ValueTask DeactivateAsync() => ValueTask.CompletedTask;
 
-    public static bool Knows(string id) =>
-        id is ReadingTimeModule.Id or ChecklistViewModule.Id or TextExchangeModule.Id or HeadingSplitModule.Id;
+    public static bool Knows(string id) => All.Any(module => module.Id == id);
+
+    public static IReadOnlyList<(string Id, string Name)> All { get; } =
+    [
+        (ReadingTimeModule.Id, "Reading time"),
+        (ChecklistViewModule.Id, "Checklist view"),
+        (TextExchangeModule.Id, "Text exchange"),
+        (HeadingSplitModule.Id, "Split by headings"),
+    ];
+
+    public static string NameOf(string id) => All.FirstOrDefault(module => module.Id == id).Name ?? id;
 
     public static ILarikPlugin Create(string id) => id switch
     {

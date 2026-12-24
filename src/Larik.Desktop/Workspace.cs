@@ -26,7 +26,8 @@ public enum ProjectTemplate
 
 /// <summary>What a workspace needs from the machine. Preferences stay on this device.</summary>
 internal sealed record WorkspaceServices(
-    IUiDispatcher Ui, TimeProvider Time, string PreferencesDirectory, Guid ActorId, Action<string>? Reached = null);
+    IUiDispatcher Ui, TimeProvider Time, string PreferencesDirectory, Guid ActorId, Action<string>? Reached = null,
+    bool SafeMode = false);
 
 internal sealed record Preferences(
     Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets, List<string>? Modules = null,
@@ -166,18 +167,93 @@ internal sealed partial class Workspace : IDisposable
     private PluginHost? modules;
 
     /// <summary>The modules of this opening of the project. Their data stays in it when they are off.</summary>
-    public PluginHost Modules => modules ??= new PluginHost(project, safeMode: false);
+    public PluginHost Modules => modules ??= StartHost();
 
-    /// <summary>Turns a bundled module on, and remembers that for the next time on this device.</summary>
+    /// <summary>Whether the project was opened with every module off.</summary>
+    public bool SafeMode => services.SafeMode;
+
+    /// <summary>What modules show changed, or one was turned off.</summary>
+    public event Action? ModulesChanged;
+
+    private PluginHost StartHost()
+    {
+        var host = new PluginHost(project, services.SafeMode, read: Snapshot);
+        host.Refreshed += () => services.Ui.Post(() => ModulesChanged?.Invoke());
+        host.TurnedOff += id => services.Ui.Post(() =>
+        {
+            Notice?.Invoke($"{BundledModule.NameOf(id)} stopped working and was turned off. Library, Modules says why.");
+            ModulesChanged?.Invoke();
+        });
+        outputs = new(host, services.Ui, () => ModulesChanged?.Invoke());
+        return host;
+    }
+
+    private ModuleOutputs? outputs;
+
+    /// <summary>Everything outside Trash as last saved, in binder order.</summary>
+    private static IReadOnlyList<ProjectItem> Items(ProjectState state)
+    {
+        var gone = new HashSet<Guid> { Engine.Trash(state) };
+        var items = new List<ProjectItem>();
+        foreach (var node in Engine.Snapshot(state).Nodes)
+        {
+            // A folder comes before what it holds.
+            if (gone.Contains(node.ParentId))
+            {
+                gone.Add(node.NodeId);
+            }
+            else
+            {
+                items.Add(new(node.NodeId, node.ParentId, node.Position, node.Kind == NodeKinds.Folder, node.Title));
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>For modules, on any thread: the state it reads is never changed, only replaced.</summary>
+    private ReadableProject Snapshot()
+    {
+        var state = session.State;
+        var items = Items(state);
+        var documents = items.Where(item => !item.IsFolder).Select(item => item.Id).ToHashSet();
+        return new(ManuscriptId, ResearchId, items, id => documents.Contains(id) ? Engine.Source(state, id) : "");
+    }
+
+    /// <summary>Why a module is off or what it did wrong since it was turned on, or null.</summary>
+    public string? ModuleProblem(string moduleId)
+    {
+        var failures = Modules.Failures.Where(f => f.ModuleId == moduleId && f.Category != "safe-mode").ToList();
+        if (failures.Count == 0)
+        {
+            return null;
+        }
+
+        var last = failures[^1];
+        var what = last.Category switch
+        {
+            "time-limit" => "It took too long.",
+            "activation" => $"It did not start: {last.Detail.TrimEnd('.')}.",
+            "conflict" or "incompatible" or "descriptor" => last.Detail,
+            _ => $"It failed {(last.Count == 1 ? "once" : $"{last.Count} times")}: {last.Detail}.",
+        };
+        return Modules.Active.Contains(moduleId) ? what : $"{what} It is off until you turn it on again.";
+    }
+
+    /// <summary>
+    /// Turns a bundled module on, and remembers that for the next time on this device. One that does
+    /// not start is not tried again by itself.
+    /// </summary>
     public async Task<bool> EnableModuleAsync(string moduleId)
     {
-        if (!await Modules.ActivateAsync(BundledModule.Create(moduleId)))
+        if (SafeMode)
         {
             return false;
         }
 
-        Remember(moduleId, on: true);
-        return true;
+        var on = await Modules.ActivateAsync(BundledModule.Create(moduleId));
+        Remember(moduleId, on);
+        return on;
     }
 
     public async Task DisableModuleAsync(string moduleId)
@@ -189,10 +265,14 @@ internal sealed partial class Workspace : IDisposable
     /// <summary>Turns on what was on when this copy of the project was last used here.</summary>
     public async Task RestoreModulesAsync()
     {
-        foreach (var id in (preferences.Modules ?? []).Where(BundledModule.Knows))
+        if (SafeMode)
         {
-            await Modules.ActivateAsync(BundledModule.Create(id));
+            return;
         }
+
+        var ids = (preferences.Modules ?? []).Where(BundledModule.Knows).ToList();
+        await Task.WhenAll(ids.Select(id => Modules.ActivateAsync(BundledModule.Create(id)))).ConfigureAwait(false);
+        services.Ui.Post(() => ModulesChanged?.Invoke());
     }
 
     private void Remember(string moduleId, bool on)
@@ -202,21 +282,40 @@ internal sealed partial class Workspace : IDisposable
         SavePreferences();
     }
 
-    /// <summary>What the active modules say about a document, in ID order.</summary>
+    /// <summary>What the active modules say about a document, in ID order. New values follow with <see cref="ModulesChanged"/>.</summary>
     public IReadOnlyList<string> ModuleStatus(Guid documentId)
     {
         var words = counts.Of(documentId, Current(documentId)).Body;
-        return [.. Modules.Statuses.Select(status => Modules.Run(status.Id, () => status.Text(words), "unavailable"))];
+        return [.. Modules.Statuses
+            .Select(status => outputs!.Latest(status, documentId, words, () => status.Text(words), "unavailable"))
+            .OfType<string>()];
     }
 
-    /// <summary>The document as a view shows it, or its Markdown when the view is off or fails.</summary>
-    public string ViewOf(Guid documentId, string viewId)
+    /// <summary>The document as a view shows it, its Markdown when the view is off or fails, or null until it has come.</summary>
+    public string? ViewOf(Guid documentId, string viewId)
     {
         var source = Current(documentId);
         return Modules.Views.FirstOrDefault(v => v.Id == viewId) is { } view
-            ? Modules.Run(view.Id, () => view.Render(source), source)
+            ? outputs!.Latest(view, documentId, source, () => view.Render(source), source)
             : source;
     }
+
+    public const int PanelRows = 500;
+
+    private static readonly IReadOnlyList<PanelRow> NoRows = [new("The module could not make this list.")];
+
+    /// <summary>The rows of a module's list, or null until they have come. Older rows stay while newer ones are made.</summary>
+    public IReadOnlyList<PanelRow>? RowsOf(PanelContribution panel, Guid? documentId) => outputs!.Latest(
+        panel, "", (documentId, session.State.Version),
+        () =>
+        {
+            // Looked at here, so that a list that is broken counts as the module's failure.
+            var rows = panel.Rows(documentId).Take(PanelRows + 1).ToList();
+            return rows.TrueForAll(row => row.Title is not null)
+                ? rows.Count > PanelRows ? [.. rows.Take(PanelRows), new PanelRow("The rest is not shown.")] : rows
+                : throw new InvalidDataException();
+        },
+        NoRows);
 
     /// <summary>
     /// Gives an exporter the compiled manuscript and nothing else: no excluded items, Research, Trash,
@@ -246,19 +345,21 @@ internal sealed partial class Workspace : IDisposable
             return (null, "The manuscript has images from the library, which an exporter cannot be given yet.");
         }
 
-        var output = Modules.Run(exporter.Id, () => exporter.Export(publication.Markdown), null!);
+        var output = await Modules.RunAsync<byte[]?>(exporter, () => exporter.Export(publication.Markdown), null);
         return output is null ? (null, "The exporter failed.") : (output, null);
     }
 
     /// <summary>Reads a file with an importer. Nothing changes; drop the result to cancel.</summary>
-    public StagedImport StageImport(string importerId, byte[] bytes)
+    public async Task<StagedImport> StageImportAsync(string importerId, byte[] bytes)
     {
         if (Modules.Importers.FirstOrDefault(i => i.Id == importerId) is not { } importer)
         {
             return new(importerId, [], "The importer is not available. Its module may be turned off.");
         }
 
-        var documents = bytes.Length > ImportLimits.Bytes ? null : Modules.Run(importer.Id, () => importer.Read(bytes), null!);
+        var documents = bytes.Length > ImportLimits.Bytes
+            ? null
+            : await Modules.RunAsync<IReadOnlyList<ImportedDocument>?>(importer, () => importer.Read(bytes), null);
         var problem = documents is null ? "The file could not be read." : ImportLimits.Refusal(documents);
         return new(importerId, problem is null ? [.. documents!] : [], problem);
     }

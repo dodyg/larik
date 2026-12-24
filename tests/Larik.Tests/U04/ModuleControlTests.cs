@@ -33,7 +33,7 @@ public sealed class ModuleControlTests
         library.ToggleView(ChecklistViewModule.Id);
 
         var scene = window.Desk.Document!.Value;
-        await Assert.That(window.Workspace.ViewOf(scene, library.ViewShown!)).IsEqualTo("\u2610 buy rope\n");
+        await O11.Eventually.IsAsync(() => window.Workspace.ViewOf(scene, library.ViewShown!), "\u2610 buy rope\n");
         await Assert.That(window.Workspace.Current(scene)).IsEqualTo("- [ ] buy rope\n");
     }
 
