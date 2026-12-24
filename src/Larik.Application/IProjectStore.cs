@@ -10,6 +10,9 @@ public interface IProjectStore
     /// </summary>
     Rejection Append(EventBatch batch);
 
+    /// <summary>Like <see cref="Append"/>, without holding up the caller when the store can.</summary>
+    Task<Rejection> AppendAsync(EventBatch batch) => Task.FromResult(Append(batch));
+
     /// <summary>Committed batches in commit order.</summary>
     IReadOnlyList<EventBatch> ReadBatches();
 

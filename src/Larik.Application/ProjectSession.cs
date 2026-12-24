@@ -14,6 +14,48 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(ReplaceBodyCommand command) => Commit(Engine.Decide(State, command, role));
 
+    private readonly SemaphoreSlim saving = new(1, 1);
+
+    /// <summary>
+    /// Decides and commits one body change at a time against the state left by the one before.
+    /// A null command means there is nothing to change.
+    /// </summary>
+    public async Task<Rejection> ExecuteAsync(Func<ProjectState, ReplaceBodyCommand?> command)
+    {
+        await saving.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (command(State) is not { } next)
+            {
+                return Rejection.None;
+            }
+
+            var decision = Engine.Decide(State, next, role);
+            if (!decision.Accepted)
+            {
+                return decision.Rejection;
+            }
+
+            var applied = Engine.Apply(State, decision.Batch);
+            if (!applied.Accepted)
+            {
+                return applied.Rejection;
+            }
+
+            var rejection = await store.AppendAsync(decision.Batch).ConfigureAwait(false);
+            if (rejection == Rejection.None)
+            {
+                State = applied.State;
+            }
+
+            return rejection;
+        }
+        finally
+        {
+            saving.Release();
+        }
+    }
+
     private Rejection Commit(Decision decision)
     {
         if (!decision.Accepted)

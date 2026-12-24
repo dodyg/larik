@@ -103,7 +103,15 @@
     "Larik.Tests.D05.CheckpointTests.A_damaged_checkpoint_falls_back_to_the_older_one_and_blocks_pruning",
     "Larik.Tests.D05.CheckpointTests.A_checkpoint_that_fails_does_not_fail_the_saved_change",
     "Larik.Tests.D05.CheckpointTests.A_kill_around_a_checkpoint_leaves_it_whole_or_absent",
-    "Larik.Tests.D05.CheckpointTests.An_original_named_only_by_an_assembled_revision_is_still_kept"
+    "Larik.Tests.D05.CheckpointTests.An_original_named_only_by_an_assembled_revision_is_still_kept",
+    "Larik.Tests.D06.SaveTests.A_pause_of_750_milliseconds_saves_the_latest_text_once",
+    "Larik.Tests.D06.SaveTests.Continuous_typing_is_saved_within_two_seconds_of_the_first_unsaved_edit",
+    "Larik.Tests.D06.SaveTests.An_older_acknowledgement_leaves_newer_text_dirty",
+    "Larik.Tests.D06.SaveTests.A_flush_during_a_save_sends_the_newer_text_when_it_finishes",
+    "Larik.Tests.D06.SaveTests.A_failed_save_keeps_the_text_shows_the_failure_and_can_be_retried",
+    "Larik.Tests.D06.SaveTests.Closing_waits_for_every_save_and_reports_what_could_not_be_saved",
+    "Larik.Tests.D06.SaveTests.A_disposed_coordinator_sends_nothing_more",
+    "Larik.Tests.D06.SaveTests.Saves_reach_the_project_and_a_full_disk_keeps_the_edit"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
