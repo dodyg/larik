@@ -12,4 +12,10 @@ public interface IProjectStore
 
     /// <summary>Committed batches in commit order.</summary>
     IReadOnlyList<EventBatch> ReadBatches();
+
+    /// <summary>The newest checkpoint that verifies, or null.</summary>
+    CheckpointState? ReadCheckpoint();
+
+    /// <summary>Committed payloads after the given sequence, in commit order, as stored.</summary>
+    IReadOnlyList<byte[]> ReadPayloads(long afterSequence);
 }

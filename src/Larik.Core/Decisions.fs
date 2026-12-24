@@ -2,7 +2,11 @@
 module internal Larik.Core.Decisions
 
 open System
+open System.Text.Json
 open Larik.Contracts
+
+let batchDigest (batch: EventBatch) =
+    Replacements.digest (JsonSerializer.SerializeToUtf8Bytes(batch, LarikJson.Default.EventBatch))
 
 /// Every surrogate must be paired, otherwise UTF-8 storage would silently change the text.
 let private isWellFormed (text: string) =
@@ -96,7 +100,7 @@ let private admit (shared: Shared) (header: Header) (permitted: bool) =
         Rejection.EmptyIdentity
     elif not permitted then
         Rejection.NotPermitted
-    elif shared.Operations.Contains header.OperationId then
+    elif shared.Operations.ContainsKey header.OperationId then
         Rejection.DuplicateOperation
     elif header.ExpectedVersion <> shared.Version then
         Rejection.StaleVersion
@@ -156,12 +160,41 @@ let decideBody (shared: Shared) (header: Header) (role: ActorRole) (command: Rep
 
         match checkBody shared command.NodeId command.Source, checkRevision shared command.RevisionId with
         | Rejection.None, Rejection.None when command.BaseRevisionId = current ->
-            let replaced = BodyReplaced(command.NodeId, command.Source, command.RevisionId)
-            accept shared header replaced [| current |]
+            // The first body is stored in full, later ones as a replacement when that is smaller.
+            let change: ProjectEvent =
+                let edit =
+                    shared.Bodies.TryFind command.NodeId
+                    |> Option.bind (fun source -> Replacements.tryDiff source command.Source)
+
+                match edit with
+                | Some replacement ->
+                    BodyEdited(
+                        command.NodeId,
+                        command.RevisionId,
+                        [| replacement |],
+                        Replacements.textDigest command.Source
+                    )
+                | None -> BodyReplaced(command.NodeId, command.Source, command.RevisionId)
+
+            accept shared header change [| current |]
         | Rejection.None, Rejection.None -> Error Rejection.StaleRevision
         | Rejection.None, rejection -> Error rejection
         | rejection, _ -> Error rejection
     | rejection -> Error rejection
+
+let private revise (shared: Shared) (bases: Guid list) (nodeId: Guid) (revision: Guid) (source: string) =
+    match checkBody shared nodeId source, checkRevision shared revision, bases with
+    | Rejection.None, Rejection.None, expected :: rest when expected = currentRevision shared nodeId ->
+        Ok(
+            { shared with
+                Bodies = shared.Bodies.Add(nodeId, source)
+                Revisions = shared.Revisions.Add(nodeId, revision)
+                UsedRevisions = shared.UsedRevisions.Add revision },
+            rest
+        )
+    | Rejection.None, Rejection.None, _ -> Error Rejection.StaleRevision
+    | Rejection.None, rejection, _ -> Error rejection
+    | rejection, _, _ -> Error rejection
 
 /// Applies one event. `bases` holds the base revisions not yet consumed; version 1 has none.
 let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: ProjectEvent) =
@@ -206,19 +239,15 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
                 bases
             )
         | rejection -> Error rejection
-    | :? BodyReplaced as replaced ->
-        match checkBody shared replaced.NodeId replaced.Source, checkRevision shared replaced.RevisionId, bases with
-        | Rejection.None, Rejection.None, expected :: rest when expected = currentRevision shared replaced.NodeId ->
-            Ok(
-                { shared with
-                    Bodies = shared.Bodies.Add(replaced.NodeId, replaced.Source)
-                    Revisions = shared.Revisions.Add(replaced.NodeId, replaced.RevisionId)
-                    UsedRevisions = shared.UsedRevisions.Add replaced.RevisionId },
-                rest
-            )
-        | Rejection.None, Rejection.None, _ -> Error Rejection.StaleRevision
-        | Rejection.None, rejection, _ -> Error rejection
-        | rejection, _, _ -> Error rejection
+    | :? BodyReplaced as replaced -> revise shared bases replaced.NodeId replaced.RevisionId replaced.Source
+    | :? BodyEdited as edited when schema > 1 ->
+        let current =
+            shared.Bodies.TryFind edited.NodeId |> Option.defaultValue ""
+
+        match Replacements.tryApply current edited.Replacements with
+        | Some source when Replacements.textDigest source = edited.Sha256 ->
+            revise shared bases edited.NodeId edited.RevisionId source
+        | _ -> Error Rejection.StaleRevision
     | _ -> Error Rejection.UnknownEvent
 
 /// Applies a whole batch or nothing. Never runs command handlers or checks permissions.
@@ -229,7 +258,7 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
         Error Rejection.UnsupportedSchema
     elif batch.ProjectId <> shared.ProjectId then
         Error Rejection.WrongProject
-    elif shared.Operations.Contains batch.OperationId then
+    elif shared.Operations.ContainsKey batch.OperationId then
         Error Rejection.DuplicateOperation
     elif batch.BaseVersion <> shared.Version || batch.Sequence - 1L <> shared.Version then
         Error Rejection.SequenceGap
@@ -255,7 +284,7 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
                     { next with
                         Version = batch.Sequence
                         Schema = schema
-                        Operations = next.Operations.Add batch.OperationId
+                        Operations = next.Operations.Add(batch.OperationId, batchDigest batch)
                         ReplicaSequences =
                             if schema > 1 then
                                 next.ReplicaSequences.Add(batch.ReplicaId, batch.ReplicaSequence)

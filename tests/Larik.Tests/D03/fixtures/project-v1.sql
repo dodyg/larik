@@ -9,6 +9,9 @@ CREATE TABLE assets (digest TEXT PRIMARY KEY, extension TEXT NOT NULL) STRICT;
 CREATE TABLE removals (digest TEXT PRIMARY KEY, extension TEXT NOT NULL) STRICT;
 CREATE TABLE receipts (intent_id TEXT PRIMARY KEY, type TEXT NOT NULL, digest TEXT NOT NULL) STRICT;
 CREATE TABLE search_pending (node_id TEXT PRIMARY KEY, generation INTEGER NOT NULL) STRICT;
+CREATE TABLE checkpoints (sequence INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, state BLOB NOT NULL) STRICT;
+CREATE TABLE bodies (sha256 TEXT PRIMARY KEY, body BLOB NOT NULL) STRICT;
+CREATE TABLE history_refs (digest TEXT PRIMARY KEY) STRICT;
 CREATE VIEW LarikSourceV1 AS SELECT node_id, parent_id, position, title, markdown FROM nodes;
 INSERT INTO meta VALUES ('project_id', 'd0300000-0000-4000-8000-0000000000a1'), ('root_id', 'd0300000-0000-4000-8000-0000000000a2'),
     ('format_version', '1'), ('markdown_version', '1'), ('content_generation', '2');

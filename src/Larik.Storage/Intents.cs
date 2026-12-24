@@ -378,6 +378,7 @@ public sealed partial class Project
             SELECT (SELECT COUNT(*) FROM assets WHERE digest = $digest)
                  + (SELECT COUNT(*) FROM nodes WHERE instr(COALESCE(markdown, ''), $digest) > 0)
                  + (SELECT COUNT(*) FROM operations WHERE instr(CAST(payload AS TEXT), $digest) > 0)
+                 + (SELECT COUNT(*) FROM history_refs WHERE digest = $digest)
             """;
         if (Count(history, ("$digest", digest)) != 0 || Intents.ReadAll().Any(i => i.Files.Any(f => f.Sha256 == digest)))
         {

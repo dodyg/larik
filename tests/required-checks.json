@@ -90,7 +90,20 @@
     "Larik.Tests.D04.WriterTests.Observers_hear_of_commits_in_order_after_they_are_durable",
     "Larik.Tests.D04.WriterTests.An_observer_cannot_write_or_close_from_inside_its_notification",
     "Larik.Tests.D04.WriterTests.A_write_sent_during_an_upgrade_waits_and_lands_in_the_new_database",
-    "Larik.Tests.D04.WriterTests.Closing_finishes_the_writes_already_accepted"
+    "Larik.Tests.D04.WriterTests.Closing_finishes_the_writes_already_accepted",
+    "Larik.Tests.D05.ReplayTests.A_small_change_is_stored_as_replacements_and_a_large_one_in_full",
+    "Larik.Tests.D05.ReplayTests.Replacements_never_split_a_grapheme",
+    "Larik.Tests.D05.ReplayTests.A_replacement_that_does_not_match_its_base_is_refused_whole",
+    "Larik.Tests.D05.ReplayTests.Replay_skips_identical_duplicates_and_stops_before_anything_it_cannot_trust",
+    "Larik.Tests.D05.ReplayTests.Generated_edits_replay_to_the_same_complete_state_from_any_checkpoint",
+    "Larik.Tests.D05.CheckpointTests.A_thousand_batches_make_a_checkpoint_by_default",
+    "Larik.Tests.D05.CheckpointTests.Sixty_four_mebibytes_of_log_make_a_checkpoint_by_default",
+    "Larik.Tests.D05.CheckpointTests.Two_checkpoints_are_kept_and_unchanged_bodies_are_stored_once",
+    "Larik.Tests.D05.CheckpointTests.Payloads_are_pruned_only_past_thirty_days_and_receipts_stay",
+    "Larik.Tests.D05.CheckpointTests.A_damaged_checkpoint_falls_back_to_the_older_one_and_blocks_pruning",
+    "Larik.Tests.D05.CheckpointTests.A_checkpoint_that_fails_does_not_fail_the_saved_change",
+    "Larik.Tests.D05.CheckpointTests.A_kill_around_a_checkpoint_leaves_it_whole_or_absent",
+    "Larik.Tests.D05.CheckpointTests.An_original_named_only_by_an_assembled_revision_is_still_kept"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
