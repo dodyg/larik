@@ -343,7 +343,9 @@ public sealed record ReplaceKeepingCommand(
     string Name);
 
 /// <summary>A folder or document an import adds. Folders have no source; an empty document none either.</summary>
-public sealed record ImportedNode(Guid NodeId, Guid ParentId, string NodeKind, string Title, string Source, Guid RevisionId);
+public sealed record ImportedNode(
+    Guid NodeId, Guid ParentId, string NodeKind, string Title, string Source, Guid RevisionId,
+    NodeDetails? Details = null);
 
 /// <summary>Adds everything an accepted import holds in one batch, or nothing. Parents come before children.</summary>
 public sealed record ImportCommand(
@@ -355,7 +357,8 @@ public sealed record ImportCommand(
     DateTimeOffset Timestamp,
     long ExpectedVersion,
     IReadOnlyList<ImportedNode> Nodes,
-    IReadOnlyList<AssetRecord> Assets);
+    IReadOnlyList<AssetRecord> Assets,
+    IReadOnlyList<BibliographySource>? Sources = null);
 
 /// <summary>A bibliography source: a stable identity, the key text cites it by and its CSL-JSON object,
 /// kept as written so that fields Larik does not know survive.</summary>

@@ -742,6 +742,12 @@ let decideImport (shared: Shared) (header: Header) (role: ActorRole) (command: I
         for asset in command.Assets do
             events.Add(AssetAdded asset)
 
+        match command.Sources with
+        | null -> ()
+        | sources ->
+            for source in sources do
+                events.Add(SourceSaved source)
+
         for node in command.Nodes do
             let before =
                 match added.TryGetValue node.ParentId with
@@ -755,6 +761,11 @@ let decideImport (shared: Shared) (header: Header) (role: ActorRole) (command: I
             if not (String.IsNullOrEmpty node.Source) then
                 events.Add(BodyReplaced(node.NodeId, node.Source, node.RevisionId))
                 bases.Add Guid.Empty
+
+            match node.Details with
+            | null -> ()
+            | details when details = NodeDetails.None -> ()
+            | details -> events.Add(NodeDetailsChanged(node.NodeId, details, NodeDetails.None))
 
         let batch =
             EventBatch(

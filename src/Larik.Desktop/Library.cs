@@ -71,6 +71,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private ReferenceView? references;
     private DiagramPreview? diagrams;
     private PreviewView? publication;
+    private EditableView? editable;
+
+    public EditableView Editable => editable ??= new EditableView(desk);
 
     public PreviewView Publication => publication ??= new PreviewView(desk);
 
@@ -546,6 +549,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             References.Section(),
             DiagramSection(),
             Publication.Section(),
+            Editable.Section(),
             Kit.Section(
                 "Search the project", null,
                 [
