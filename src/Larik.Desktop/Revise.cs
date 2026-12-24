@@ -1,4 +1,5 @@
 using Goo;
+using Goo.Widgets;
 using Larik.Contracts;
 using Larik.Core;
 
@@ -324,90 +325,115 @@ internal sealed class ReviseView(Desk desk)
     public Blob View()
     {
         LoadDetails();
-        Blob Heading(string text) => Kit.Label(desk, text);
+        var sections = new List<Blob>();
+        if (detailsOf is { } id)
+        {
+            sections.Add(Kit.Section(
+                "Details", Workspace.Nodes.FirstOrDefault(n => n.NodeId == id)?.Title,
+                new TextArea(Synopsis, text => Synopsis = text, null!) { Label = "Synopsis", MinimumRows = 2, MaximumRows = 6 },
+                Kit.Field(Status, text => Status = text, "Status", "Draft, revised, done\u2026"),
+                Kit.Field(Target, text => Target = text, "Target words"),
+                new Checkbox(
+                    !Excluded,
+                    on =>
+                    {
+                        Excluded = !on;
+                        desk.Say("");
+                    },
+                    "In the manuscript"),
+                Kit.Line(Kit.Press(desk, "Save details", SaveDetails))));
+        }
+
+        if (Cards() is { Count: > 0 } cards)
+        {
+            sections.Add(Kit.Section("In this folder", null, cards.Select(Card)));
+        }
+
+        sections.Add(Kit.Section(
+            "Split and merge", "F7 splits at the cursor, F8 merges with the next document.",
+            Kit.Field(NewTitle, text => NewTitle = text, "Title of the new part", "Untitled"),
+            Kit.Line(Kit.Press(desk, "Split", SplitAsync), Kit.Press(desk, "Merge with next", RequestMerge))));
+        sections.Add(Kit.Section(
+            "Review", "Threads stay private to this project. F9 comments on the selection.",
+            [
+                Kit.Field(Comment, text => Comment = text, "Comment or reply"),
+                Kit.Line(Kit.Press(desk, "Comment on selection", CommentAsync)),
+                .. Threads.Select(Thread),
+            ]));
+        sections.Add(Kit.Section(
+            "Drafts", "A named copy of this document to go back to.",
+            [
+                Kit.Field(DraftName, text => DraftName = text, "Name of this draft"),
+                Kit.Line(Kit.Press(desk, "Keep as draft", NameDraftAsync)),
+                .. Drafts.Select(Draft),
+            ]));
+        return Kit.Scroll(sections);
+    }
+
+    private Blob Card(OutlineRow card)
+    {
         var rows = new List<Blob>
         {
-            Heading("Split at the cursor (F7), merge (F8)"),
-            Kit.Field(NewTitle, text => NewTitle = text, "Title of the new part"),
-            Kit.Line(Kit.Press(desk, "Split", SplitAsync), Kit.Press(desk, "Merge with next", RequestMerge)),
-            Heading("Review threads, private to this project (F9)"),
-            Kit.Field(Comment, text => Comment = text, "Comment or reply"),
-            Kit.Press(desk, "Comment on selection", CommentAsync),
+            Kit.Strong(card.Title),
+            Kit.Muted(string.Join(" \u00b7 ", new[] { card.Details.Status, $"{card.Total.Body:N0} words" }.Where(t => t.Length > 0))),
         };
-        foreach (var thread in Threads)
+        if (card.Details.Synopsis.Length > 0)
         {
-            rows.Add(Heading($"{(thread.Resolved ? "Resolved" : "Open")}{(thread.AssigneeId == Guid.Empty ? "" : ", mine")}"
-                + $"{(thread.Detached ? ", detached" : "")}: “{thread.Excerpt}”"));
-            rows.AddRange(thread.Comments.Select(c => Heading($"  {c.Body}")));
-            rows.Add(Kit.Line(
+            rows.Add(Kit.Label(card.Details.Synopsis));
+        }
+
+        rows.Add(Kit.Line(Kit.Press(desk, "Open", () => desk.Select(card.NodeId))));
+        return Kit.Card(rows);
+    }
+
+    private Blob Thread(ReviewThread thread)
+    {
+        var state = (thread.Resolved ? "Resolved" : "Open") + (thread.AssigneeId == Guid.Empty ? "" : ", mine")
+            + (thread.Detached ? ", detached" : "");
+        return Kit.Card(
+        [
+            Kit.Muted($"{state}: \u201c{thread.Excerpt}\u201d"),
+            .. thread.Comments.Select(c => Kit.Label(c.Body)),
+            Kit.Line(
                 Kit.Press(desk, "Reply", () => ReplyAsync(thread.ThreadId)),
                 Kit.Press(desk, thread.Resolved ? "Reopen" : "Resolve", () => ResolveAsync(thread)),
-                Kit.Press(desk, thread.AssigneeId == Guid.Empty ? "Take" : "Give up", () => AssignAsync(thread)),
-                Kit.Press(desk, "Attach to selection", () => ReattachAsync(thread.ThreadId))));
-        }
+                Kit.Press(desk, thread.AssigneeId == Guid.Empty ? "Take" : "Give up", () => AssignAsync(thread), ButtonVariant.Ghost),
+                Kit.Press(desk, "Attach to selection", () => ReattachAsync(thread.ThreadId), ButtonVariant.Ghost)),
+        ]);
+    }
 
-        if (detailsOf is not null)
+    private Blob Draft(NamedRevision draft)
+    {
+        var rows = new List<Blob>
         {
-            rows.Add(Heading("Details of the chosen item"));
-            rows.Add(Kit.Field(Synopsis, text => Synopsis = text, "Synopsis"));
-            rows.Add(Kit.Field(Status, text => Status = text, "Status"));
-            rows.Add(Kit.Field(Target, text => Target = text, "Target words"));
-            rows.Add(Kit.Line(
-                Kit.Press(desk, Excluded ? "Left out of the manuscript" : "In the manuscript", () =>
-                {
-                    Excluded = !Excluded;
-                    desk.Say("");
-                }),
-                Kit.Press(desk, "Save details", SaveDetails)));
-        }
-
-        foreach (var card in Cards())
-        {
-            rows.Add(new Column(
-                Heading($"{card.Title}  {card.Details.Status}  {card.Total.Body} words"),
-                Heading(card.Details.Synopsis),
-                Kit.Press(desk, "Open", () => desk.Select(card.NodeId)))
-            {
-                Padding = 8,
-                BorderWidth = 1,
-                BorderColor = desk.Theme.Body,
-                BorderRadius = 6,
-                Gap = 2,
-            });
-        }
-
-        rows.Add(Heading("Drafts"));
-        rows.Add(Kit.Field(DraftName, text => DraftName = text, "Name of this draft"));
-        rows.Add(Kit.Press(desk, "Keep as draft", NameDraftAsync));
-        foreach (var draft in Drafts)
-        {
-            rows.Add(Kit.Line(
-                Heading(draft.Name),
+            Kit.Strong(draft.Name),
+            Kit.Line(
                 Kit.Press(desk, "Read", () => Preview(draft.SnapshotId)),
                 Kit.Press(desk, "Compare", () => Compare(draft.SnapshotId)),
-                Kit.Press(desk, "Restore", () => RequestRestore(draft))));
-            if (Previewed != draft.SnapshotId)
-            {
-                continue;
-            }
-
-            if (Compared is not { } comparison)
-            {
-                rows.Add(Heading(draft.Source));
-                continue;
-            }
-
-            foreach (var (change, index) in comparison.Paragraphs.Select((c, i) => (c, i)))
-            {
-                rows.Add(Heading($"Now: {change.Current.Trim()}"));
-                rows.Add(Heading($"Draft: {change.Other.Trim()}"));
-                rows.Add(Kit.Press(desk, Chosen.Contains(index) ? "● Take the draft's" : "○ Take the draft's", () => Toggle(index)));
-            }
-
-            rows.AddRange(comparison.Fields.Select(f => Heading($"{f.Scope} {f.Key}: {f.Current ?? "none"} → {f.Other ?? "none"}")));
-            rows.Add(Kit.Press(desk, "Apply chosen changes", ApplyAsync));
+                Kit.Press(desk, "Restore", () => RequestRestore(draft), ButtonVariant.Ghost)),
+        };
+        if (Previewed != draft.SnapshotId)
+        {
+            return Kit.Card(rows);
         }
 
-        return new Column([.. rows]) { Width = 320, Gap = 4, Padding = 8, MinHeight = 0, OverflowY = Overflow.Scroll };
+        if (Compared is not { } comparison)
+        {
+            rows.Add(Kit.Label(draft.Source));
+            return Kit.Card(rows);
+        }
+
+        foreach (var (change, index) in comparison.Paragraphs.Select((c, i) => (c, i)))
+        {
+            rows.Add(Kit.Muted("Now"));
+            rows.Add(Kit.Label(change.Current.Trim()));
+            rows.Add(Kit.Muted("Draft"));
+            rows.Add(Kit.Label(change.Other.Trim()));
+            rows.Add(new Checkbox(Chosen.Contains(index), _ => Toggle(index), "Take the draft's") { Density = Density.Compact });
+        }
+
+        rows.AddRange(comparison.Fields.Select(f => Kit.Muted($"{f.Scope} {f.Key}: {f.Current ?? "none"} \u2192 {f.Other ?? "none"}")));
+        rows.Add(Kit.Line(Kit.Press(desk, "Apply chosen changes", ApplyAsync, ButtonVariant.Primary)));
+        return Kit.Card(rows);
     }
 }

@@ -19,10 +19,11 @@ public sealed class EditorTheme
         Canvas = Rgb(canvas);
         Body = Rgb(body);
         Accent = Rgb(accent);
+        Secondary = Rgb(secondary);
         heading = new Style { Color = Accent, FontWeight = 700 };
         strong = new Style { FontWeight = 700 };
         emphasis = new Style { FontStyle = FontStyle.Italic };
-        code = new Style { Color = Rgb(secondary), FontFamily = "Consolas" };
+        code = new Style { Color = Secondary, FontFamily = "Consolas" };
     }
 
     public string Name { get; }
@@ -32,6 +33,9 @@ public sealed class EditorTheme
     public Color Body { get; }
 
     public Color Accent { get; }
+
+    /// <summary>Text of less weight: hints, counts and labels.</summary>
+    public Color Secondary { get; }
 
     public Style StyleFor(StyleKind kind) => kind switch
     {
