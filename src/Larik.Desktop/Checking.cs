@@ -43,6 +43,22 @@ internal sealed partial class Workspace
 internal sealed class HealthView(Desk desk)
 {
     private IReadOnlyList<HealthFinding>? findings;
+    private string? report;
+
+    private async Task PreviewAsync()
+    {
+        report = Diagnostics.Report(desk.Workspace, await desk.Workspace.HealthAsync());
+        desk.Say("Nothing has been sent. Larik never sends this.");
+    }
+
+    private async Task SaveAsync()
+    {
+        if (report is { } text && await desk.Picker.SaveFileAsync("Save the report", "larik-report.txt") is { } path)
+        {
+            await File.WriteAllTextAsync(path, text);
+            desk.Say("Report saved.");
+        }
+    }
 
     private async Task CheckAsync()
     {
@@ -70,6 +86,14 @@ internal sealed class HealthView(Desk desk)
             items.Add(Kit.Line(Kit.Press(desk, "Repair into a new copy", RepairAsync)));
         }
 
+        items.Add(Kit.Line(Kit.Press(desk, "Preview a diagnostic report", PreviewAsync)));
+        if (report is { } text)
+        {
+            items.Add(Kit.Muted(text));
+            items.Add(Kit.Line(Kit.Press(desk, "Save report…", SaveAsync)));
+        }
+
+        items.Add(Kit.Muted(Diagnostics.Protection));
         return Kit.Section("Health", "Checking changes nothing. Repair never touches this project.", items);
     }
 }

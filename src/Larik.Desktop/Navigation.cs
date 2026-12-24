@@ -150,7 +150,7 @@ internal sealed class History
 /// <summary>Device preferences for getting around: locale, shortcuts and each project's marked places.</summary>
 internal sealed record NavigationPreferences(
     string Locale, Dictionary<string, string> Shortcuts, Dictionary<string, List<Place>> Bookmarks,
-    Dictionary<string, List<Guid>>? Pinned = null)
+    Dictionary<string, List<Guid>>? Pinned = null, bool Private = false)
 {
     public static NavigationPreferences Default => new("en", [], []);
 }
@@ -178,7 +178,10 @@ internal sealed class Navigator
 
     public Keymap Keys { get; private set; }
 
-    public History Visits { get; } = new();
+    public History Visits { get; private set; } = new();
+
+    /// <summary>A private session keeps no history and writes no places down.</summary>
+    public bool Private => preferences.Private;
 
     public string Locale => preferences.Locale;
 
@@ -254,7 +257,7 @@ internal sealed class Navigator
         }
 
         seen[here.Document] = text;
-        if (last is { } from && from.Document != here.Document)
+        if (!Private && last is { } from && from.Document != here.Document)
         {
             Visits.Visit(from);
             Visits.Visit(here);
@@ -286,13 +289,16 @@ internal sealed class Navigator
     /// <summary>Goes somewhere new and remembers both ends.</summary>
     private void Jump(Place place)
     {
-        if (Here is { } from)
+        if (!Private && Here is { } from)
         {
             Visits.Visit(from);
         }
 
         Go(place);
-        Visits.Visit(place);
+        if (!Private)
+        {
+            Visits.Visit(place);
+        }
     }
 
     public bool Run(string command)
@@ -363,6 +369,25 @@ internal sealed class Navigator
         }
 
         return problem;
+    }
+
+    public void SetPrivate(bool on)
+    {
+        preferences = preferences with { Private = on };
+        Visits = new();
+        Save();
+        desk.Say(on ? "Private session: no history or bookmarks are written." : "History is kept again.");
+    }
+
+    /// <summary>Forgets visited places, bookmarks, pins and what was searched for, in every project.</summary>
+    public void Forget()
+    {
+        preferences.Bookmarks.Clear();
+        preferences.Pinned?.Clear();
+        Visits = new();
+        (Query, last) = ("", null);
+        Save();
+        desk.Say("History cleared.");
     }
 
     public void SetLocale(string locale)
@@ -447,8 +472,10 @@ internal sealed class Navigator
 
     private void Save()
     {
+        // A private session still keeps the choices, and writes no places.
+        var kept = Private ? preferences with { Bookmarks = [], Pinned = null } : preferences;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(preferences, NavigationJson.Default.NavigationPreferences));
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(kept, NavigationJson.Default.NavigationPreferences));
     }
 
     private NavigationPreferences Load()
@@ -494,6 +521,9 @@ internal sealed class Navigator
 
         var settings = new List<Blob>
         {
+            Kit.Line(
+                Kit.Press("Clear history", Forget),
+                Kit.Press(Private ? "Keep history again" : "Private session", () => SetPrivate(!Private))),
             Kit.Line([.. UiText.Locales.Select(l => Kit.Press(l, () => SetLocale(l)))]),
         };
         settings.AddRange(Keymap.Commands.Select(c => Kit.Field(

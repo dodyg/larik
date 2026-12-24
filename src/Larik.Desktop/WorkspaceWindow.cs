@@ -51,6 +51,16 @@ internal sealed class WorkspaceWindow : Cell
     public static int Run(string? directory)
     {
         Goo.Application.Configure("Larik", "0.1.0", "dev.larik.prototype");
+        // A second "open" of the same project goes to the window that has it, before anything is opened.
+        Window? shown = null;
+        Goo.Application.Activated += _ => shown?.RequestActivation();
+        using var instance = directory is null ? null : Goo.Application.AcquireSingleInstance(
+            ["open", directory], Diagnostics.InstanceScope(directory), null);
+        if (directory is not null && instance is null)
+        {
+            return 0;
+        }
+
         var services = new WorkspaceServices(
             new GooDispatcher(), TimeProvider.System,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Larik", "projects"),
@@ -85,10 +95,34 @@ internal sealed class WorkspaceWindow : Cell
             InitiallyVisible = false,
             Root = new WorkspaceWindow(launcher, new ThemeService(services.PreferencesDirectory)),
         };
+        shown = window;
         picker.Window = window;
         launcher.Window = window;
         // Some Windows builds take a click on the system's own caption buttons and then do nothing.
         WindowChrome.ReplaceTitlebar(window);
+        using var power = new PowerEvents(
+            () =>
+            {
+                // Windows waits only briefly, so the save is asked for and given a moment.
+                var saved = new TaskCompletionSource();
+                services.Ui.Post(async () =>
+                {
+                    if (launcher.Desk is { } desk)
+                    {
+                        await desk.Workspace.SuspendAsync();
+                    }
+
+                    saved.SetResult();
+                });
+                saved.Task.Wait(TimeSpan.FromSeconds(1.5));
+            },
+            () => services.Ui.Post(() =>
+            {
+                if (launcher.Desk is { } desk && !desk.Workspace.Revalidate())
+                {
+                    desk.Say("The project folder changed while the computer slept. Save a copy before going on.");
+                }
+            }));
         window.Open();
         Place(window);
         window.Show(true);
