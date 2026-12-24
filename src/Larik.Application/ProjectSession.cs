@@ -44,6 +44,16 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
             : Commit(Engine.Decide(State, command, role));
     }
 
+    public Rejection Execute(OpenThreadCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(ReplyCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(ResolveThreadCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(AssignThreadCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(ReattachThreadCommand command) => Commit(Engine.Decide(State, command, role));
+
     public Rejection Execute(UndoCommand command) => Commit(Engine.Decide(State, command, role));
 
     public Rejection Execute(RedoCommand command) => Commit(Engine.Decide(State, command, role));

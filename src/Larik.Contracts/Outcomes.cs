@@ -38,4 +38,6 @@ public enum Rejection
     NotAdjacent,
     LinksWouldBreak,
     MetadataWouldMove,
+    UnknownThread,
+    DuplicateThread,
 }

@@ -287,7 +287,7 @@ public sealed partial class Project : ICommitSource
 
             // Older history and checkpoints still hold the content. The note survives a crash.
             Write("INSERT INTO meta VALUES ('baseline_due', $ids) ON CONFLICT(key) DO UPDATE SET value = value || ',' || $ids",
-                ("$ids", string.Join(',', purged.Removed.Select(removed => removed.ToString("D")))));
+                ("$ids", string.Join(',', purged.Removed.Concat(purged.Threads ?? []).Select(removed => removed.ToString("D")))));
         }
 
         string? Body(Guid nodeId)
@@ -440,6 +440,9 @@ public sealed partial class Project : ICommitSource
                     break;
                 // The event after it writes the change.
                 case ActionUndone or ActionRedone:
+                    break;
+                // Threads are kept only in the log and checkpoints, apart from the text tables.
+                case ThreadOpened or ThreadReplied or ThreadResolved or ThreadAssigned or ThreadReattached:
                     break;
                 case NodePurged purged:
                     Purge(purged);

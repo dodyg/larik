@@ -90,6 +90,7 @@ type Engine private () =
               Schema = 1
               Nodes = Map.empty
               Trashed = Map.empty
+              Threads = Map.empty
               Done = []
               Undone = []
               Operations = Map.empty
@@ -258,6 +259,74 @@ type Engine private () =
 
         decision (Decisions.decideMerge state.Shared header role command)
 
+    static member Decide(state: ProjectState, command: OpenThreadCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideOpenThread state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: ReplyCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideReply state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: ResolveThreadCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideResolve state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: AssignThreadCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideAssign state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: ReattachThreadCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideReattach state.Shared header role command)
+
+    /// The private review threads, in ID order.
+    static member Threads(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ReviewThread> =
+        Array.ofList [ for thread in state.Shared.Threads.Values -> Review.publish thread ]
+
+    /// The threads that a purge of this entry would delete, to be shown before it is confirmed.
+    static member ThreadsUnder(state: ProjectState, nodeId: Guid) : System.Collections.Generic.IReadOnlyList<Guid> =
+        Array.ofList (Review.on state.Shared (Tree.subtree state.Shared nodeId))
+
     /// What undo can reverse, newest first.
     static member Undoable(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ProjectAction> =
         Array.ofList [ for action in state.Shared.Done -> ProjectAction(action.Id, action.Name, action.NodeId) ]
@@ -350,7 +419,11 @@ type Engine private () =
              else
                  // Oldest first, so that reading them back by prepending restores the order.
                  [| for action in List.rev shared.Done -> Checkpointing.action false action
-                    for action in List.rev shared.Undone -> Checkpointing.action true action |])
+                    for action in List.rev shared.Undone -> Checkpointing.action true action |]),
+            (if shared.Threads.IsEmpty then
+                 null
+             else
+                 [| for thread in shared.Threads.Values -> Review.publish thread |])
         )
 
     /// The state a checkpoint holds. The caller has verified the checkpoint's digest.
@@ -382,6 +455,10 @@ type Engine private () =
                             Title = node.Title
                             TitleStamp = node.TitleStamp
                             PlaceStamp = node.PlaceStamp } ]
+              Threads =
+                match checkpoint.Threads with
+                | null -> Map.empty
+                | threads -> Map.ofSeq [ for thread in threads -> thread.ThreadId, Review.restored thread ]
               Done = history false
               Undone = history true
               Trashed =

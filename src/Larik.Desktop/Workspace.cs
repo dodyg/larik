@@ -147,6 +147,9 @@ internal sealed class Workspace : IDisposable
         return opened;
     }
 
+    /// <summary>The private review threads. Nothing that publishes reads them.</summary>
+    public IReadOnlyList<ReviewThread> Threads => Engine.Threads(session.State);
+
     public IReadOnlyList<ProjectAction> Undoable => Engine.Undoable(session.State);
 
     public IReadOnlyList<ProjectAction> Redoable => Engine.Redoable(session.State);

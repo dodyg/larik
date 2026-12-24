@@ -72,8 +72,10 @@ internal sealed class Binder : IDisposable
     public Rejection Restore(Guid id, Guid destination = default) => Session.Execute(new RestoreNodeCommand(
         ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, id, destination));
 
-    public Rejection Purge(Guid id, bool confirmed = true, params Guid[] dependents) => Session.Execute(new PurgeNodeCommand(
-        ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, id, confirmed, dependents));
+    public Rejection Purge(Guid id, bool confirmed = true, params Guid[] dependents) => PurgeShowing(id, confirmed, null, dependents);
+
+    public Rejection PurgeShowing(Guid id, bool confirmed, Guid[]? threads, params Guid[] dependents) => Session.Execute(new PurgeNodeCommand(
+        ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, id, confirmed, dependents, threads));
 
     public Guid Last => Engine.Undoable(Session.State)[0].ActionId;
 
@@ -92,6 +94,28 @@ internal sealed class Binder : IDisposable
         Engine.Revision(Session.State, first), Engine.Revision(Session.State, second), confirmed));
 
     public string Text(Guid id) => Engine.Source(Session.State, id);
+
+    public Guid Actor => actor;
+
+    public Guid Comment(Guid document, int start, int length, string body = "note", bool self = false)
+    {
+        var thread = Guid.NewGuid();
+        var rejection = Session.Execute(new OpenThreadCommand(
+            ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, thread, Guid.NewGuid(),
+            document, start, length, body, self));
+        return rejection == Rejection.None ? thread : throw new InvalidOperationException($"{rejection}");
+    }
+
+    public Rejection Reply(Guid thread, string body) => Session.Execute(new ReplyCommand(
+        ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, thread, Guid.NewGuid(), body));
+
+    public Rejection Resolve(Guid thread, bool resolved) => Session.Execute(new ResolveThreadCommand(
+        ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, thread, resolved));
+
+    public Rejection Reattach(Guid thread, Guid document, int start, int length) => Session.Execute(new ReattachThreadCommand(
+        ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, thread, document, start, length));
+
+    public ReviewThread Thread(Guid id) => Engine.Threads(Session.State).Single(t => t.ThreadId == id);
 
     public IReadOnlyList<NodeSnapshot> Nodes => Engine.Snapshot(Session.State).Nodes;
 

@@ -101,6 +101,17 @@ let private withEvents (events: ProjectEvent array) (batch: EventBatch) =
         batch.SchemaVersion, batch.OperationId, batch.ProjectId, batch.ActorId, batch.ReplicaId, batch.Timestamp,
         batch.BaseVersion, batch.Sequence, events, batch.ReplicaSequence, batch.BaseRevisionIds)
 
+let private threadSet (threads: Collections.Generic.IReadOnlyList<Guid> | null) =
+    match threads with
+    | null -> Set.empty
+    | listed -> Set.ofSeq listed
+
+/// A review change is accepted when it applies, which checks everything about it.
+let private reviewed (shared: Shared) (header: Header) (change: ProjectEvent) =
+    match accept shared header change [||] with
+    | Ok batch -> Review.apply shared batch change |> Result.map (fun _ -> batch)
+    | error -> error
+
 let decideProject (shared: Shared) (header: Header) (role: ActorRole) (command: CreateProjectCommand) =
     match admit shared header (role = ActorRole.Owner) with
     | Rejection.None ->
@@ -282,6 +293,74 @@ let decideMerge (shared: Shared) (header: Header) (role: ActorRole) (command: Me
                     |> Result.bind (fun _ -> accept shared header change [| current |])
     | rejection -> Error rejection
 
+let decideOpenThread (shared: Shared) (header: Header) (role: ActorRole) (command: OpenThreadCommand) =
+    match admit shared header (Rules.mayComment role) with
+    | Rejection.None ->
+        let text = source shared command.DocumentId
+
+        match checkBody shared command.DocumentId text, Review.checkRange text command.Start command.Length with
+        | Rejection.None, Rejection.None when not (Review.onGraphemes text command.Start command.Length) ->
+            Error Rejection.InvalidBoundary
+        | Rejection.None, Rejection.None ->
+            let excerpt, prefix, suffix = Review.passage text command.Start command.Length
+
+            let change =
+                ThreadOpened(
+                    command.ThreadId, command.CommentId, command.DocumentId, command.Start, command.Length,
+                    currentRevision shared command.DocumentId, excerpt, prefix, suffix, command.Body,
+                    (if command.AssignToSelf then header.ActorId else Guid.Empty))
+
+            reviewed shared header change
+        | Rejection.None, rejection -> Error rejection
+        | rejection, _ -> Error rejection
+    | rejection -> Error rejection
+
+let decideReply (shared: Shared) (header: Header) (role: ActorRole) (command: ReplyCommand) =
+    match admit shared header (Rules.mayComment role) with
+    | Rejection.None ->
+        reviewed shared header (ThreadReplied(command.ThreadId, command.CommentId, command.Body))
+    | rejection -> Error rejection
+
+/// Resolving, assigning and reattaching are for editors, and for whoever opened the thread.
+let private managing (shared: Shared) (header: Header) (role: ActorRole) (threadId: Guid) =
+    let opened =
+        shared.Threads.TryFind threadId
+        |> Option.exists (fun thread -> thread.Comments.Head.AuthorId = header.ActorId)
+
+    admit shared header (Rules.mayEdit role || (Rules.mayComment role && opened))
+
+let decideResolve (shared: Shared) (header: Header) (role: ActorRole) (command: ResolveThreadCommand) =
+    match managing shared header role command.ThreadId with
+    | Rejection.None -> reviewed shared header (ThreadResolved(command.ThreadId, command.Resolved))
+    | rejection -> Error rejection
+
+let decideAssign (shared: Shared) (header: Header) (role: ActorRole) (command: AssignThreadCommand) =
+    match managing shared header role command.ThreadId with
+    | Rejection.None ->
+        let assignee = if command.ToSelf then header.ActorId else Guid.Empty
+        reviewed shared header (ThreadAssigned(command.ThreadId, assignee))
+    | rejection -> Error rejection
+
+let decideReattach (shared: Shared) (header: Header) (role: ActorRole) (command: ReattachThreadCommand) =
+    match managing shared header role command.ThreadId with
+    | Rejection.None ->
+        let text = source shared command.DocumentId
+
+        match checkBody shared command.DocumentId text, Review.checkRange text command.Start command.Length with
+        | Rejection.None, Rejection.None when not (Review.onGraphemes text command.Start command.Length) ->
+            Error Rejection.InvalidBoundary
+        | Rejection.None, Rejection.None ->
+            let excerpt, prefix, suffix = Review.passage text command.Start command.Length
+
+            let change =
+                ThreadReattached(
+                    command.ThreadId, command.DocumentId, command.Start, command.Length, excerpt, prefix, suffix)
+
+            reviewed shared header change
+        | Rejection.None, rejection -> Error rejection
+        | rejection, _ -> Error rejection
+    | rejection -> Error rejection
+
 /// Only an owner deletes for good, after seeing what still links there.
 let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: PurgeNodeCommand) =
     match admit shared header (role = ActorRole.Owner) with
@@ -290,7 +369,10 @@ let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: Pu
             Error Rejection.NotInTrash
         elif not command.Confirmed then
             Error Rejection.NotConfirmed
-        elif Set.ofSeq command.Dependents <> Set.ofList (Tree.dependents shared command.NodeId) then
+        elif
+            Set.ofSeq command.Dependents <> Set.ofList (Tree.dependents shared command.NodeId)
+            || threadSet command.Threads <> Set.ofList (Review.on shared (Tree.subtree shared command.NodeId))
+        then
             Error Rejection.DependentsChanged
         else
             let purged =
@@ -298,7 +380,8 @@ let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: Pu
                     command.NodeId,
                     shared.TrashId,
                     shared.Nodes[command.NodeId].Position,
-                    Array.ofList (Tree.subtree shared command.NodeId)
+                    Array.ofList (Tree.subtree shared command.NodeId),
+                    Array.ofList (Review.on shared (Tree.subtree shared command.NodeId))
                 )
 
             accept shared header purged [||]
@@ -431,10 +514,17 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
         if
             not (isAt shared purged.NodeId purged.TrashId purged.FromPosition)
             || Set.ofSeq purged.Removed <> Set.ofList (Tree.subtree shared purged.NodeId)
+            || threadSet purged.Threads <> Set.ofList (Review.on shared (Tree.subtree shared purged.NodeId))
         then
             Error Rejection.StaleRevision
         else
-            Tree.purge shared purged.NodeId |> Result.map (fun next -> next, bases)
+            let gone = threadSet purged.Threads
+
+            Tree.purge shared purged.NodeId
+            |> Result.map (fun next ->
+                { next with
+                    Threads = next.Threads |> Map.filter (fun id _ -> not (gone.Contains id)) },
+                bases)
     | :? DocumentSplit as cut when schema > 1 -> split shared bases cut
     | :? DocumentsMerged as joined when schema > 1 -> merge shared bases joined
     | :? DocumentsUnmerged as parted when schema > 1 -> unmerge shared bases parted
@@ -454,7 +544,8 @@ let private replayHistory (shared: Shared) (batch: EventBatch) (redo: bool) (act
                 | ids -> List.ofSeq ids
 
             evolve batch.SchemaVersion (shared, bases) batch.Events[1]
-            |> Result.map (fun (next, unused) -> Undo.settle next redo action, unused)
+            |> Result.map (fun (next, unused) ->
+                Undo.settle (Review.follow shared next batch.Events[1]) redo action, unused)
         | Ok _ -> Error Rejection.StaleRevision
         | Error rejection -> Error rejection
 
@@ -481,8 +572,17 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
             | ids -> List.ofSeq ids
 
         let step (current: Shared, unused) (event: ProjectEvent) =
-            evolve schema (current, unused) event
-            |> Result.map (fun (next, rest) -> Undo.record current next batch.OperationId event, rest)
+            match event with
+            | :? ThreadOpened
+            | :? ThreadReplied
+            | :? ThreadResolved
+            | :? ThreadAssigned
+            | :? ThreadReattached when schema > 1 ->
+                Review.apply current batch event |> Result.map (fun next -> next, unused)
+            | _ ->
+                evolve schema (current, unused) event
+                |> Result.map (fun (next, rest) ->
+                    Undo.record current (Review.follow current next event) batch.OperationId event, rest)
 
         match batch.Events[0] with
         | :? ActionUndone as undone when schema > 1 -> replayHistory shared batch false undone.ActionId

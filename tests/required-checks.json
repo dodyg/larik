@@ -205,7 +205,16 @@
     "Larik.Tests.O04.StructureTests.A_cut_that_would_change_what_is_private_is_refused",
     "Larik.Tests.O04.StructureTests.A_split_leaves_the_directive_on_the_first_part_and_a_merge_asks_about_it",
     "Larik.Tests.O04.StructureTests.A_merge_that_would_expose_or_move_metadata_is_refused",
-    "Larik.Tests.O04.StructureTests.Typing_undo_ends_for_a_document_that_is_split_or_joined_again"
+    "Larik.Tests.O04.StructureTests.Typing_undo_ends_for_a_document_that_is_split_or_joined_again",
+    "Larik.Tests.O05.ReviewTests.A_note_keeps_its_author_text_and_history_through_resolve_reopen_and_reopening",
+    "Larik.Tests.O05.ReviewTests.A_highlight_follows_edits_around_and_inside_its_passage",
+    "Larik.Tests.O05.ReviewTests.A_removed_passage_is_detached_with_its_excerpt_and_returns_only_on_an_exact_match",
+    "Larik.Tests.O05.ReviewTests.An_ambiguous_match_is_left_to_the_writer",
+    "Larik.Tests.O05.ReviewTests.Threads_follow_their_passage_across_split_merge_undo_and_move",
+    "Larik.Tests.O05.ReviewTests.A_range_that_splits_a_character_is_refused",
+    "Larik.Tests.O05.ReviewTests.A_purge_names_the_threads_it_deletes_and_leaves_none_of_their_text",
+    "Larik.Tests.O05.ReviewTests.Review_text_reaches_no_export_or_search_and_survives_backup_and_restore",
+    "Larik.Tests.O05.ReviewTests.Roles_bound_who_may_comment_and_who_may_resolve_another_persons_thread"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

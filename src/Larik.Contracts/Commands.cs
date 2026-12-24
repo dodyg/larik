@@ -128,7 +128,8 @@ public sealed record PurgeNodeCommand(
     long ExpectedVersion,
     Guid NodeId,
     bool Confirmed,
-    IReadOnlyList<Guid> Dependents);
+    IReadOnlyList<Guid> Dependents,
+    IReadOnlyList<Guid>? Threads = null);
 
 /// <summary>Reverses the named structural action.</summary>
 public sealed record UndoCommand(
@@ -186,3 +187,71 @@ public sealed record MergeCommand(
     Guid BaseRevisionId,
     Guid SecondBaseRevisionId,
     bool ConfirmedMetadata = false);
+
+/// <summary>Starts a private thread on a range, or with both zero on the whole document.</summary>
+public sealed record OpenThreadCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    Guid CommentId,
+    Guid DocumentId,
+    int Start,
+    int Length,
+    string Body,
+    bool AssignToSelf = false);
+
+/// <summary>Adds a message to a thread.</summary>
+public sealed record ReplyCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    Guid CommentId,
+    string Body);
+
+/// <summary>Resolves a thread, or reopens it.</summary>
+public sealed record ResolveThreadCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    bool Resolved);
+
+/// <summary>Takes a thread on, or gives it up.</summary>
+public sealed record AssignThreadCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    bool ToSelf);
+
+/// <summary>Points a thread at a passage the writer chose.</summary>
+public sealed record ReattachThreadCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    Guid DocumentId,
+    int Start,
+    int Length);

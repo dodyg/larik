@@ -26,3 +26,29 @@ public sealed record ActionComparison(
     Guid ExpectedParentId,
     Guid CurrentParentId,
     Rejection Reason);
+
+/// <summary>One message of a thread.</summary>
+public sealed record ReviewComment(Guid CommentId, Guid AuthorId, DateTimeOffset At, string Body);
+
+/// <summary>Who opened, resolved, reopened, assigned or reattached a thread, and when.</summary>
+public sealed record ReviewChange(Guid ActorId, DateTimeOffset At, string What);
+
+/// <summary>
+/// A private thread. The range counts UTF-16 units and is half open; a length of zero means the whole
+/// document. When detached, the excerpt shows what it was about.
+/// </summary>
+public sealed record ReviewThread(
+    Guid ThreadId,
+    Guid DocumentId,
+    int Start,
+    int Length,
+    bool Detached,
+    Guid OriginalDocumentId,
+    Guid OriginalRevisionId,
+    string Excerpt,
+    string Prefix,
+    string Suffix,
+    bool Resolved,
+    Guid AssigneeId,
+    IReadOnlyList<ReviewComment> Comments,
+    IReadOnlyList<ReviewChange> Changes);

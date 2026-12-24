@@ -15,6 +15,11 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(DocumentSplit), "documentSplit")]
 [JsonDerivedType(typeof(DocumentsMerged), "documentsMerged")]
 [JsonDerivedType(typeof(DocumentsUnmerged), "documentsUnmerged")]
+[JsonDerivedType(typeof(ThreadOpened), "threadOpened")]
+[JsonDerivedType(typeof(ThreadReplied), "threadReplied")]
+[JsonDerivedType(typeof(ThreadResolved), "threadResolved")]
+[JsonDerivedType(typeof(ThreadAssigned), "threadAssigned")]
+[JsonDerivedType(typeof(ThreadReattached), "threadReattached")]
 [JsonDerivedType(typeof(ActionUndone), "actionUndone")]
 [JsonDerivedType(typeof(ActionRedone), "actionRedone")]
 public abstract record ProjectEvent;
@@ -50,7 +55,9 @@ public sealed record NodeRestored(Guid NodeId, Guid TrashId, int FromPosition, G
     : ProjectEvent;
 
 /// <summary><see cref="Removed"/> is the whole subtree, the entry included.</summary>
-public sealed record NodePurged(Guid NodeId, Guid TrashId, int FromPosition, IReadOnlyList<Guid> Removed) : ProjectEvent;
+public sealed record NodePurged(
+    Guid NodeId, Guid TrashId, int FromPosition, IReadOnlyList<Guid> Removed, IReadOnlyList<Guid>? Threads = null)
+    : ProjectEvent;
 
 // Each is followed in its batch by the one structural event that compensates or repeats the action.
 public sealed record ActionUndone(Guid ActionId) : ProjectEvent;
@@ -70,6 +77,20 @@ public sealed record DocumentsMerged(
 public sealed record DocumentsUnmerged(
     Guid NodeId, Guid SecondId, Guid TrashId, int TrashPosition, Guid ParentId, int Position, int Offset, Guid RevisionId,
     string Sha256) : ProjectEvent;
+
+// Review threads are private. Their events say what was quoted, so that replay can check it.
+public sealed record ThreadOpened(
+    Guid ThreadId, Guid CommentId, Guid DocumentId, int Start, int Length, Guid RevisionId, string Excerpt, string Prefix,
+    string Suffix, string Body, Guid AssigneeId) : ProjectEvent;
+
+public sealed record ThreadReplied(Guid ThreadId, Guid CommentId, string Body) : ProjectEvent;
+
+public sealed record ThreadResolved(Guid ThreadId, bool Resolved) : ProjectEvent;
+
+public sealed record ThreadAssigned(Guid ThreadId, Guid AssigneeId) : ProjectEvent;
+
+public sealed record ThreadReattached(
+    Guid ThreadId, Guid DocumentId, int Start, int Length, string Excerpt, string Prefix, string Suffix) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>

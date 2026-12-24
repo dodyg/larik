@@ -48,6 +48,24 @@ type internal HistoryAction =
       Change: Change
       PreviousStamp: Guid }
 
+/// A private note about a passage, or about a whole document when the length is zero.
+type internal Note =
+    { ThreadId: Guid
+      DocumentId: Guid
+      Start: int
+      Length: int
+      /// The passage was lost. The range is then only where it last was.
+      Detached: bool
+      OriginalDocumentId: Guid
+      OriginalRevisionId: Guid
+      Excerpt: string
+      Prefix: string
+      Suffix: string
+      Resolved: bool
+      AssigneeId: Guid
+      Comments: Larik.Contracts.ReviewComment list
+      Changes: Larik.Contracts.ReviewChange list }
+
 type internal Shared =
     {
         ProjectId: Guid
@@ -63,6 +81,7 @@ type internal Shared =
         Schema: int
         Nodes: Map<Guid, Node>
         Trashed: Map<Guid, TrashEntry>
+        Threads: Map<Guid, Note>
         /// Newest first. Undone holds what redo can apply again.
         Done: HistoryAction list
         Undone: HistoryAction list
