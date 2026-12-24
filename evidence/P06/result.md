@@ -1,0 +1,55 @@
+# P06 Markdown and publishing prototype — not passed: publish diagnostics unaccepted
+
+Date: 2026-12-24. Windows 11 ARM64, Snapdragon X Elite. .NET 11.0.1. Markdig 1.8.0, VYaml 1.6.2, Mermaider 0.20.2, Svg.Skia 6.0.0 (SkiaSharp 4.151.1), DocumentFormat.OpenXml 3.5.1, Fsharp.Citeproc 1.1.0 (commit a7f5a862). Synthetic data. Test files and their hashes: [third-party fixtures](../../tests/fixtures/third-party/README.md).
+
+## Blocker
+
+`tools/Publish-Native.ps1` fails on both targets with 47 trim and AOT diagnostics, all in `Microsoft.FSharp.*` (FSharp.Core's reflection-based text formatting). They appear with `Fsharp.Citeproc`; earlier publishes did not have them. The accepted list is unchanged, so **CI fails on this branch** until this is decided. `Larik.exe` also grows from 20.3 MB to 67 MB.
+
+The published binaries still run: the publication probe output below matches the managed build. That covers only the paths this sample exercises, so it does not show that the warned code is safe.
+
+## What was built
+
+- `Larik.Markdown`: the `larik-md-1` parser configuration, header and paragraph directive removal, a restricted YAML subset, citation syntax, and blocking diagnostics for anything uncertain.
+- `Larik.Publishing`: one plan for Markdown and DOCX (citations, bibliography, global footnote numbers, internal links, Mermaid as PNG) and a CSL-JSON sidecar of cited items only.
+- `Larik probe-publish <dir> <style.csl>`, added to CI. The style is not shipped with the app.
+
+## Results
+
+89 tests pass (45 registered, 2 proofs), 0 build warnings.
+
+| Case | Observed |
+| --- | --- |
+| CommonMark 0.31.2, 652 cases | parser passes all, ignoring the line break Markdig omits after `<li>`; the dialect differs only as a parser with raw HTML disabled does |
+| Private header and directive | removed; all other bytes unchanged |
+| 14 uncertain or malformed private inputs | disclosure blocked with a line number |
+| Unknown source, image, unclosed directive, broken diagram, bad source data | no output, reason reported |
+| Same author and year, undated, Arabic author, page and chapter locators | formatted as expected |
+| Footnote label repeated across documents | two native Word footnotes; Markdown labels renumbered |
+| Sidecar used as the only source | same Markdown, sidecar and DOCX parts; unknown fields kept |
+| DOCX | passes the Open XML SDK validator; no private marker in any part |
+| SVG with script, file or network reference, DTD or huge size | refused |
+
+| Digest | arm64 native | arm64 managed | x64 native (emulated) |
+| --- | --- | --- | --- |
+| Markdown | `b40813cd…` | same | same |
+| Sidecar | `68a519f2…` | same | same |
+| DOCX parts | `3dc2e646…` | same | `6e9263d9…`, only `media/image.png` differs |
+| Diagram PNG, 264x312 | `244fc02b…` | same | `7bb6487c…` |
+
+In the diagram, 50 of 82,368 pixels differ between targets, by one colour level. The arm64 image was viewed: layout and shaped Arabic are correct.
+
+## Found while testing
+
+`Fsharp.Citeproc` 1.1.0 gives no year suffix to two works by one author and year that are only ever cited together: it printed `(Hassan 2025, 2025, 14)`. Each work is now also cited alone in the same pass and those extra results are discarded.
+
+## Limits
+
+- DOCX was not opened in Word or another editor.
+- Images and asset placements are refused; no asset store exists yet.
+- Diagram rendering has size limits but no time or memory limit, and runs in process.
+- Diagrams and Word text use system fonts. Bundled fonts are not chosen.
+- Writing to disk has no replace confirmation or atomic swap.
+- Word counts, metadata patching and backlinks are not built. Only `en-US` terms were exercised.
+- The styled Arabic defect seen in the editor under P04 was not looked at.
+- Not run on CI. x64 Windows 11 native evidence is missing.

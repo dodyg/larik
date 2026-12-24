@@ -5,6 +5,8 @@
     <Project Path="src/Larik.Core/Larik.Core.fsproj" />
     <Project Path="src/Larik.Desktop/Larik.Desktop.csproj" />
     <Project Path="src/Larik.Editor/Larik.Editor.csproj" />
+    <Project Path="src/Larik.Markdown/Larik.Markdown.csproj" />
+    <Project Path="src/Larik.Publishing/Larik.Publishing.csproj" />
     <Project Path="src/Larik.Reactive/Larik.Reactive.csproj" />
     <Project Path="src/Larik.Search/Larik.Search.csproj" />
     <Project Path="src/Larik.Storage/Larik.Storage.csproj" />

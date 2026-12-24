@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="Fsharp.Citeproc" />
+    <PackageReference Include="Mermaider" />
+    <PackageReference Include="Svg.Skia" />
+    <ProjectReference Include="..\Larik.Markdown\Larik.Markdown.csproj" />
+  </ItemGroup>
+</Project>

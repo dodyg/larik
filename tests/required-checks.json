@@ -32,7 +32,19 @@
     "Larik.Tests.P05.SearchAndArchiveTests.A_dropped_or_damaged_index_rebuilds_to_the_same_hits",
     "Larik.Tests.P05.SearchAndArchiveTests.A_restored_archive_verifies_without_the_storage_code",
     "Larik.Tests.P05.SearchAndArchiveTests.An_archive_with_a_bad_entry_is_rejected_before_extraction",
-    "Larik.Tests.P05.SearchAndArchiveTests.An_altered_file_fails_the_inventory_check"
+    "Larik.Tests.P05.SearchAndArchiveTests.An_altered_file_fails_the_inventory_check",
+    "Larik.Tests.P06.AnalysisTests.Private_header_and_directive_are_removed_and_everything_else_is_byte_exact",
+    "Larik.Tests.P06.AnalysisTests.An_uncertain_private_boundary_blocks_disclosure",
+    "Larik.Tests.P06.AnalysisTests.Literal_code_keeps_directive_text_and_an_opening_rule_stays_markdown",
+    "Larik.Tests.P06.AnalysisTests.Citations_are_found_outside_code_and_link_destinations_only",
+    "Larik.Tests.P06.AnalysisTests.Syntax_that_would_be_lost_is_reported",
+    "Larik.Tests.P06.CommonMarkTests.The_parser_passes_every_case_and_the_dialect_differs_only_because_raw_HTML_is_inert",
+    "Larik.Tests.P06.PublishingTests.Both_outputs_hold_formatted_citations_native_notes_and_no_private_text",
+    "Larik.Tests.P06.PublishingTests.The_sidecar_alone_reproduces_the_publication",
+    "Larik.Tests.P06.PublishingTests.Anything_that_would_be_lost_or_disclosed_stops_the_export",
+    "Larik.Tests.P06.PublishingTests.Bad_input_is_reported_rather_than_thrown",
+    "Larik.Tests.P06.PublishingTests.A_diagram_renders_offline_to_an_image_with_visible_content",
+    "Larik.Tests.P06.PublishingTests.Hostile_or_oversized_images_are_refused"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
