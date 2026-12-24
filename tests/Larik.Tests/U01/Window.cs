@@ -25,9 +25,20 @@ internal sealed class Window : IDisposable
     public readonly WorkspaceServices Services;
     public readonly Launcher Launcher;
 
+    /// <summary>Makes every write fail, as a full disk would.</summary>
+    public bool DiskFull { get; set; }
+
     public Window()
     {
-        Services = new(new O06.OutlineTests.Immediate(), TimeProvider.System, Path.Combine(Root, "device"), Guid.NewGuid());
+        Services = new(
+            new O06.OutlineTests.Immediate(), TimeProvider.System, Path.Combine(Root, "device"), Guid.NewGuid(),
+            point =>
+            {
+                if (DiskFull)
+                {
+                    throw new IOException("There is not enough space on the disk.");
+                }
+            });
         Launcher = new(Services, Choices);
         Choices.Answers.Enqueue(Root);
         Launcher.Name = "Book";

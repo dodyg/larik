@@ -249,7 +249,11 @@
     "Larik.Tests.U01.BinderTests.The_tree_keeps_the_outline_s_order_through_every_change_and_reopen",
     "Larik.Tests.U01.BinderTests.Trash_restore_and_a_confirmed_purge",
     "Larik.Tests.U01.BinderTests.Moving_out_of_Research_asks_first",
-    "Larik.Tests.U01.BinderTests.A_project_is_created_and_opened_without_a_command_line"
+    "Larik.Tests.U01.BinderTests.A_project_is_created_and_opened_without_a_command_line",
+    "Larik.Tests.U02.CommandTests.Undo_and_redo_reverse_the_newest_structural_action_or_say_there_is_none",
+    "Larik.Tests.U02.CommandTests.Export_leaves_out_what_was_chosen_and_asks_before_replacing",
+    "Larik.Tests.U02.CommandTests.A_backup_restores_into_a_new_folder_and_opens",
+    "Larik.Tests.U02.CommandTests.A_failed_save_is_shown_copied_out_and_retried"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

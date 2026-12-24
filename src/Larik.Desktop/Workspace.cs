@@ -68,6 +68,7 @@ internal sealed partial class Workspace : IDisposable
         saves = new SaveCoordinator(
             new SessionSaveSink(session, identity), new Timers(services.Time, services.Ui), services.Ui,
             Acknowledge);
+        saves.Changed += _ => SaveStateChanged?.Invoke();
         buffers.Invalidated += (_, reason) => Notice?.Invoke(reason);
     }
 

@@ -1,4 +1,5 @@
 using Goo;
+using Larik.Storage;
 
 namespace Larik.Desktop;
 
@@ -57,6 +58,39 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         }
 
         Start(() => Workspace.Open(directory, services));
+    }
+
+    /// <summary>Restores a backup into a new folder. Nothing that exists is written over.</summary>
+    public async Task RestoreAsync()
+    {
+        if (await picker.OpenFileAsync("Choose a backup", "Larik backup", "zip") is not { } archive
+            || await picker.FolderAsync("Where to restore it") is not { } parent)
+        {
+            return;
+        }
+
+        var name = Path.GetFileName(archive);
+        if (name.EndsWith(".larik.zip", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^".larik.zip".Length];
+        }
+
+        var destination = Path.Combine(parent, name + ".larik");
+        if (Directory.Exists(destination) || File.Exists(destination))
+        {
+            Say($"Not restored: {destination} exists already. Choose another folder.");
+            return;
+        }
+
+        try
+        {
+            ProjectArchive.Restore(archive, destination);
+            Say($"Restored to {destination}. Open it from the start screen.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Say($"Not restored: {error.Message}");
+        }
     }
 
     /// <summary>Saves and closes the project. It stays open when something cannot be saved.</summary>
@@ -120,6 +154,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             Press("Choose a folder and create", () => { _ = CreateAsync(); }),
             Label("Existing project"),
             Press("Open a project folder", () => { _ = OpenAsync(); }),
+            Press("Restore a backup", () => { _ = RestoreAsync(); }),
             Label(Message))
         {
             Gap = 10,

@@ -9,6 +9,7 @@ internal sealed class WorkspaceWindow : Cell
     private readonly Launcher launcher;
     private Desk? shown;
     private BinderPanel? binder;
+    private CommandBar? commands;
     private double split = 0.5;
     private bool outlining;
 
@@ -81,13 +82,14 @@ internal sealed class WorkspaceWindow : Cell
 
         if (!ReferenceEquals(shown, desk))
         {
-            (shown, binder, outlining) = (desk, new BinderPanel(desk), false);
+            (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
+            desk.Workspace.SaveStateChanged += Rebuild;
         }
 
         var theme = desk.Theme;
         var workspace = desk.Workspace;
         var state = desk.Document is { } open
-            ? string.Join("  ", [workspace.Status(open).ToString(), .. workspace.ModuleStatus(open)])
+            ? string.Join("  ", [commands!.SaveState, .. workspace.ModuleStatus(open)])
             : "";
         var timing = workspace.Modules.Active.Contains(ReadingTimeModule.Id);
         Blob center = outlining
@@ -114,6 +116,7 @@ internal sealed class WorkspaceWindow : Cell
                 }),
                 Kit.Press(desk, timing ? "Hide reading time" : "Reading time", () => ToggleReadingTime(desk, timing)),
                 Kit.Press(desk, "Close project", launcher.CloseAsync)),
+            commands!.View(),
             new Row(binder!.View(), new Column(center) { FlexGrow = 1, MinWidth = 0, MinHeight = 0 })
             {
                 FlexGrow = 1,
@@ -125,6 +128,7 @@ internal sealed class WorkspaceWindow : Cell
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = theme.Canvas,
+            OnKeyDown = commands.Key,
         };
     }
 
