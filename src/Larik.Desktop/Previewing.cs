@@ -65,6 +65,16 @@ internal sealed class PreviewView(Desk desk)
         }
     }
 
+    public async Task ExportWordAsync()
+    {
+        if (await desk.Picker.SaveFileAsync("Export as Word", desk.Workspace.Name + ".docx") is { } path)
+        {
+            // The system dialog has already asked before an existing file is replaced.
+            var result = await desk.Workspace.ExportWordAsync(path, desk.LeftOut, true, desk.Retitled, Frozen);
+            desk.Say(result.Outcome == ExportOutcome.Written ? $"Exported to {path}. {result.Reason}" : $"Not exported: {result.Reason}");
+        }
+    }
+
     public Blob Section()
     {
         var items = new List<Blob>
@@ -72,6 +82,7 @@ internal sealed class PreviewView(Desk desk)
             Kit.Line(
                 Kit.Press(desk, "Preview", Preview), Kit.Press(desk, "Title on/off", ToggleHeading),
                 Kit.Press(desk, "Relink image…", RelinkAsync)),
+            Kit.Line(Kit.Press(desk, "Export as Word…", ExportWordAsync)),
         };
         if (Frozen is { } frozen)
         {

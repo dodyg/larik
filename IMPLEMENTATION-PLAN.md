@@ -217,3 +217,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • R02 • [evidence](evidence/R02/result.md) • not signed off. Offline CSL-JSON sources and citation insertion. R02 4/4 and related tests pass. No style is bundled: owner decision.
 - 2026-12-24 • R03 • [evidence](evidence/R03/result.md) • not signed off. Offline Mermaid preview in the Library column. R03 4/4 and related tests pass. No renderer time limit; not seen on screen.
 - 2026-12-24 • R04 • [evidence](evidence/R04/result.md) • not signed off. Frozen preview, chosen headings, image preflight and companion folder. R04 4/4 and related tests pass. Word images wait for R05.
+- 2026-12-24 • R05 • [evidence](evidence/R05/result.md) • not signed off. Word export with images, captions and diagrams; opened in Word 16. R05 3/3 and related tests pass. Not visually reviewed.

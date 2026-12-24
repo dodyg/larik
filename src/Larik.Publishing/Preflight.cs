@@ -5,7 +5,7 @@ using Markdig.Syntax.Inlines;
 namespace Larik.Publishing;
 
 /// <summary>An image use in included text and where its destination is written.</summary>
-internal sealed record PlannedImage(int Start, int Length, string Name);
+internal sealed record PlannedImage(int Start, int Length, string Name, LinkInline Link);
 
 /// <summary>
 /// Checks every image that included text places, and names the file each one becomes. Images only in
@@ -45,7 +45,7 @@ internal static class Preflight
             var name = Convert.ToHexStringLower(SHA256.HashData(image.Bytes))[..16] + "." + image.Extension;
             assets[name] = image.Bytes;
             var span = link.Reference is { } definition ? definition.UrlSpan : link.UrlSpan;
-            planned.Add(new(span.Start, span.Length, name));
+            planned.Add(new(span.Start, span.Length, name, link));
         }
 
         return planned;

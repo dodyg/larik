@@ -102,9 +102,14 @@ public static class Publisher
 
         using var sources = JsonDocument.Parse(request.Sources);
         var cited = Cited(sources.RootElement, plan.Citations);
-        var (clusters, bibliography) = !withDocx && plan.Citations.Count == 0
+        var (clusters, bibliography) = plan.Citations.Count == 0
             ? ([], [])
             : Citations.Format(request.Style, cited, plan.Citations.Select(c => c.Citation).ToList());
+        foreach (var image in parts.SelectMany(p => p.Images))
+        {
+            plan.Pictures[image.Link] = (image.Name, assets[image.Name]);
+        }
+
         for (var i = 0; i < plan.Citations.Count; i++)
         {
             plan.Formatted.Add(plan.Citations[i].Inline, clusters[i]);
@@ -166,6 +171,8 @@ internal sealed class Plan
     public List<PlannedCitation> Citations { get; } = [];
 
     public Dictionary<CitationInline, List<Span>> Formatted { get; } = [];
+
+    public Dictionary<LinkInline, (string Name, byte[] Bytes)> Pictures { get; } = [];
 
     /// <summary>Global number of each definition, assigned at its first reference.</summary>
     public Dictionary<Footnote, int> Notes { get; } = [];

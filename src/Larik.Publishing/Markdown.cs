@@ -94,6 +94,12 @@ public static class MarkdownExport
             return new(ExportOutcome.Failed, "Choose a file name that ends in .md.");
         }
 
+        return Write(path, new UTF8Encoding(false).GetBytes(markdown), confirmedReplace, replace);
+    }
+
+    internal static ExportResult Write(
+        string path, byte[] content, bool confirmedReplace, Action<string, string, string> replace)
+    {
         var previous = path + PreviousSuffix;
         var staged = $"{path}.{Guid.NewGuid():N}.tmp";
         try
@@ -107,7 +113,7 @@ public static class MarkdownExport
 
             using (var stream = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                stream.Write(new UTF8Encoding(false).GetBytes(markdown));
+                stream.Write(content);
                 stream.Flush(flushToDisk: true);
             }
 

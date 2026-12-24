@@ -86,7 +86,20 @@ internal sealed class DocxWriter
                 body.Append(paragraph);
             }
 
-            Blocks(document, body, null);
+            try
+            {
+                Blocks(document, body, null);
+            }
+            catch (PublicationException error)
+            {
+                throw new PublicationException(error.Code, $"{Named(section)}: {error.Message}");
+            }
+            catch (DiagramException error)
+            {
+                var block = Larik.Markdown.Diagrams.Find(_plan.Parts[i].Source)
+                    .FirstOrDefault(b => DiagramRenderer.Draw(b.Code).Error is not null);
+                throw new DiagramException($"{Named(section)}, line {block?.Line ?? 1}: {error.Message}", error);
+            }
         }
 
         if (bibliography.Count > 0)
@@ -103,6 +116,8 @@ internal sealed class DocxWriter
 
         return body;
     }
+
+    private static string Named(Section section) => section.Title.Length > 0 ? section.Title : "Untitled";
 
     private Numbering WithDefinitions()
     {
@@ -143,6 +158,7 @@ internal sealed class DocxWriter
             Paragraph("CodeBlock", "Code Block", new RunFonts { Ascii = "Consolas", HighAnsi = "Consolas" }),
             Paragraph("FootnoteText", "footnote text", new FontSize { Val = "18" }),
             Paragraph("Bibliography", "Bibliography"),
+            Paragraph("Caption", "caption", new Italic(), new FontSize { Val = "18" }),
             new Style(new StyleName { Val = "footnote reference" }, new StyleRunProperties(new VerticalTextAlignment { Val = VerticalPositionValues.Superscript }))
             { Type = StyleValues.Character, StyleId = "FootnoteReference" });
         return styles;
@@ -157,6 +173,15 @@ internal sealed class DocxWriter
             {
                 case HeadingBlock heading:
                     target.Append(Inlines(heading.Inline, $"Heading{heading.Level}"));
+                    break;
+                case ParagraphBlock paragraph when Captioned(paragraph) is { } figure:
+                    target.Append(Inlines([figure.Image], style));
+                    target.Append(Inlines([figure.First, .. figure.Caption], "Caption", skip: 2));
+                    if (figure.After.Count > 0)
+                    {
+                        target.Append(Inlines(figure.After, style));
+                    }
+
                     break;
                 case ParagraphBlock paragraph:
                     var written = Inlines(paragraph.Inline, style);
@@ -210,6 +235,26 @@ internal sealed class DocxWriter
 
             first = false;
         }
+    }
+
+    /// <summary>A standalone image with the caption line under it, as the library writes it.</summary>
+    private static (Inline Image, LiteralInline First, List<Inline> Caption, List<Inline> After)? Captioned(ParagraphBlock paragraph)
+    {
+        if (paragraph.Inline?.FirstChild is not LinkInline { IsImage: true } image
+            || image.NextSibling is not LineBreakInline { NextSibling: LiteralInline first }
+            || !first.Content.ToString().StartsWith(": ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var following = new List<Inline>();
+        for (var next = first.NextSibling; next is not null; next = next.NextSibling)
+        {
+            following.Add(next);
+        }
+
+        var end = following.FindIndex(i => i is LineBreakInline);
+        return (image, first, end < 0 ? following : following[..end], end < 0 ? [] : following[(end + 1)..]);
     }
 
     private int NewList(ListBlock list)
@@ -277,7 +322,7 @@ internal sealed class DocxWriter
         return word;
     }
 
-    private Paragraph Inlines(ContainerInline? inlines, string? style)
+    private Paragraph Inlines(IEnumerable<Inline>? inlines, string? style, int skip = 0)
     {
         var paragraph = new Paragraph();
         if (style is not null)
@@ -287,6 +332,12 @@ internal sealed class DocxWriter
 
         if (inlines is not null)
         {
+            if (skip > 0 && inlines.First() is LiteralInline lead)
+            {
+                paragraph.Append(TextRun(lead.Content.ToString()[skip..]));
+                inlines = inlines.Skip(1);
+            }
+
             Append(paragraph, inlines, default);
             Direction(paragraph, paragraph.InnerText);
         }
@@ -294,7 +345,7 @@ internal sealed class DocxWriter
         return paragraph;
     }
 
-    private void Append(OpenXmlElement target, ContainerInline inlines, (bool Italic, bool Bold, bool Strike) format)
+    private void Append(OpenXmlElement target, IEnumerable<Inline> inlines, (bool Italic, bool Bold, bool Strike) format)
     {
         foreach (var inline in inlines)
         {
@@ -348,6 +399,9 @@ internal sealed class DocxWriter
                         Append(target, link, format);
                     }
 
+                    break;
+                case LinkInline { IsImage: true } image when _plan.Pictures.TryGetValue(image, out var picture):
+                    target.Append(Figure(picture.Name, picture.Bytes, image));
                     break;
                 case LinkInline { IsImage: false, Url: { } url } link:
                     Hyperlink(target, url, hyperlink => Append(hyperlink, link, format));
@@ -405,17 +459,30 @@ internal sealed class DocxWriter
     private Paragraph Diagram(string source)
     {
         var image = DiagramRenderer.RenderPng(DiagramRenderer.RenderSvg(source));
+        return new Paragraph(Embed(image.Png, image.Width, image.Height, EmusPerPixel, "Diagram", "Diagram"));
+    }
+
+    /// <summary>A library image, always as a new PNG, so that nothing a file carried besides the picture goes along.</summary>
+    private Run Figure(string name, byte[] bytes, LinkInline link)
+    {
+        var (png, width, height, perPixel) = WordImages.Png(name, bytes);
+        var alt = string.Concat(link.Descendants<LiteralInline>().Select(l => l.Content.ToString()));
+        return Embed(png, width, height, perPixel, "Figure", alt);
+    }
+
+    private Run Embed(byte[] png, int pixelWidth, int pixelHeight, long perPixel, string kind, string description)
+    {
         var number = ++_images;
         var id = $"rIdImage{number}";
         var part = _main.AddNewPart<ImagePart>("image/png", id);
-        using (var data = new MemoryStream(image.Png))
+        using (var data = new MemoryStream(png))
         {
             part.FeedData(data);
         }
 
-        var width = Math.Min(image.Width * EmusPerPixel, MaxWidth);
-        var height = image.Height * width / image.Width;
-        var name = $"Diagram {number}";
+        var width = Math.Min(pixelWidth * perPixel, MaxWidth);
+        var height = pixelHeight * width / pixelWidth;
+        var name = $"{kind} {number}";
         var picture = new Pic.Picture(
             new Pic.NonVisualPictureProperties(
                 new Pic.NonVisualDrawingProperties { Id = (uint)number, Name = name },
@@ -424,10 +491,10 @@ internal sealed class DocxWriter
             new Pic.ShapeProperties(
                 new A.Transform2D(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = width, Cy = height }),
                 new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle }));
-        return new Paragraph(new Run(new Drawing(new Wp.Inline(
+        return new Run(new Drawing(new Wp.Inline(
             new Wp.Extent { Cx = width, Cy = height },
-            new Wp.DocProperties { Id = (uint)number, Name = name, Description = "Diagram" },
-            new A.Graphic(new A.GraphicData(picture) { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" })))));
+            new Wp.DocProperties { Id = (uint)number, Name = name, Description = description },
+            new A.Graphic(new A.GraphicData(picture) { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }))));
     }
 
     private static Paragraph Styled(string style, string text)

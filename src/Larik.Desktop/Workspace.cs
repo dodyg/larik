@@ -569,6 +569,26 @@ internal sealed partial class Workspace : IDisposable
         return result.Outcome == ExportOutcome.Written && warnings.Length > 0 ? result with { Reason = warnings } : result;
     }
 
+    public async Task<ExportResult> ExportWordAsync(
+        string path, IReadOnlySet<Guid> excluded, bool confirmedReplace,
+        IReadOnlySet<Guid>? retitled = null, PublicationRequest? frozen = null)
+    {
+        if (!await saves.FlushAllAsync())
+        {
+            return new(ExportOutcome.Failed, "Some changes are not saved, so the export would miss them.");
+        }
+
+        var compiled = Publisher.Publish(frozen ?? Publication(excluded, retitled));
+        if (compiled.Publication is not { } publication)
+        {
+            return new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
+        }
+
+        var result = WordExport.Write(path, publication.Docx, confirmedReplace);
+        var warnings = string.Join(" ", compiled.Diagnostics.Where(d => !d.Blocks).Select(d => d.Message).Take(5));
+        return result.Outcome == ExportOutcome.Written && warnings.Length > 0 ? result with { Reason = warnings } : result;
+    }
+
     /// <summary>Puts a missing original back. Only the very same bytes are taken.</summary>
     public async Task<bool> RelinkImageAsync(Guid assetId, string path)
     {

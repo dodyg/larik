@@ -282,7 +282,10 @@
     "Larik.Tests.R04.PublicationPlanTests.The_preview_and_the_export_agree_on_order_and_chosen_headings",
     "Larik.Tests.R04.PublicationPlanTests.A_link_to_left_out_text_keeps_its_label_with_a_warning_and_an_included_one_gets_an_anchor",
     "Larik.Tests.R04.PublicationPlanTests.A_moved_bundle_holds_only_included_images_with_captions_and_descriptions",
-    "Larik.Tests.R04.PublicationPlanTests.A_missing_original_stops_the_export_keeps_the_old_output_and_can_be_relinked"
+    "Larik.Tests.R04.PublicationPlanTests.A_missing_original_stops_the_export_keeps_the_old_output_and_can_be_relinked",
+    "Larik.Tests.R05.WordTests.Word_gets_native_parts_for_each_kind_of_content",
+    "Larik.Tests.R05.WordTests.Nothing_private_is_in_any_part_and_a_file_is_replaced_only_when_confirmed",
+    "Larik.Tests.R05.WordTests.A_diagram_that_cannot_be_drawn_is_located_and_the_old_document_stays"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
