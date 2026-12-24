@@ -44,6 +44,8 @@ internal static class Look
 
     public static Color Panel => Role("panel");
 
+    public static Color Accent => Role("accent");
+
     public static Color Border => Role("border");
 
     public static Color Good => Role("good");

@@ -641,6 +641,9 @@ internal sealed partial class Workspace : IDisposable
         }
     }
 
+    /// <summary>Lets a view hand over what is still in its boxes.</summary>
+    public event Action? Closing;
+
     /// <summary>False, with everything still open, when something could not be saved.</summary>
     public async Task<bool> CloseAsync()
     {
@@ -648,6 +651,8 @@ internal sealed partial class Workspace : IDisposable
         {
             return true;
         }
+
+        Closing?.Invoke();
 
         if (!await saves.FlushAllAsync())
         {

@@ -73,6 +73,14 @@ Goo found only about half of the listed Windows fonts by name and drew the other
 
 Run: U05 55/55, U01, U02 and R07 pass. Bold and italic faces of a Windows font were not looked at. Native publish, x64, full checks: not run.
 
+## Board
+
+`Board.cs`: the cards of the folder chosen in the binder (ORG-04), with title, synopsis, status and words. Synopsis and status are typed on the card and saved when it is left, the board is left or the project closes. Cards are moved by dragging, also into a folder's card, or with the keys and menu of the binder; both go through the binder's move command and one undo. It replaces the list of cards that was under Details. Details beside the text now follow a change made elsewhere to the same item.
+
+Tried in a live window on a disposable project: dragging before a card and into a folder, arrow keys, Alt+Down and undo, typing a synopsis, selecting inside a box without dragging the card, the menu, opening a scene, and closing the window while typing. With 126 cards, opening, choosing and typing each finished within the 200 ms step of the check.
+
+Run: U05 59/59, U01, U02, U03, O06, O11 and R07 pass. Not tried in a window: opening a folder card, dragging near the edge to scroll, touch, right-to-left cards in a window, light themes. Native publish, x64, full checks: not run.
+
 ## Not met or not verified
 
 - Placing an image and editing its description, the menu of a thread, and typing a new shortcut were not tried in the window.

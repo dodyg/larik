@@ -26,6 +26,8 @@ internal sealed class WorkspaceWindow : Cell
     private LibraryView? library;
     private double split = 0.5;
     private bool outlining;
+    private bool boarding;
+    private BoardView? board;
     private bool splitting;
     private bool beside = true;
     private bool binding = true;
@@ -224,6 +226,13 @@ internal sealed class WorkspaceWindow : Cell
         {
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
             (revise, side) = (new ReviseView(desk), Side.Metadata);
+            (board, boarding) = (new BoardView(desk, binder), false);
+            board.Write = () =>
+            {
+                boarding = false;
+                Rebuild();
+                desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+            };
             library = new LibraryView(desk);
             revise.Spelling = library.Spelling;
             (reader, continuous) = (new ReaderView(desk), false);
@@ -256,6 +265,7 @@ internal sealed class WorkspaceWindow : Cell
         }
 
         Blob center = continuous ? Reading(desk)
+            : boarding ? Boarding()
             : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh)
             : desk.Left is null
             ? new Column(new EmptyState("This project has no document", "Add one with the New document button above the binder."))
@@ -264,9 +274,14 @@ internal sealed class WorkspaceWindow : Cell
                 JustifyContent = JustifyContent.Center,
             }
             : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
-        navigator!.Observe();
+        // Going over the cards is not opening them.
+        if (!boarding)
+        {
+            navigator!.Observe();
+        }
+
         // Always the same shape: a mounted editor cannot move to another parent.
-        var tabs = !continuous && !outlining && header && navigator.Tabs.Count > 1;
+        var tabs = !continuous && !outlining && !boarding && header && navigator!.Tabs.Count > 1;
         center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
@@ -325,6 +340,8 @@ internal sealed class WorkspaceWindow : Cell
     {
         if (command == "focusMode")
         {
+            board?.KeepAll();
+            boarding = false;
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header));
             (splitting, beside, outlining, binding, header) = (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header);
             // What had the focus may be hidden now, and without a focus no key would lead back.
@@ -364,6 +381,12 @@ internal sealed class WorkspaceWindow : Cell
         }
     }
 
+    private Blob Boarding()
+    {
+        board!.RightToLeft = UiText.RightToLeft(navigator!.Locale);
+        return board.View(launcher.Window);
+    }
+
     private Blob Reading(Desk desk)
     {
         var profile = themes?.Current.Reading ?? Appearance.Default.Reading;
@@ -382,17 +405,19 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !outlining && desk.Left is not null;
+        var writing = !outlining && !boarding && desk.Left is not null;
         return new Row(
             commands!.NameView(),
             new ToggleGroup(
                 [
-                    new ToggleOption("write", "Write", null!, false), new ToggleOption("outline", "Outline", null!, false),
-                    new ToggleOption("read", "Read", null!, false),
+                    new ToggleOption("write", "Write", null!, false), new ToggleOption("board", "Board", null!, false),
+                    new ToggleOption("outline", "Outline", null!, false), new ToggleOption("read", "Read", null!, false),
                 ],
-                continuous ? "read" : outlining ? "outline" : "write",
+                continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
                 id =>
                 {
+                    board!.KeepAll();
+                    boarding = id == "board";
                     outlining = id == "outline";
                     continuous = id == "read";
                     if (continuous)

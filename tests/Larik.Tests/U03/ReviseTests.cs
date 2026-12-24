@@ -83,7 +83,7 @@ public sealed class ReviseTests
         view.SaveDetails();
 
         window.Desk.Select(window.Node("Chapter 1"));
-        var card = view.Cards().Single();
+        var card = new BoardView(window.Desk, new BinderPanel(window.Desk)).Cards().Single();
         await Assert.That((card.Details.Synopsis, card.Details.Status, card.Details.Target, card.Details.Excluded))
             .IsEqualTo(("They arrive.", "Draft", 500, true));
     }
