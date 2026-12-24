@@ -32,7 +32,9 @@
     "Larik.Tests.P05.SearchAndArchiveTests.A_dropped_or_damaged_index_rebuilds_to_the_same_hits",
     "Larik.Tests.P05.SearchAndArchiveTests.A_restored_archive_verifies_without_the_storage_code",
     "Larik.Tests.P05.SearchAndArchiveTests.An_archive_with_a_bad_entry_is_rejected_before_extraction",
-    "Larik.Tests.P05.SearchAndArchiveTests.An_altered_file_fails_the_inventory_check"
+    "Larik.Tests.P05.SearchAndArchiveTests.An_altered_file_fails_the_inventory_check",
+    "Larik.Tests.P05.ReopenTests.A_shared_memory_file_still_mapped_for_a_moment_does_not_stop_reopening",
+    "Larik.Tests.P05.ReopenTests.A_shared_memory_file_that_stays_mapped_is_reported"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

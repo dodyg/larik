@@ -108,34 +108,18 @@ public sealed class Project : IProjectStore, ISearchSource, IDisposable
                 throw new UnsupportedProjectException("The manifest needs a newer reader.");
             }
 
-            var database = Path.Combine(directory, "project.sqlite");
-            Guid rootId;
-
-            // Check versions and identity read-only, before anything can change the file.
-            using (var probe = Connect(database, SqliteOpenMode.ReadOnly))
+            var (store, rootId) = OpenDatabase(Path.Combine(directory, "project.sqlite"), manifest.ProjectId);
+            var project = new Project(directory, writerLock, store, manifest.ProjectId, rootId, reached);
+            try
             {
-                var schema = Scalar<long>(probe, "PRAGMA user_version");
-                if (schema is < 1 or > CurrentSchema)
-                {
-                    throw new UnsupportedProjectException($"Unsupported schema version {schema}.");
-                }
-
-                if (Scalar<string>(probe, "PRAGMA quick_check") != "ok")
-                {
-                    throw new UnsupportedProjectException("The database failed its integrity check.");
-                }
-
-                if (Scalar<string>(probe, "SELECT value FROM meta WHERE key = 'project_id'") != manifest.ProjectId.ToString("D"))
-                {
-                    throw new UnsupportedProjectException("The manifest and database identities differ.");
-                }
-
-                rootId = Guid.Parse(Scalar<string>(probe, "SELECT value FROM meta WHERE key = 'root_id'"));
+                project.Recover();
+            }
+            catch
+            {
+                store.Dispose();
+                throw;
             }
 
-            var project = new Project(
-                directory, writerLock, SqliteProjectStore.Open(database, manifest.ProjectId), manifest.ProjectId, rootId, reached);
-            project.Recover();
             return project;
         }
         catch
@@ -143,6 +127,53 @@ public sealed class Project : IProjectStore, ISearchSource, IDisposable
             writerLock.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Opens the database, retrying briefly when SQLite cannot truncate its shared-memory file.
+    /// Windows can keep a dead writer's mapping of it for a moment. The caller holds the writer
+    /// lock, so no live writer is the cause. An error that lasts is reported.
+    /// </summary>
+    private static (SqliteProjectStore Store, Guid RootId) OpenDatabase(string database, Guid projectId)
+    {
+        const int cannotTruncate = 1546; // SQLITE_IOERR_TRUNCATE
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                var rootId = Inspect(database, projectId);
+                return (SqliteProjectStore.Open(database, projectId), rootId);
+            }
+            catch (SqliteException error)
+                when (error.SqliteExtendedErrorCode == cannotTruncate && waited.Elapsed < TimeSpan.FromSeconds(2))
+            {
+                Thread.Sleep(25);
+            }
+        }
+    }
+
+    /// <summary>Checks versions and identity read-only, before anything can change the file.</summary>
+    private static Guid Inspect(string database, Guid projectId)
+    {
+        using var probe = Connect(database, SqliteOpenMode.ReadOnly);
+        var schema = Scalar<long>(probe, "PRAGMA user_version");
+        if (schema is < 1 or > CurrentSchema)
+        {
+            throw new UnsupportedProjectException($"Unsupported schema version {schema}.");
+        }
+
+        if (Scalar<string>(probe, "PRAGMA quick_check") != "ok")
+        {
+            throw new UnsupportedProjectException("The database failed its integrity check.");
+        }
+
+        if (Scalar<string>(probe, "SELECT value FROM meta WHERE key = 'project_id'") != projectId.ToString("D"))
+        {
+            throw new UnsupportedProjectException("The manifest and database identities differ.");
+        }
+
+        return Guid.Parse(Scalar<string>(probe, "SELECT value FROM meta WHERE key = 'root_id'"));
     }
 
     /// <summary>
