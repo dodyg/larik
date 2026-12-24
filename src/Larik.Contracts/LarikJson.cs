@@ -1,0 +1,12 @@
+using System.Text.Json.Serialization;
+
+namespace Larik.Contracts;
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    RespectRequiredConstructorParameters = true,
+    RespectNullableAnnotations = true)]
+[JsonSerializable(typeof(CreateNodeCommand))]
+[JsonSerializable(typeof(EventBatch))]
+[JsonSerializable(typeof(ProjectSnapshot))]
+public sealed partial class LarikJson : JsonSerializerContext;

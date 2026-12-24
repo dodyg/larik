@@ -161,3 +161,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 
 - 2026-12-24 • P01 • [evidence](evidence/P01/result.md) • not passed. ARM64 preflight and dependency inventory recorded. Outstanding: x64 Windows 11 native runner. Next eligible: P01.
 - 2026-12-24 • Owner decision: continue on ARM64 while the x64 Windows 11 gate is open. P01 stays unchecked, and so does every task that needs x64 evidence. Next: P02.
+- 2026-12-24 • P02 • [evidence](evidence/P02/result.md) • not passed. Local checks pass: 13 tests, both targets publish with no warnings and give one digest (x64 emulated). Outstanding: P01, x64 Windows 11, clean offline launch, first CI run. Next: P03.
