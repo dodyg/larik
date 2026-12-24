@@ -1,0 +1,132 @@
+using Goo;
+
+namespace Larik.Desktop;
+
+/// <summary>Creates a project or opens one, so that no command line is needed.</summary>
+internal sealed class Launcher(WorkspaceServices services, IPicker picker)
+{
+    public string Name { get; set; } = "Untitled";
+
+    public ProjectTemplate Template { get; set; } = ProjectTemplate.Novel;
+
+    public string Message { get; private set; } = "";
+
+    public Desk? Desk { get; private set; }
+
+    public event Action? Changed;
+
+    public async Task CreateAsync()
+    {
+        var name = Name.Trim();
+        if (name.Length is 0 or > 100 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.EndsWith('.'))
+        {
+            Say("A project name has to be usable as a folder name.");
+            return;
+        }
+
+        if (await picker.FolderAsync("Where to keep the project") is not { } parent)
+        {
+            return;
+        }
+
+        var directory = Path.Combine(parent, name + ".larik");
+        if (Directory.Exists(directory) || File.Exists(directory))
+        {
+            Say($"{directory} exists already. Choose another name or open it.");
+            return;
+        }
+
+        Start(() => Workspace.Create(directory, Template, name, services));
+    }
+
+    public async Task OpenAsync()
+    {
+        if (await picker.FolderAsync("Choose a .larik project folder") is { } directory)
+        {
+            Open(directory);
+        }
+    }
+
+    public void Open(string directory)
+    {
+        // Opening never turns some other folder into a project.
+        if (!File.Exists(Path.Combine(directory, "project.sqlite")))
+        {
+            Say("That folder is not a Larik project.");
+            return;
+        }
+
+        Start(() => Workspace.Open(directory, services));
+    }
+
+    /// <summary>Saves and closes the project. It stays open when something cannot be saved.</summary>
+    public async Task CloseAsync()
+    {
+        if (Desk is not { } open)
+        {
+            return;
+        }
+
+        if (await open.Workspace.CloseAsync())
+        {
+            Desk = null;
+            Say("");
+        }
+        else
+        {
+            open.Say("Some changes are not saved. Retry, or save a copy first.");
+        }
+    }
+
+    private void Start(Func<Workspace> open)
+    {
+        try
+        {
+            var workspace = open();
+            Desk = new Desk(workspace, picker);
+            workspace.Notice += text => Desk?.Say(text);
+            Desk.Changed += () => Changed?.Invoke();
+            Say("");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Say($"The project could not be opened: {error.Message}");
+        }
+    }
+
+    private void Say(string message)
+    {
+        Message = message;
+        Changed?.Invoke();
+    }
+
+    public Blob View()
+    {
+        var theme = Larik.Editor.EditorTheme.Light;
+        Blob Label(string text) => new Text(text) { Color = theme.Body };
+        Blob Press(string text, Action action) => new Button(action, Label(text)) { Padding = 8, BorderRadius = 6 };
+
+        var templates = Enum.GetValues<ProjectTemplate>().Select(t => Press(
+            (t == Template ? "● " : "○ ") + (t == ProjectTemplate.ResearchPaper ? "Research paper" : t.ToString()),
+            () =>
+            {
+                Template = t;
+                Changed?.Invoke();
+            })).ToArray();
+        return new Column(
+            Label("New project"),
+            Kit.Field(Name, text => Name = text, "Project name"),
+            new Row(templates) { Gap = 6 },
+            Press("Choose a folder and create", () => { _ = CreateAsync(); }),
+            Label("Existing project"),
+            Press("Open a project folder", () => { _ = OpenAsync(); }),
+            Label(Message))
+        {
+            Gap = 10,
+            Padding = 24,
+            Width = Length.Percent(100),
+            Height = Length.Percent(100),
+            BackgroundColor = theme.Canvas,
+        };
+    }
+}

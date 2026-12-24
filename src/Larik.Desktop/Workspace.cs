@@ -35,7 +35,7 @@ internal sealed partial class PreferencesJson : JsonSerializerContext;
 /// <summary>
 /// One open project: its binder, two panes, typing buffers and saving. UI thread only.
 /// </summary>
-internal sealed class Workspace : IDisposable
+internal sealed partial class Workspace : IDisposable
 {
     private readonly string directory;
     private readonly WorkspaceServices services;
@@ -365,9 +365,10 @@ internal sealed class Workspace : IDisposable
         ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
         services.Time.GetUtcNow(), session.State.Version, node, details)));
 
-    public Rejection Move(Guid node, Guid parent, int position) => session.BetweenSaves(() => session.Execute(new MoveNodeCommand(
-        ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
-        services.Time.GetUtcNow(), session.State.Version, node, parent, position)));
+    public Rejection Move(Guid node, Guid parent, int position, bool confirmed = false) => session.BetweenSaves(() => session.Execute(
+        new MoveNodeCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, node, parent, position, confirmed)));
 
     /// <summary>Moves an item among its siblings, as the arrow buttons and keys do.</summary>
     public Rejection MoveBy(Guid node, int delta)

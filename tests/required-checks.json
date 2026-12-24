@@ -245,7 +245,11 @@
     "Larik.Tests.O11.ModuleTests.An_exporter_gets_only_what_may_be_published",
     "Larik.Tests.O11.ModuleTests.Syntax_without_support_stops_before_the_exporter",
     "Larik.Tests.O11.ModuleTests.A_cancelled_import_changes_nothing_and_an_accepted_one_adds_documents",
-    "Larik.Tests.O06.OutlineTests.The_published_engine_probe_keeps_its_digest"
+    "Larik.Tests.O06.OutlineTests.The_published_engine_probe_keeps_its_digest",
+    "Larik.Tests.U01.BinderTests.The_tree_keeps_the_outline_s_order_through_every_change_and_reopen",
+    "Larik.Tests.U01.BinderTests.Trash_restore_and_a_confirmed_purge",
+    "Larik.Tests.U01.BinderTests.Moving_out_of_Research_asks_first",
+    "Larik.Tests.U01.BinderTests.A_project_is_created_and_opened_without_a_command_line"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
