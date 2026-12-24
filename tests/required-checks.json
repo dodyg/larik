@@ -125,7 +125,21 @@
     "Larik.Tests.D08.ArchiveTests.A_link_entry_and_a_changed_file_are_refused",
     "Larik.Tests.D08.ArchiveTests.Seven_changed_days_are_kept_apart_from_manual_copies",
     "Larik.Tests.D08.ArchiveTests.A_failed_backup_removes_no_good_one_and_is_reported",
-    "Larik.Tests.D08.ArchiveTests.A_backup_folder_inside_the_project_is_refused"
+    "Larik.Tests.D08.ArchiveTests.A_backup_folder_inside_the_project_is_refused",
+    "Larik.Tests.D09.ParserTests.Header_and_directives_are_removed_and_every_public_character_maps_to_its_source",
+    "Larik.Tests.D09.ParserTests.Utf8_offsets_map_to_utf16_offsets",
+    "Larik.Tests.D09.ParserTests.Bytes_that_are_not_utf8_block_and_publish_nothing",
+    "Larik.Tests.D09.ParserTests.A_byte_order_mark_does_not_hide_the_first_heading",
+    "Larik.Tests.D09.ParserTests.A_directive_swallowed_by_an_unclosed_fence_blocks",
+    "Larik.Tests.D09.ParserTests.A_directive_quoted_in_closed_code_stays_literal",
+    "Larik.Tests.D09.ParserTests.Html_stays_text_and_queries_stay_code",
+    "Larik.Tests.D09.ParserTests.A_citation_that_collides_with_a_link_is_reported_with_its_line",
+    "Larik.Tests.D09.ParserTests.Tokens_in_a_link_destination_are_not_expanded",
+    "Larik.Tests.D09.ParserTests.A_known_header_field_of_the_wrong_shape_is_reported",
+    "Larik.Tests.D09.ParserTests.No_truncation_or_mixture_of_blocks_discloses_private_text",
+    "Larik.Tests.D09.ParserTests.Arbitrary_punctuation_never_throws",
+    "Larik.Tests.D09.ParserTests.Unclosed_flow_collections_are_refused_and_do_not_hang",
+    "Larik.Tests.D09.ParserTests.Brackets_inside_quoted_and_plain_values_and_flat_lists_are_accepted"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
