@@ -197,7 +197,15 @@
     "Larik.Tests.O03.MetadataTests.A_detached_or_unsafe_directive_is_left_to_the_source",
     "Larik.Tests.O03.MetadataTests.A_value_over_several_lines_is_left_to_the_source",
     "Larik.Tests.O03.MetadataTests.A_patch_does_not_apply_to_text_that_has_changed",
-    "Larik.Tests.O03.MetadataTests.The_inspector_saves_a_change_as_one_undo_step_that_survives_reopening"
+    "Larik.Tests.O03.MetadataTests.The_inspector_saves_a_change_as_one_undo_step_that_survives_reopening",
+    "Larik.Tests.O04.StructureTests.Splitting_at_every_boundary_and_merging_again_restores_the_exact_text",
+    "Larik.Tests.O04.StructureTests.Split_and_merge_are_undone_and_redone_after_reopening",
+    "Larik.Tests.O04.StructureTests.Undo_does_not_overwrite_text_written_after_the_split",
+    "Larik.Tests.O04.StructureTests.Only_adjacent_documents_merge_and_a_link_to_the_second_blocks_it",
+    "Larik.Tests.O04.StructureTests.A_cut_that_would_change_what_is_private_is_refused",
+    "Larik.Tests.O04.StructureTests.A_split_leaves_the_directive_on_the_first_part_and_a_merge_asks_about_it",
+    "Larik.Tests.O04.StructureTests.A_merge_that_would_expose_or_move_metadata_is_refused",
+    "Larik.Tests.O04.StructureTests.Typing_undo_ends_for_a_document_that_is_split_or_joined_again"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

@@ -3,5 +3,6 @@
     <ProjectReference Include="..\Larik.Contracts\Larik.Contracts.csproj" />
     <ProjectReference Include="..\Larik.Core\Larik.Core.fsproj" />
     <ProjectReference Include="..\Larik.Integrations.Abstractions\Larik.Integrations.Abstractions.csproj" />
+    <ProjectReference Include="..\Larik.Markdown\Larik.Markdown.csproj" />
   </ItemGroup>
 </Project>

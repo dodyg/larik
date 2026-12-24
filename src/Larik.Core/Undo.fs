@@ -15,6 +15,8 @@ let private stamped (shared: Shared) (id: Guid) (change: Change) (stamp: Guid) =
         match change with
         | Renamed _ -> { node with TitleStamp = stamp }
         | Placed _ -> { node with PlaceStamp = stamp }
+        // Text is recognised by its digest, not by a stamp.
+        | Restructured _ -> node
 
     { shared with
         Nodes = shared.Nodes.Add(id, node) }
@@ -24,6 +26,7 @@ let private push (before: Shared) (after: Shared) (operation: Guid) (name: strin
         match change with
         | Renamed _ -> before.Nodes[nodeId].TitleStamp
         | Placed _ -> before.Nodes[nodeId].PlaceStamp
+        | Restructured _ -> Guid.Empty
 
     let action =
         { Id = operation
@@ -55,9 +58,38 @@ let record (before: Shared) (after: Shared) (operation: Guid) (event: ProjectEve
     | :? NodeMoved as moved -> placed "Move" moved.NodeId
     | :? NodeTrashed as trashed -> placed "Move to Trash" trashed.NodeId
     | :? NodeRestored as restored -> placed "Restore" restored.NodeId
+    | :? DocumentSplit as split ->
+        let join =
+            { SecondId = split.NewNodeId
+              JoinedAfter = false
+              Offset = split.Offset
+              Joined = Structure.digest before split.NodeId
+              First = split.Sha256
+              Second = split.NewSha256 }
+
+        let name = "Split " + quoted before.Nodes[split.NodeId].Title
+        push before after operation name split.NodeId (Restructured join)
+    | :? DocumentsMerged as merged ->
+        let join =
+            { SecondId = merged.SecondId
+              JoinedAfter = true
+              Offset = merged.Offset
+              Joined = merged.Sha256
+              First = Structure.digest before merged.NodeId
+              Second = Structure.digest before merged.SecondId }
+
+        let name =
+            "Merge " + quoted before.Nodes[merged.SecondId].Title + " into " + quoted before.Nodes[merged.NodeId].Title
+
+        push before after operation name merged.NodeId (Restructured join)
     | :? NodePurged as purged ->
         let gone = Set.ofSeq purged.Removed
-        let kept = List.filter (fun action -> not (gone.Contains action.NodeId))
+
+        let kept =
+            List.filter (fun action ->
+                match action.Change with
+                | Restructured join when gone.Contains join.SecondId -> false
+                | _ -> not (gone.Contains action.NodeId))
 
         { after with
             Done = kept after.Done
@@ -68,8 +100,56 @@ let find (shared: Shared) (redo: bool) (actionId: Guid) =
     (if redo then shared.Undone else shared.Done)
     |> List.tryFind (fun action -> action.Id = actionId)
 
-/// The event that takes the item back (undo) or forward again (redo), or why it cannot.
-let compensation (shared: Shared) (redo: bool) (action: HistoryAction) (at: DateTimeOffset) : Result<ProjectEvent, Rejection> =
+/// Merges the two again, or takes them apart, when both still hold the recorded text.
+let private rejoin (shared: Shared) (id: Guid) (join: Join) (joining: bool) (revision: Guid) (at: DateTimeOffset) =
+    let second = join.SecondId
+
+    if not (shared.Nodes.ContainsKey second) then
+        Error Rejection.UnknownNode
+    elif joining then
+        match Structure.adjacent shared id second with
+        | Error rejection -> Error rejection
+        | Ok _ when
+            Structure.digest shared id <> join.First || Structure.digest shared second <> join.Second
+            ->
+            Error Rejection.ChangedSince
+        | Ok _ when Structure.linked shared second -> Error Rejection.LinksWouldBreak
+        | Ok(_, node) ->
+            Tree.trash shared second at
+            |> Result.map (fun next ->
+                DocumentsMerged(
+                    id, second, node.ParentId, node.Position, shared.TrashId, next.Nodes[second].Position,
+                    join.Offset, revision, join.Joined, at)
+                :> ProjectEvent)
+    elif Tree.isInTrash shared id then
+        Error Rejection.AlreadyInTrash
+    elif
+        not (shared.Trashed.ContainsKey second)
+        || Structure.digest shared id <> join.Joined
+        || Structure.digest shared second <> join.Second
+    then
+        Error Rejection.ChangedSince
+    elif Structure.anchored shared id then
+        Error Rejection.LinksWouldBreak
+    else
+        let first = shared.Nodes[id]
+
+        Ok(
+            DocumentsUnmerged(
+                id, second, shared.TrashId, shared.Nodes[second].Position, first.ParentId, first.Position + 1,
+                join.Offset, revision, join.First)
+            :> ProjectEvent
+        )
+
+/// The event that takes the item back (undo) or forward again (redo), or why it cannot. A change of
+/// text takes `revision` as its new revision.
+let compensation
+    (shared: Shared)
+    (redo: bool)
+    (action: HistoryAction)
+    (revision: Guid)
+    (at: DateTimeOffset)
+    : Result<ProjectEvent, Rejection> =
     let id = action.NodeId
 
     match shared.Nodes.TryFind id with
@@ -78,6 +158,7 @@ let compensation (shared: Shared) (redo: bool) (action: HistoryAction) (at: Date
         let expected = if redo then action.PreviousStamp else action.Id
 
         match action.Change with
+        | Restructured join -> rejoin shared id join (join.JoinedAfter = redo) revision at
         | Renamed(before, after) ->
             if node.TitleStamp <> expected then
                 Error Rejection.ChangedSince

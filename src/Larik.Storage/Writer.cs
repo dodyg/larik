@@ -378,6 +378,66 @@ public sealed partial class Project : ICommitSource
                     }
 
                     break;
+                case DocumentSplit split:
+                    if (Body(split.NodeId) is not { } whole || split.Offset <= 0 || split.Offset >= whole.Length)
+                    {
+                        return Rejection.InvalidBoundary;
+                    }
+
+                    Write("UPDATE nodes SET position = position + 1 WHERE parent_id = $parent AND position >= $position",
+                        ("$parent", split.ParentId.ToString("D")), ("$position", split.Position));
+                    if (!Insert(split.NewNodeId, split.ParentId, split.Position, NodeKinds.Document, split.Title))
+                    {
+                        return Rejection.DuplicateNode;
+                    }
+
+                    if (Revise(split.NodeId, split.RevisionId, whole[..split.Offset]) is var kept and not Rejection.None)
+                    {
+                        return kept;
+                    }
+
+                    if (Revise(split.NewNodeId, split.NewRevisionId, whole[split.Offset..]) is var cut and not Rejection.None)
+                    {
+                        return cut;
+                    }
+
+                    break;
+                case DocumentsMerged merged:
+                    if (Body(merged.NodeId) is not { } head || Body(merged.SecondId) is not { } tail
+                        || Engine.TextDigest(head + tail) != merged.Sha256)
+                    {
+                        return Rejection.StaleRevision;
+                    }
+
+                    if (!Place(merged.SecondId, merged.ParentId, merged.Position, merged.TrashId, merged.TrashPosition))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    if (Revise(merged.NodeId, merged.RevisionId, head + tail) is var joined and not Rejection.None)
+                    {
+                        return joined;
+                    }
+
+                    break;
+                case DocumentsUnmerged parted:
+                    if (Body(parted.NodeId) is not { } both || parted.Offset <= 0 || parted.Offset >= both.Length
+                        || Engine.TextDigest(both[..parted.Offset]) != parted.Sha256)
+                    {
+                        return Rejection.StaleRevision;
+                    }
+
+                    if (!Place(parted.SecondId, parted.TrashId, parted.TrashPosition, parted.ParentId, parted.Position))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    if (Revise(parted.NodeId, parted.RevisionId, both[..parted.Offset]) is var first and not Rejection.None)
+                    {
+                        return first;
+                    }
+
+                    break;
                 // The event after it writes the change.
                 case ActionUndone or ActionRedone:
                     break;

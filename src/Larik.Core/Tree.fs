@@ -29,7 +29,7 @@ let private isInResearch (shared: Shared) (id: Guid) =
     research <> Guid.Empty && isWithin shared research id
 
 /// Takes the item out of its parent and puts it at a position of another, shifting the siblings.
-let private place (shared: Shared) (id: Guid) (parent: Guid) (position: int) =
+let place (shared: Shared) (id: Guid) (parent: Guid) (position: int) =
     let item = shared.Nodes[id]
 
     let shifted =

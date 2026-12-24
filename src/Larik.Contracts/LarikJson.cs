@@ -14,6 +14,8 @@ namespace Larik.Contracts;
 [JsonSerializable(typeof(TrashNodeCommand))]
 [JsonSerializable(typeof(RestoreNodeCommand))]
 [JsonSerializable(typeof(PurgeNodeCommand))]
+[JsonSerializable(typeof(SplitCommand))]
+[JsonSerializable(typeof(MergeCommand))]
 [JsonSerializable(typeof(UndoCommand))]
 [JsonSerializable(typeof(RedoCommand))]
 [JsonSerializable(typeof(EventBatch))]

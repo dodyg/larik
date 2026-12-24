@@ -4,19 +4,10 @@ module internal Larik.Core.Decisions
 open System
 open System.Text.Json
 open Larik.Contracts
+open Larik.Core.Structure
 
 let batchDigest (batch: EventBatch) =
     Replacements.digest (JsonSerializer.SerializeToUtf8Bytes(batch, LarikJson.Default.EventBatch))
-
-/// Every surrogate must be paired, otherwise UTF-8 storage would silently change the text.
-let private isWellFormed (text: string) =
-    let rec scan index =
-        if index >= text.Length then true
-        elif not (Char.IsSurrogate text[index]) then scan (index + 1)
-        elif index + 1 < text.Length && Char.IsSurrogatePair(text[index], text[index + 1]) then scan (index + 2)
-        else false
-
-    not (isNull (box text)) && scan 0
 
 let private isTaken (shared: Shared) (id: Guid) =
     List.contains id shared.Roots || shared.Nodes.ContainsKey id
@@ -41,12 +32,6 @@ let private checkNewNode (shared: Shared) (nodeId: Guid) (parentId: Guid) (kind:
     else
         Rejection.None
 
-let private checkBody (shared: Shared) (nodeId: Guid) (source: string) =
-    match shared.Nodes.TryFind nodeId with
-    | Some node when node.Kind = NodeKinds.Document ->
-        if isWellFormed source then Rejection.None else Rejection.InvalidText
-    | _ -> Rejection.NotADocument
-
 let private checkProject (shared: Shared) (name: string) (manuscript: Guid) (research: Guid) (trash: Guid) =
     if not shared.Roots.IsEmpty || shared.Version <> 0L then
         Rejection.ProjectExists
@@ -58,14 +43,6 @@ let private checkProject (shared: Shared) (name: string) (manuscript: Guid) (res
         Rejection.InvalidText
     else
         Rejection.None
-
-let private currentRevision (shared: Shared) (nodeId: Guid) =
-    shared.Revisions |> Map.tryFind nodeId |> Option.defaultValue Guid.Empty
-
-let private checkRevision (shared: Shared) (revision: Guid) =
-    if revision = Guid.Empty then Rejection.EmptyIdentity
-    elif shared.UsedRevisions.Contains revision then Rejection.DuplicateRevision
-    else Rejection.None
 
 let private replicaSequence (shared: Shared) (replica: Guid) =
     shared.ReplicaSequences |> Map.tryFind replica |> Option.defaultValue 0L
@@ -240,6 +217,71 @@ let decideRestore (shared: Shared) (header: Header) (role: ActorRole) (command: 
         | Error rejection -> Error rejection
     | rejection -> Error rejection
 
+/// The host has checked that the cut keeps private Markdown private.
+let decideSplit (shared: Shared) (header: Header) (role: ActorRole) (command: SplitCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match shared.Nodes.TryFind command.NodeId with
+        | None -> Error Rejection.UnknownNode
+        | Some node ->
+            let whole = source shared command.NodeId
+            let current = currentRevision shared command.NodeId
+
+            if command.BaseRevisionId <> current then
+                Error Rejection.StaleRevision
+            elif command.RevisionId = command.NewRevisionId then
+                Error Rejection.DuplicateRevision
+            // Only here, so that replay does not depend on the Unicode tables of the runtime.
+            elif
+                not (canCut whole command.Offset)
+                || not (Array.contains command.Offset (Globalization.StringInfo.ParseCombiningCharacters whole))
+            then
+                Error Rejection.InvalidBoundary
+            elif anchored shared command.NodeId then
+                Error Rejection.LinksWouldBreak
+            else
+                let change =
+                    DocumentSplit(
+                        command.NodeId, command.NewNodeId, node.ParentId, node.Position + 1, command.Title,
+                        command.Offset, command.RevisionId, command.NewRevisionId,
+                        Replacements.textDigest (whole.Substring(0, command.Offset)),
+                        Replacements.textDigest (whole.Substring command.Offset))
+
+                split shared [ current; Guid.Empty ] change
+                |> Result.bind (fun _ -> accept shared header change [| current; Guid.Empty |])
+    | rejection -> Error rejection
+
+let decideMerge (shared: Shared) (header: Header) (role: ActorRole) (command: MergeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match adjacent shared command.NodeId command.SecondId with
+        | Error rejection -> Error rejection
+        | Ok(_, second) ->
+            let current = currentRevision shared command.NodeId
+
+            if
+                command.BaseRevisionId <> current
+                || command.SecondBaseRevisionId <> currentRevision shared command.SecondId
+            then
+                Error Rejection.StaleRevision
+            elif linked shared command.SecondId then
+                Error Rejection.LinksWouldBreak
+            else
+                match Tree.trash shared command.SecondId header.Timestamp with
+                | Error rejection -> Error rejection
+                | Ok trashed ->
+                    let head = source shared command.NodeId
+
+                    let change =
+                        DocumentsMerged(
+                            command.NodeId, command.SecondId, second.ParentId, second.Position, shared.TrashId,
+                            trashed.Nodes[command.SecondId].Position, head.Length, command.RevisionId,
+                            Replacements.textDigest (head + source shared command.SecondId), header.Timestamp)
+
+                    merge shared [ current ] change
+                    |> Result.bind (fun _ -> accept shared header change [| current |])
+    | rejection -> Error rejection
+
 /// Only an owner deletes for good, after seeing what still links there.
 let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: PurgeNodeCommand) =
     match admit shared header (role = ActorRole.Owner) with
@@ -276,7 +318,7 @@ let decideHistory
         match Undo.find shared redo actionId with
         | None -> Error Rejection.UnknownAction
         | Some action ->
-            match Undo.compensation shared redo action header.Timestamp with
+            match Undo.compensation shared redo action header.OperationId header.Timestamp with
             | Error rejection -> Error rejection
             | Ok(:? NodeMoved as moved) when
                 not confirmed && Tree.leavesResearch shared moved.NodeId moved.ParentId
@@ -286,23 +328,15 @@ let decideHistory
                 let marker: ProjectEvent =
                     if redo then ActionRedone actionId else ActionUndone actionId
 
-                accept shared header marker [||]
+                let bases =
+                    match change with
+                    | :? DocumentsMerged
+                    | :? DocumentsUnmerged -> [| currentRevision shared action.NodeId |]
+                    | _ -> [||]
+
+                accept shared header marker bases
                 |> Result.map (fun batch -> batch |> withEvents [| marker; change |])
     | rejection -> Error rejection
-
-let private revise (shared: Shared) (bases: Guid list) (nodeId: Guid) (revision: Guid) (source: string) =
-    match checkBody shared nodeId source, checkRevision shared revision, bases with
-    | Rejection.None, Rejection.None, expected :: rest when expected = currentRevision shared nodeId ->
-        Ok(
-            { shared with
-                Bodies = shared.Bodies.Add(nodeId, source)
-                Revisions = shared.Revisions.Add(nodeId, revision)
-                UsedRevisions = shared.UsedRevisions.Add revision },
-            rest
-        )
-    | Rejection.None, Rejection.None, _ -> Error Rejection.StaleRevision
-    | Rejection.None, rejection, _ -> Error rejection
-    | rejection, _, _ -> Error rejection
 
 let private isAt (shared: Shared) (id: Guid) (parent: Guid) (position: int) =
     match shared.Nodes.TryFind id with
@@ -401,6 +435,9 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
             Error Rejection.StaleRevision
         else
             Tree.purge shared purged.NodeId |> Result.map (fun next -> next, bases)
+    | :? DocumentSplit as cut when schema > 1 -> split shared bases cut
+    | :? DocumentsMerged as joined when schema > 1 -> merge shared bases joined
+    | :? DocumentsUnmerged as parted when schema > 1 -> unmerge shared bases parted
     | _ -> Error Rejection.UnknownEvent
 
 /// An undo or redo batch must hold exactly what the history calls for.
@@ -409,10 +446,15 @@ let private replayHistory (shared: Shared) (batch: EventBatch) (redo: bool) (act
     | _ when batch.Events.Count <> 2 -> Error Rejection.UnknownEvent
     | None -> Error Rejection.UnknownAction
     | Some action ->
-        match Undo.compensation shared redo action batch.Timestamp with
+        match Undo.compensation shared redo action batch.OperationId batch.Timestamp with
         | Ok expected when expected.Equals(batch.Events[1]) ->
-            evolve batch.SchemaVersion (shared, []) batch.Events[1]
-            |> Result.map (fun (next, bases) -> Undo.settle next redo action, bases)
+            let bases =
+                match batch.BaseRevisionIds with
+                | null -> []
+                | ids -> List.ofSeq ids
+
+            evolve batch.SchemaVersion (shared, bases) batch.Events[1]
+            |> Result.map (fun (next, unused) -> Undo.settle next redo action, unused)
         | Ok _ -> Error Rejection.StaleRevision
         | Error rejection -> Error rejection
 

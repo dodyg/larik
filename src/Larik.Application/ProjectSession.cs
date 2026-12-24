@@ -24,6 +24,26 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(PurgeNodeCommand command) => Commit(Engine.Decide(State, command, role));
 
+    /// <summary>Refuses a cut that would change what is private.</summary>
+    public Rejection Execute(SplitCommand command) =>
+        Structuring.CheckSplit(Engine.Source(State, command.NodeId), command.Offset) is var rejection and not Rejection.None
+            ? rejection
+            : Commit(Engine.Decide(State, command, role));
+
+    /// <summary>Refuses a merge that would expose private Markdown, and asks before one with directives.</summary>
+    public Rejection Execute(MergeCommand command)
+    {
+        var preview = Structuring.PreviewMerge(State, command.NodeId, command.SecondId);
+        if (preview.Rejection != Rejection.None)
+        {
+            return preview.Rejection;
+        }
+
+        return preview.NeedsConfirmation && !command.ConfirmedMetadata
+            ? Rejection.NotConfirmed
+            : Commit(Engine.Decide(State, command, role));
+    }
+
     public Rejection Execute(UndoCommand command) => Commit(Engine.Decide(State, command, role));
 
     public Rejection Execute(RedoCommand command) => Commit(Engine.Decide(State, command, role));

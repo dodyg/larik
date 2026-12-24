@@ -83,6 +83,16 @@ internal sealed class Binder : IDisposable
     public Rejection Redo(Guid action, bool confirmed = false) => Session.Execute(new RedoCommand(
         ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, action, confirmed));
 
+    public Rejection Split(Guid id, int offset, Guid added, string title = "Rest") => Session.Execute(new SplitCommand(
+        ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, id, offset, added, title,
+        Guid.NewGuid(), Guid.NewGuid(), Engine.Revision(Session.State, id)));
+
+    public Rejection Merge(Guid first, Guid second, bool confirmed = false) => Session.Execute(new MergeCommand(
+        ContractVersion.Current, Guid.NewGuid(), project, actor, replica, Time, Version, first, second, Guid.NewGuid(),
+        Engine.Revision(Session.State, first), Engine.Revision(Session.State, second), confirmed));
+
+    public string Text(Guid id) => Engine.Source(Session.State, id);
+
     public IReadOnlyList<NodeSnapshot> Nodes => Engine.Snapshot(Session.State).Nodes;
 
     public string Children(Guid parent) => string.Join(',', Nodes.Where(n => n.ParentId == parent).Select(n => n.Title));

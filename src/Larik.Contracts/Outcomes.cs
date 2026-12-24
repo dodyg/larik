@@ -34,4 +34,8 @@ public enum Rejection
     DependentsChanged,
     UnknownAction,
     ChangedSince,
+    InvalidBoundary,
+    NotAdjacent,
+    LinksWouldBreak,
+    MetadataWouldMove,
 }

@@ -12,7 +12,11 @@ public sealed record CheckpointAction(
     string? TitleAfter,
     CheckpointSide? Before,
     CheckpointSide? After,
-    bool Undone);
+    bool Undone,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CheckpointJoin? Join = null);
+
+public sealed record CheckpointJoin(
+    Guid SecondId, bool JoinedAfter, int Offset, string Joined, string First, string Second);
 
 public sealed record CheckpointSide(Guid ParentId, int Position, CheckpointTrash? Trashed);
 

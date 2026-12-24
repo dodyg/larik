@@ -12,6 +12,9 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(NodeTrashed), "nodeTrashed")]
 [JsonDerivedType(typeof(NodeRestored), "nodeRestored")]
 [JsonDerivedType(typeof(NodePurged), "nodePurged")]
+[JsonDerivedType(typeof(DocumentSplit), "documentSplit")]
+[JsonDerivedType(typeof(DocumentsMerged), "documentsMerged")]
+[JsonDerivedType(typeof(DocumentsUnmerged), "documentsUnmerged")]
 [JsonDerivedType(typeof(ActionUndone), "actionUndone")]
 [JsonDerivedType(typeof(ActionRedone), "actionRedone")]
 public abstract record ProjectEvent;
@@ -53,6 +56,20 @@ public sealed record NodePurged(Guid NodeId, Guid TrashId, int FromPosition, IRe
 public sealed record ActionUndone(Guid ActionId) : ProjectEvent;
 
 public sealed record ActionRedone(Guid ActionId) : ProjectEvent;
+
+// Split and merge name the texts by digest and offset; the text itself is already in the log.
+public sealed record DocumentSplit(
+    Guid NodeId, Guid NewNodeId, Guid ParentId, int Position, string Title, int Offset, Guid RevisionId, Guid NewRevisionId,
+    string Sha256, string NewSha256) : ProjectEvent;
+
+public sealed record DocumentsMerged(
+    Guid NodeId, Guid SecondId, Guid ParentId, int Position, Guid TrashId, int TrashPosition, int Offset, Guid RevisionId,
+    string Sha256, DateTimeOffset DeletedAt) : ProjectEvent;
+
+/// <summary>The reverse of a merge: the second document comes back from Trash.</summary>
+public sealed record DocumentsUnmerged(
+    Guid NodeId, Guid SecondId, Guid TrashId, int TrashPosition, Guid ParentId, int Position, int Offset, Guid RevisionId,
+    string Sha256) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>

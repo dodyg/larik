@@ -31,10 +31,17 @@ module private Checkpointing =
             match action.Change with
             | Renamed(before, after) -> before, after, null, null
             | Placed(before, after) -> null, null, side action.NodeId before, side action.NodeId after
+            | Restructured _ -> null, null, null, null
+
+        let join: CheckpointJoin | null =
+            match action.Change with
+            | Restructured join ->
+                CheckpointJoin(join.SecondId, join.JoinedAfter, join.Offset, join.Joined, join.First, join.Second)
+            | _ -> null
 
         CheckpointAction(
             action.Id, action.Name, action.NodeId, action.PreviousStamp,
-            titleBefore, titleAfter, before, after, undone)
+            titleBefore, titleAfter, before, after, undone, join)
 
     let private restoredSide (side: CheckpointSide) =
         { ParentId = side.ParentId
@@ -54,10 +61,20 @@ module private Checkpointing =
           NodeId = action.NodeId
           PreviousStamp = action.PreviousStamp
           Change =
-            match action.Before, action.After with
-            | null, _
-            | _, null -> Renamed(string action.TitleBefore, string action.TitleAfter)
-            | before, after -> Placed(restoredSide before, restoredSide after) }
+            match action.Join with
+            | null ->
+                match action.Before, action.After with
+                | null, _
+                | _, null -> Renamed(string action.TitleBefore, string action.TitleAfter)
+                | before, after -> Placed(restoredSide before, restoredSide after)
+            | join ->
+                Restructured
+                    { SecondId = join.SecondId
+                      JoinedAfter = join.JoinedAfter
+                      Offset = join.Offset
+                      Joined = join.Joined
+                      First = join.First
+                      Second = join.Second } }
 
 /// .NET facade over the deterministic engine. No clock, I/O or generated identity.
 [<AbstractClass; Sealed>]
@@ -217,6 +234,30 @@ type Engine private () =
             Decisions.decideHistory state.Shared header role true command.ActionId command.ConfirmedForPublication
         )
 
+    static member Decide(state: ProjectState, command: SplitCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideSplit state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: MergeCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideMerge state.Shared header role command)
+
     /// What undo can reverse, newest first.
     static member Undoable(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ProjectAction> =
         Array.ofList [ for action in state.Shared.Done -> ProjectAction(action.Id, action.Name, action.NodeId) ]
@@ -243,9 +284,10 @@ type Engine private () =
                 match action.Change with
                 | Renamed(before, after) -> (if redo then before else after), node.ParentId
                 | Placed(before, after) -> node.Title, (if redo then before else after).ParentId
+                | Restructured _ -> node.Title, node.ParentId
 
             let reason =
-                match Undo.compensation shared redo action DateTimeOffset.UnixEpoch with
+                match Undo.compensation shared redo action action.Id DateTimeOffset.UnixEpoch with
                 | Ok _ -> Rejection.None
                 | Error rejection -> rejection
 

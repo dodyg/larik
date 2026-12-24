@@ -147,22 +147,73 @@ internal sealed class Workspace : IDisposable
         return opened;
     }
 
-    /// <summary>Takes in text from outside, which ends typing undo for the document.</summary>
-    public void Replace(Guid documentId, string text)
+    public IReadOnlyList<ProjectAction> Undoable => Engine.Undoable(session.State);
+
+    public IReadOnlyList<ProjectAction> Redoable => Engine.Redoable(session.State);
+
+    /// <summary>Cuts a document in two. Typing undo ends for every document whose text changes.</summary>
+    public Task<Rejection> SplitAsync(Guid documentId, int offset, string title) => ChangeTextAsync(() =>
+        session.Execute(new SplitCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, documentId, offset, Guid.NewGuid(), title,
+            Guid.NewGuid(), Guid.NewGuid(), Engine.Revision(session.State, documentId))));
+
+    public MergePreview PreviewMerge(Guid first, Guid second) => Structuring.PreviewMerge(session.State, first, second);
+
+    public Task<Rejection> MergeAsync(Guid first, Guid second, bool confirmedMetadata = false) => ChangeTextAsync(() =>
+        session.Execute(new MergeCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, first, second, Guid.NewGuid(),
+            Engine.Revision(session.State, first), Engine.Revision(session.State, second), confirmedMetadata)));
+
+    public Task<Rejection> UndoAsync(Guid action, bool confirmed = false) => ChangeTextAsync(() =>
+        session.Execute(new UndoCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, action, confirmed)));
+
+    public Task<Rejection> RedoAsync(Guid action, bool confirmed = false) => ChangeTextAsync(() =>
+        session.Execute(new RedoCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, action, confirmed)));
+
+    /// <summary>
+    /// Saves everything, makes the change and gives every document it rewrote a new buffer, which the
+    /// caller shows again. Nothing changes while some text is not saved.
+    /// </summary>
+    private async Task<Rejection> ChangeTextAsync(Func<Rejection> change)
     {
-        for (var pane = 0; pane < panes.Length; pane++)
+        if (!await saves.FlushAllAsync())
         {
-            if (shown[pane] == documentId)
+            return Rejection.StaleRevision;
+        }
+
+        // No await from here on, so no typing can slip in between the check and the change.
+        var opened = Nodes
+            .Where(node => node.Kind == NodeKinds.Document && buffers.Find(Key(node.NodeId)) is not null)
+            .Select(node => node.NodeId)
+            .ToList();
+        if (opened.Any(id => buffers.Find(Key(id))!.Text != Engine.Source(session.State, id)))
+        {
+            return Rejection.StaleRevision;
+        }
+
+        var rejection = change();
+        if (rejection == Rejection.None)
+        {
+            foreach (var id in opened.Where(id => buffers.Find(Key(id))!.Text != Engine.Source(session.State, id)))
             {
-                (panes[pane], shown[pane]) = (null, null);
+                Rebind(id, Engine.Source(session.State, id));
             }
         }
 
-        buffers.Replace(Key(documentId), text);
-        if (buffers.Find(Key(documentId)) is { } buffer)
+        return rejection;
+    }
+
+    /// <summary>Takes in text from outside, which ends typing undo for the document.</summary>
+    public void Replace(Guid documentId, string text)
+    {
+        if (Rebind(documentId, text) is { } buffer)
         {
-            Watch(documentId, buffer);
-            latest.Remove(documentId);
             saves.Edited(documentId, Next(documentId), () => buffer.Text);
         }
         else
@@ -288,6 +339,28 @@ internal sealed class Workspace : IDisposable
     }
 
     private static string Key(Guid documentId) => documentId.ToString("N");
+
+    /// <summary>Closes the panes of a document and gives it a buffer with this text, if it had one.</summary>
+    private EditorBuffer? Rebind(Guid documentId, string text)
+    {
+        for (var pane = 0; pane < panes.Length; pane++)
+        {
+            if (shown[pane] == documentId)
+            {
+                (panes[pane], shown[pane]) = (null, null);
+            }
+        }
+
+        buffers.Replace(Key(documentId), text);
+        if (buffers.Find(Key(documentId)) is not { } buffer)
+        {
+            return null;
+        }
+
+        Watch(documentId, buffer);
+        latest.Remove(documentId);
+        return buffer;
+    }
 
     private Guid Add(Guid parent, string kind, string title)
     {

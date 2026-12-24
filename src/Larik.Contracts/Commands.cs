@@ -153,3 +153,36 @@ public sealed record RedoCommand(
     long ExpectedVersion,
     Guid ActionId,
     bool ConfirmedForPublication = false);
+
+/// <summary>Cuts a document at a UTF-16 offset. The rest goes to a new sibling after it.</summary>
+public sealed record SplitCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    int Offset,
+    Guid NewNodeId,
+    string Title,
+    Guid RevisionId,
+    Guid NewRevisionId,
+    Guid BaseRevisionId);
+
+/// <summary>Appends the next sibling to a document and moves the sibling to Trash.</summary>
+public sealed record MergeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    Guid SecondId,
+    Guid RevisionId,
+    Guid BaseRevisionId,
+    Guid SecondBaseRevisionId,
+    bool ConfirmedMetadata = false);

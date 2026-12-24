@@ -24,9 +24,21 @@ type internal Side =
       Position: int
       Trashed: TrashEntry option }
 
+/// Two documents that are one text joined, or two apart. The digests say which texts it applies to.
+type internal Join =
+    { SecondId: Guid
+      /// Whether the action left them joined (a merge) or apart (a split).
+      JoinedAfter: bool
+      /// The length of the first text, which is where the two meet.
+      Offset: int
+      Joined: string
+      First: string
+      Second: string }
+
 type internal Change =
     | Renamed of before: string * after: string
     | Placed of before: Side * after: Side
+    | Restructured of Join
 
 /// One reversible structural change, named by the operation that made it.
 type internal HistoryAction =
