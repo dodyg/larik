@@ -123,4 +123,18 @@ public sealed class ThemeTests
             await Assert.That(Themes.Contrast(Themes.Faded(theme, 0.9), theme["canvas"])).IsGreaterThanOrEqualTo(4.5);
         }
     }
+
+    [Test]
+    public async Task Every_surface_a_control_draws_on_keeps_its_text_readable_in_every_theme()
+    {
+        foreach (var preset in Themes.Presets)
+        {
+            var colors = Look.Controls(Themes.Resolve(Appearance.Default with { Theme = preset.Name }, SystemLook.Unknown));
+            foreach (var surface in new[] { "canvas", "raised", "sunken", "panel", "hover", "pressed", "active", "selection" })
+            {
+                await Assert.That(Themes.Contrast(colors["text"], colors[surface])).IsGreaterThanOrEqualTo(4.5)
+                    .Because($"{preset.Name}: text on {surface}");
+            }
+        }
+    }
 }

@@ -34,6 +34,8 @@ internal static class Look
 
     public static EditorTheme Editor { get; private set; } = EditorTheme.Light;
 
+    public static Color Canvas => Role("canvas");
+
     public static Color Panel => Role("panel");
 
     public static Color Border => Role("border");
@@ -62,28 +64,35 @@ internal static class Look
 
     private static Color Role(string role) => Themes.Color(snapshot[role]);
 
+    /// <summary>
+    /// The colours the controls are drawn with. Every surface a control uses is named here: one left out
+    /// keeps the library's light default, which is unreadable in a dark theme.
+    /// </summary>
+    public static IReadOnlyDictionary<string, int> Controls(ThemeSnapshot from) => new Dictionary<string, int>
+    {
+        ["canvas"] = from["canvas"], ["panel"] = from["panel"], ["raised"] = from["canvas"],
+        ["sunken"] = from["sunken"], ["text"] = from["text"], ["muted-text"] = from["secondary"],
+        ["disabled-text"] = from["secondary"], ["border"] = from["border"],
+        // Control edges need more contrast than dividers do.
+        ["input-border"] = from["input-border"],
+        ["hover"] = from["hover"], ["pressed"] = from["hover"], ["active"] = from["selection"],
+        ["selection"] = from["selection"], ["accent"] = from["accent"], ["accent-hover"] = from["accent"],
+        ["accent-pressed"] = from["accent"], ["link"] = from["link"], ["focus"] = from["focus"],
+        ["info"] = from["accent"], ["info-fill"] = from["sunken"], ["success"] = from["good"],
+        ["success-fill"] = from["sunken"], ["warning"] = from["waiting"], ["warning-fill"] = from["sunken"],
+        ["danger-quiet"] = from["sunken"],
+    };
+
     private static Theme Build(ThemeSnapshot from)
     {
-        Color Of(string role) => Themes.Color(from[role]);
         var onAccent = Themes.Contrast(from["accent"], 0xFFFFFF) >= 4.5 ? Color.White : Color.Black;
-        var theme = new Theme { Color = Of("text"), FontFamily = "Segoe UI", FontSize = 13 * from.Scale };
-        return theme
-            .SetColor("canvas", Of("canvas"))
-            .SetColor("panel", Of("panel"))
-            .SetColor("raised", Of("canvas"))
-            .SetColor("sunken", Of("sunken"))
-            .SetColor("text", Of("text"))
-            .SetColor("muted-text", Of("secondary"))
-            .SetColor("border", Of("border"))
-            // Control edges need more contrast than dividers do.
-            .SetColor("input-border", Of("input-border"))
-            .SetColor("hover", Of("hover"))
-            .SetColor("selection", Of("selection"))
-            .SetColor("accent", Of("accent"))
-            .SetColor("accent-hover", Of("accent"))
-            .SetColor("accent-pressed", Of("accent"))
-            .SetColor("on-accent", onAccent)
-            .SetColor("focus", Of("focus"));
+        var theme = new Theme { Color = Themes.Color(from["text"]), FontFamily = "Segoe UI", FontSize = 13 * from.Scale };
+        foreach (var (name, color) in Controls(from))
+        {
+            theme = theme.SetColor(name, Themes.Color(color));
+        }
+
+        return theme.SetColor("on-accent", onAccent);
     }
 
     public static Blob Draw(Icon icon, Color? color = null)
@@ -170,7 +179,7 @@ internal static class Kit
         BorderWidth = 1,
         BorderColor = Look.Border,
         BorderRadius = 6,
-        BackgroundColor = Color.White,
+        BackgroundColor = Look.Canvas,
     };
 
     /// <summary>The scrolling content of a side column.</summary>
