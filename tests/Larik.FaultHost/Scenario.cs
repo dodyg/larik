@@ -62,6 +62,16 @@ public static class Scenario
         ContractVersion.Current, Guid.NewGuid(), ProjectId, Actor, Replica, Time, state.Version, DocumentId, source,
         revision, Engine.Revision(state, DocumentId));
 
+    public static readonly Guid LaterRevision = new("5a1d0000-0000-4000-8000-000000000009");
+
+    /// <summary>One more commit on a finished scenario, for killing around it.</summary>
+    public static void Commit(string directory, Action<string> reached)
+    {
+        using var project = Project.Open(directory, reached);
+        var session = new ProjectSession(project, Replayed(project), ActorRole.Owner);
+        Require(session.Execute(Replace(session.State, LaterRevision, "later draft\n")));
+    }
+
     public static ProjectState Replayed(Project project)
     {
         var (rejection, state) = ProjectSession.Replay(project, project.ProjectId, project.RootId);

@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="P05\fixtures\*.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="D03\fixtures\*.*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\fixtures\third-party\*.*" Link="third-party\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

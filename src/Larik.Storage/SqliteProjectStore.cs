@@ -33,7 +33,10 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
                     sequence INTEGER PRIMARY KEY,
                     operation_id TEXT NOT NULL UNIQUE,
                     project_id TEXT NOT NULL,
-                    payload BLOB NOT NULL
+                    replica_id TEXT NOT NULL,
+                    replica_sequence INTEGER,
+                    payload BLOB NOT NULL,
+                    UNIQUE (project_id, replica_id, replica_sequence)
                 ) STRICT;
                 """);
             return new SqliteProjectStore(connection, projectId);
@@ -47,8 +50,11 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
 
     public Rejection Append(EventBatch batch) => Append(batch, project: null, beforeCommit: null);
 
-    /// <summary><paramref name="project"/> writes the current-state tables in the same transaction.</summary>
-    internal Rejection Append(EventBatch batch, Action<SqliteTransaction>? project, Action? beforeCommit)
+    /// <summary>
+    /// <paramref name="project"/> writes the current-state tables in the same transaction. A rejection
+    /// from it rolls everything back.
+    /// </summary>
+    internal Rejection Append(EventBatch batch, Func<SqliteTransaction, Rejection>? project, Action? beforeCommit)
     {
         if (batch.ProjectId != projectId)
         {
@@ -80,13 +86,30 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
             return Rejection.SequenceGap;
         }
 
-        command.CommandText =
-            "INSERT INTO operations (sequence, operation_id, project_id, payload) VALUES ($sequence, $id, $project, $payload)";
-        command.Parameters.AddWithValue("$sequence", batch.Sequence);
         command.Parameters.AddWithValue("$project", batch.ProjectId.ToString("D"));
+        command.Parameters.AddWithValue("$replica", batch.ReplicaId.ToString("D"));
+        var numbered = batch.SchemaVersion > 1;
+        if (numbered)
+        {
+            command.CommandText =
+                "SELECT COALESCE(MAX(replica_sequence), 0) FROM operations WHERE project_id = $project AND replica_id = $replica";
+            if (batch.ReplicaSequence - 1 != (long)command.ExecuteScalar()!)
+            {
+                return Rejection.SequenceGap;
+            }
+        }
+
+        command.CommandText = "INSERT INTO operations (sequence, operation_id, project_id, replica_id, replica_sequence, payload) "
+            + "VALUES ($sequence, $id, $project, $replica, $replicaSequence, $payload)";
+        command.Parameters.AddWithValue("$sequence", batch.Sequence);
+        command.Parameters.AddWithValue("$replicaSequence", numbered ? batch.ReplicaSequence : DBNull.Value);
         command.Parameters.AddWithValue("$payload", payload);
         command.ExecuteNonQuery();
-        project?.Invoke(transaction);
+        if (project?.Invoke(transaction) is { } rejection && rejection != Rejection.None)
+        {
+            return rejection;
+        }
+
         beforeCommit?.Invoke();
         transaction.Commit();
         return Rejection.None;
