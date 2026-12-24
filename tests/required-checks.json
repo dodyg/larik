@@ -244,7 +244,8 @@
     "Larik.Tests.O11.ModuleTests.A_disabled_view_leaves_editable_Markdown_and_module_data_stays",
     "Larik.Tests.O11.ModuleTests.An_exporter_gets_only_what_may_be_published",
     "Larik.Tests.O11.ModuleTests.Syntax_without_support_stops_before_the_exporter",
-    "Larik.Tests.O11.ModuleTests.A_cancelled_import_changes_nothing_and_an_accepted_one_adds_documents"
+    "Larik.Tests.O11.ModuleTests.A_cancelled_import_changes_nothing_and_an_accepted_one_adds_documents",
+    "Larik.Tests.O06.OutlineTests.The_published_engine_probe_keeps_its_digest"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

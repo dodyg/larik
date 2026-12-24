@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Larik.Contracts;
 
-public sealed record NodeSnapshot(Guid NodeId, Guid ParentId, int Position, string Kind, string Title, NodeDetails? Details = null);
+public sealed record NodeSnapshot(Guid NodeId, Guid ParentId, int Position, string Kind, string Title,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? Details = null);
 
 /// <summary>Canonical view of shared state: nodes in depth-first sibling order.</summary>
 public sealed record ProjectSnapshot(

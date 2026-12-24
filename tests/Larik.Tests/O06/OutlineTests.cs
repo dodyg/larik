@@ -28,6 +28,22 @@ public sealed class OutlineTests
         await Assert.That((count.Body, count.Footnotes, count.Captions)).IsEqualTo((6, 3, 5));
     }
 
+    /// <summary>The digest CI compares across targets; a field nobody set must not change it.</summary>
+    [Test]
+    public async Task The_published_engine_probe_keeps_its_digest()
+    {
+        var root = ProjectFixture.NewRoot();
+        try
+        {
+            await Assert.That(CreateProbe.Run(root, "f850c76a3d3acaf0d75c64947200964edbde895db3e4abca736a3172e32fb64a"))
+                .IsEqualTo(0);
+        }
+        finally
+        {
+            ProjectFixture.Delete(root);
+        }
+    }
+
     [Test]
     public async Task Exclusion_and_status_change_totals_at_once_without_touching_descendants()
     {

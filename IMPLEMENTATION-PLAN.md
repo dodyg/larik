@@ -51,9 +51,18 @@ Run the guide commands after each change once available. Attach a redacted evide
 - [ ] O10 (O09) Application/Links.cs and Desktop/Compare.cs. Build ID picker and backlink cache. Test duplicate titles through rename, split, Trash and restore. Pin named revisions and auto-snapshot before restore. Diff words, paragraphs and metadata. Apply selected changes as one checked inverse-capable batch.
 - [ ] O11 (O10) Desktop/Modules.cs. Exercise reading-time and custom view modules. Disable and reopen as editable Markdown, preserve unknown state and cancel staged import. Feed sample exporter only authorized projection. Stop on missing privacy-sensitive syntax support.
 
+## Window controls
+
+Added at the owner's request so that what O01–O11 built can be used from the window before publication work starts. These tasks own no new requirement rows; each exercises the window parts of acceptance cells already assigned to its prerequisites. Logic stays in its owning module; Desktop only composes it. Each needs an automated test of the window's actions and a recorded manual check of the published app.
+
+- [ ] U01 (O11) Desktop/Binder.cs. Show Manuscript, Research and Trash as one ordered tree. Create, rename, move by keyboard and drag, trash, restore and purge with confirmation. Open a new project or an existing one without a command line. Verify order, nesting and selection match the outline after every change and reopen.
+- [ ] U02 (U01) Desktop/Commands.cs. Expose undo and redo, Markdown export with exclusions, backup, save a copy and archive restore. Show save state and failures. Verify each against a disposable project, confirm before replacing a file and report a blocked action instead of doing nothing.
+- [ ] U03 (U02) Desktop/Revise.cs. Expose split and merge, review threads, synopsis, status, target and inclusion editing, folder cards, named drafts, preview, compare and restore. Verify unchanged Markdown outside the chosen change, private threads absent from export and keyboard-only use.
+- [ ] U04 (U03) Desktop/Library.cs. Expose the Assets view with picker, drop and paste, placement editing and usage, project search and in-document replace, link picker and backlinks, and module enable and disable. Verify invalid input leaves nothing behind, results open the right match among duplicate titles and nothing is fetched.
+
 ## Publication and public release
 
-- [ ] R01 (O11) Application/Import.cs. Stage files and nested folders, preview order and missing links, require consent outside root, rewrite only validated local image destinations. Commit once. Test cancel, crash, remote links and explicit reimport.
+- [ ] R01 (U04) Application/Import.cs. Stage files and nested folders, preview order and missing links, require consent outside root, rewrite only validated local image destinations. Commit once. Test cancel, crash, remote links and explicit reimport.
 - [ ] R02 (R01) Publishing/References.cs. Manage offline CSL-JSON sources and insertion. Resolve local footnotes before combining, reject ambiguous citation keys and deduplicate included references by identity. Check reordered multilingual chapters against approved style (I10).
 - [ ] R03 (R02) Markdown/Diagrams.cs. Render Mermaid locally from versioned fenced blocks, discard stale results and show block errors. Test invalid diagram during typing, unchanged Markdown and disposable preview.
 - [ ] R04 (R03) Publishing/Plan.cs. Freeze preview order and heading options. Resolve approved links to anchors or bookmarks, warn and offer labels for excluded targets. Preflight included images only. Stage companion assets and captions. Preserve previous output on missing bytes. Verify moved bundle offline.
