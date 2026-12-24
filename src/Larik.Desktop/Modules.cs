@@ -5,9 +5,9 @@ using Larik.Plugin.Abstractions;
 namespace Larik.Desktop;
 
 /// <summary>A module that only adds to the host; each bundled one is off until it is turned on.</summary>
-internal abstract class BundledModule(string id) : ILarikPlugin
+internal abstract class BundledModule(string id, bool readsProject = false) : ILarikPlugin
 {
-    public PluginDescriptor Descriptor { get; } = new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current);
+    public PluginDescriptor Descriptor { get; } = new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject);
 
     public ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
     {
@@ -25,6 +25,7 @@ internal abstract class BundledModule(string id) : ILarikPlugin
         (ChecklistViewModule.Id, "Checklist view"),
         (TextExchangeModule.Id, "Text exchange"),
         (HeadingSplitModule.Id, "Split by headings"),
+        (CharactersModule.Id, "Characters"),
     ];
 
     public static string NameOf(string id) => All.FirstOrDefault(module => module.Id == id).Name ?? id;
@@ -35,6 +36,7 @@ internal abstract class BundledModule(string id) : ILarikPlugin
         ChecklistViewModule.Id => new ChecklistViewModule(),
         TextExchangeModule.Id => new TextExchangeModule(),
         HeadingSplitModule.Id => new HeadingSplitModule(),
+        CharactersModule.Id => new CharactersModule(),
         _ => throw new ArgumentException($"There is no bundled module {id}."),
     };
 

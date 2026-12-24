@@ -510,12 +510,15 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     /// <summary>The lists of the modules that are on, each in its own group.</summary>
     private IEnumerable<Blob> Panels() => Workspace.Modules.Panels.Select(panel => desk.Folds.Show(panel.Title, null, true, () =>
+    [
+        .. panel.Actions is { Count: > 0 } actions && desk.Actions.Buttons(actions) is { Count: > 0 } buttons ? [Kit.Line([.. buttons])] : Array.Empty<Blob>(),
         Workspace.RowsOf(panel, desk.Document) switch
         {
-            null => [Kit.Muted("Working\u2026")],
-            { Count: 0 } => [Kit.Muted("Nothing to list.")],
-            var rows => [Kit.List(rows.Select(Line))],
-        }));
+            null => Kit.Muted("Working\u2026"),
+            { Count: 0 } => Kit.Muted("Nothing to list."),
+            var rows => Kit.List(rows.Select(Line)),
+        },
+    ]));
 
     private Blob Line(PanelRow row)
     {

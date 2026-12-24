@@ -65,7 +65,9 @@ public sealed record PanelRow(string Title, string Note = "", Guid? Opens = null
 /// A list in the side panel. It is given the document in front, if any, and is made again when that
 /// changes, after a save and when the module asks with <see cref="IPluginContext.Refresh"/>.
 /// </summary>
-public sealed record PanelContribution(string Id, string Title, Func<Guid?, IReadOnlyList<PanelRow>> Rows);
+/// <param name="Actions">IDs of commands, proposers and makers shown as buttons above the rows.</param>
+public sealed record PanelContribution(
+    string Id, string Title, Func<Guid?, IReadOnlyList<PanelRow>> Rows, IReadOnlyList<string>? Actions = null);
 
 /// <summary>What a proposer is given: the document in front, its Markdown as saved, and where everything is.</summary>
 public sealed record ProposalRequest(ProjectItem Document, string Markdown, IReadOnlyList<ProjectItem> Items);
@@ -100,6 +102,15 @@ public sealed record Proposal(string Title, IReadOnlyList<ProposalStep> Changes,
 /// </summary>
 public sealed record ProposerContribution(
     string Id, string Title, Func<ProposalRequest, Proposal> Propose, string? Shortcut = null);
+
+/// <summary>
+/// Adds something new under a name the writer types, such as a character. It can only add items and
+/// fill them, which the host checks, so there is no preview. The first new document is opened, and
+/// all of it is undone as one step. A proposal without changes says why in its note.
+/// </summary>
+/// <param name="Label">What is asked for, such as "Name".</param>
+public sealed record MakerContribution(
+    string Id, string Title, string Label, Func<string, Proposal> Make, string? Shortcut = null);
 
 /// <summary>A module's own values inside the project. They travel with it, its settings do not.</summary>
 public sealed record ExtensionValue(string Scope, Guid OwnerId, string Key, int SchemaVersion, string Json);
@@ -141,6 +152,8 @@ public interface IPluginContext
     void AddImporter(ImporterContribution importer);
 
     void AddProposer(ProposerContribution proposer);
+
+    void AddMaker(MakerContribution maker);
 
     void Subscribe(Action<PluginEvent> listener);
 }

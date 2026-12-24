@@ -100,6 +100,8 @@ public sealed partial class PluginHost(
 
     public IReadOnlyList<ProposerContribution> Proposers => Contributions(module => module.Proposers, c => c.Id);
 
+    public IReadOnlyList<MakerContribution> Makers => Contributions(module => module.Makers, c => c.Id);
+
     /// <summary>
     /// Runs one contribution of an active module on another thread. A failure is recorded and gives the
     /// fallback, and so does a module that is slow or was turned off meanwhile.
@@ -375,7 +377,8 @@ public sealed partial class PluginHost(
     private string? Conflict(Module candidate)
     {
         static IEnumerable<(string Id, string? Shortcut)> Actions(Module module) =>
-            module.Commands.Select(c => (c.Id, c.Shortcut)).Concat(module.Proposers.Select(c => (c.Id, c.Shortcut)));
+            module.Commands.Select(c => (c.Id, c.Shortcut)).Concat(module.Proposers.Select(c => (c.Id, c.Shortcut)))
+                .Concat(module.Makers.Select(c => (c.Id, c.Shortcut)));
 
         var taken = modules.Values.SelectMany(module => Actions(module).Select(action => (Owner: module.Id, Action: action))).ToList();
         var seen = new List<(string Id, string? Shortcut)>();
@@ -455,12 +458,14 @@ public sealed partial class PluginHost(
 
         public List<ProposerContribution> Proposers { get; } = [];
 
+        public List<MakerContribution> Makers { get; } = [];
+
         public CancellationToken Lifetime => lifetime.Token;
 
         public IPluginData Data => this;
 
         public bool Has(object contribution) =>
-            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers)
+            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers)
                 .Any(own => ReferenceEquals(own, contribution));
 
         public ReadableProject ReadProject()
@@ -517,6 +522,12 @@ public sealed partial class PluginHost(
         {
             Staging();
             Proposers.Add(proposer);
+        }
+
+        public void AddMaker(MakerContribution maker)
+        {
+            Staging();
+            Makers.Add(maker);
         }
 
         public void Subscribe(Action<PluginEvent> listener)
@@ -591,6 +602,7 @@ public sealed partial class PluginHost(
             Exporters.Clear();
             Importers.Clear();
             Proposers.Clear();
+            Makers.Clear();
         }
 
         public void Cancel() => lifetime.Cancel();

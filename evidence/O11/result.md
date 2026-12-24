@@ -40,3 +40,15 @@ A module that declares `ReadsProject` can read the project as last saved, withou
 Run: D11 15/15 and O11 21/21, four times; U01-U05, O02, O06, R07. Tried in a live window on a disposable project with two test modules: a click on a row opened the scene with the name selected, the list followed typing, a view stuck for 20 s left no pause above 97 ms and its module was turned off, and the project reopened in safe mode. Managed Release build on ARM64. Full checks, proofs, native publish, x64, CI: not run.
 
 Not met: a thread that a stuck module holds is not taken back until it returns; a stuck event listener is not noticed, though it holds up nothing; a module that ends the process is only helped by safe mode; module data is still outside undo and revisions; no events for items added, moved, renamed or trashed; commands cannot propose changes; no settings, editor actions, templates or syntax.
+
+## Characters
+
+2026-12-25. The first module that reads the project and lists. Characters are ordinary documents in a folder named Characters, in Research when the module makes it, so undo, drafts, search and backups cover them and they stay when the module is off. The list shows the characters named in the open scene, or the scenes that name the open character, and all characters with their number of scenes. Other names are read from the private `aliases` field, commas between them. A new character with a longer name gets a suggested short one.
+
+Added for it: a module can ask for a name and add new items (`AddMaker`); the host refuses it when it does more than add and fill, so there is no preview. A list can have buttons for the module's own actions.
+
+Names are found as whole words, written as given, in the saved Markdown of the manuscript, private fields included, so a scene can name in a field whom its text only calls she. Where names overlap the longest counts. 729,840 characters with 40 characters: listed in 0.07 s, managed Release build on ARM64.
+
+Run: O11 27/27, D11 15/15, U01, U02, U04, U05, O02. Tried in a live window on a disposable project with real clicks and typed input: new character, a refused duplicate, the lists for a scene and a character. Full checks, proofs, native publish, x64, CI: not run.
+
+Not met: a character called only by a pronoun or a misspelling is not found; a common word used as a name is found wherever it is written the same; Arabic and Hebrew prefixes and Korean particles joined to a name hide it unless that form is an alias; composed and decomposed accents are not matched to each other; renaming the folder empties the list until it is named Characters again.
