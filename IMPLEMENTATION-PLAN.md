@@ -215,3 +215,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • U04 • [evidence](evidence/U04/result.md) • not signed off. Library, search, links and modules in the window. U04 4/4 and related tests pass. Drop and paste not tried in a real window.
 - 2026-12-24 • R01 • [evidence](evidence/R01/result.md) • not signed off. Staged Markdown import as one commit. R01 4/4 and related tests pass. Not operated by a person.
 - 2026-12-24 • R02 • [evidence](evidence/R02/result.md) • not signed off. Offline CSL-JSON sources and citation insertion. R02 4/4 and related tests pass. No style is bundled: owner decision.
+- 2026-12-24 • R03 • [evidence](evidence/R03/result.md) • not signed off. Offline Mermaid preview in the Library column. R03 4/4 and related tests pass. No renderer time limit; not seen on screen.

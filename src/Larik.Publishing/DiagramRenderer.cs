@@ -7,7 +7,11 @@ using Svg.Skia;
 
 namespace Larik.Publishing;
 
-public sealed class DiagramException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class DiagramException(string message, Exception? inner = null, int? line = null) : Exception(message, inner)
+{
+    /// <summary>The line within the diagram, when the parser names one.</summary>
+    public int? Line { get; } = line;
+}
 
 public sealed record DiagramImage(byte[] Png, int Width, int Height, int DistinctColours);
 
@@ -40,11 +44,25 @@ public static partial class DiagramRenderer
         }
         catch (MermaidParseException error)
         {
-            throw new DiagramException($"Diagram line {error.Line}: {error.Problem}", error);
+            throw new DiagramException($"Diagram line {error.Line}: {error.Problem}", error, error.Line);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             throw new DiagramException("The diagram could not be rendered.", error);
+        }
+    }
+
+    /// <summary>A block for preview: its picture, or why there is none.</summary>
+    public static Larik.Markdown.DiagramDrawing Draw(string code)
+    {
+        try
+        {
+            var image = RenderPng(RenderSvg(code));
+            return new(image.Png, image.Width, image.Height, null);
+        }
+        catch (DiagramException error)
+        {
+            return new(null, 0, 0, error.Message, error.Line);
         }
     }
 
