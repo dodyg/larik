@@ -44,7 +44,9 @@
     "Larik.Tests.P06.PublishingTests.Anything_that_would_be_lost_or_disclosed_stops_the_export",
     "Larik.Tests.P06.PublishingTests.Bad_input_is_reported_rather_than_thrown",
     "Larik.Tests.P06.PublishingTests.A_diagram_renders_offline_to_an_image_with_visible_content",
-    "Larik.Tests.P06.PublishingTests.Hostile_or_oversized_images_are_refused"
+    "Larik.Tests.P06.PublishingTests.Hostile_or_oversized_images_are_refused",
+    "Larik.Tests.P05.ReopenTests.A_shared_memory_file_still_mapped_for_a_moment_does_not_stop_reopening",
+    "Larik.Tests.P05.ReopenTests.A_shared_memory_file_that_stays_mapped_is_reported"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
