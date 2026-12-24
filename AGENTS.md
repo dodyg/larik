@@ -15,13 +15,17 @@ For docs only, check relative targets and requirement line anchors, unique cover
 ~~~powershell
 dotnet restore Larik.slnx
 dotnet build Larik.slnx -c Release --no-restore
-dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release --no-build
+# Runs TUnit (with FsCheck) and DotNetProve, then fails on missing, skipped or undecided results.
+./tools/Invoke-Checks.ps1
+./tools/Test-ReportGate.ps1
 # On x64 use win-x64. On ARM64 use win-arm64.
 $rid = 'win-x64'
 dotnet publish src/Larik.Desktop/Larik.Desktop.csproj -c Release -r $rid --self-contained true -p:PublishAot=true -p:PublishTrimmed=true -o "artifacts/$rid"
+# Published smoke path. The directory must be new or empty.
+& "artifacts/$rid/Larik.exe" probe "artifacts/probe-$rid-$(Get-Random)"
 ~~~
 
-Configure the TUnit project as an executable and confirm discovery at P03. Replace provisional commands here if probes require changes. Capture FsCheck seeds, minimized cases, relevant proofs and golden diffs per change. Keep verification tools out of shipping artifacts. Launch published binaries offline on clean machines without a runtime. Never substitute a managed build for native evidence. Follow [validation](larik-validation-strategy.md) for nightly and release checks.
+Tests alone: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release --no-build`. Proofs alone: `dotnet tool restore` then `dotnet dotnet-prove tests/Proofs/bin/Release/net11.0/Larik.Proofs.dll`. Add each required test and proof to `tests/required-checks.json`. Capture FsCheck seeds, minimized cases, relevant proofs and golden diffs per change. Keep verification tools out of shipping artifacts. Launch published binaries offline on clean machines without a runtime. Never substitute a managed build for native evidence. Follow [validation](larik-validation-strategy.md) for nightly and release checks.
 
 ## Boundaries and safety
 

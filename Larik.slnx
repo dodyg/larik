@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Larik.Application/Larik.Application.csproj" />
+    <Project Path="src/Larik.Contracts/Larik.Contracts.csproj" />
+    <Project Path="src/Larik.Core/Larik.Core.fsproj" />
+    <Project Path="src/Larik.Desktop/Larik.Desktop.csproj" />
+    <Project Path="src/Larik.Storage/Larik.Storage.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Larik.Tests/Larik.Tests.csproj" />
+    <Project Path="tests/Proofs/Larik.Proofs.csproj" />
+  </Folder>
+</Solution>

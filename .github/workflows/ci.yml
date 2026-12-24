@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # x64 runs Windows Server: a native x64 build check, not the Windows 11 acceptance gate.
+          - runner: windows-2025
+            rid: win-x64
+          - runner: windows-11-arm
+            rid: win-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      PROBE_DIGEST: 554dcd92811ea0fbb175fc218e1e728058138ca3923e13296426cf830629cfd6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore Larik.slnx
+      - run: dotnet build Larik.slnx -c Release --no-restore
+      - name: Tests and proofs, gated on their reports
+        run: ./tools/Invoke-Checks.ps1
+      - name: The gate rejects missing and incomplete reports
+        run: ./tools/Test-ReportGate.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-${{ matrix.rid }}
+          path: |
+            artifacts/reports/tests.trx
+            artifacts/reports/proofs.json
+      - run: dotnet publish src/Larik.Desktop/Larik.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishAot=true -p:PublishTrimmed=true -o artifacts/${{ matrix.rid }}
+      - name: Run the published probe
+        run: ./artifacts/${{ matrix.rid }}/Larik.exe probe "$env:RUNNER_TEMP/probe" --expect $env:PROBE_DIGEST
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: larik-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}/
+          if-no-files-found: error

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Specs that DotNetProve reads from the compiled DLL. Development only; nothing ships. -->
+  <PropertyGroup>
+    <DefineConstants Condition="'$(Configuration)' == 'Release'">$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Larik.Core\Larik.Core.fsproj" />
+  </ItemGroup>
+</Project>
