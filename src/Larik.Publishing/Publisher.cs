@@ -15,12 +15,17 @@ namespace Larik.Publishing;
 /// </summary>
 public static class Publisher
 {
-    public static PublishResult Publish(PublicationRequest request)
+    public static PublishResult Publish(PublicationRequest request) => Run(request, docx: true);
+
+    /// <summary>The Markdown of a publication alone. A style is needed only if something is cited.</summary>
+    public static PublishResult CompileMarkdown(PublicationRequest request) => Run(request, docx: false);
+
+    private static PublishResult Run(PublicationRequest request, bool docx)
     {
         var diagnostics = new List<Diagnostic>();
         try
         {
-            var publication = Build(request, diagnostics);
+            var publication = Build(request, diagnostics, docx);
             return new(diagnostics.Any(d => d.Blocks) ? null : publication, diagnostics);
         }
         catch (PublicationException error)
@@ -53,9 +58,9 @@ public static class Publisher
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
-    private static Publication? Build(PublicationRequest request, List<Diagnostic> diagnostics)
+    private static Publication? Build(PublicationRequest request, List<Diagnostic> diagnostics, bool withDocx)
     {
-        if (request.Sections.Count == 0)
+        if (request.Sections.All(s => s.Heading is null && string.IsNullOrWhiteSpace(s.Source)))
         {
             throw new PublicationException("empty-selection", "Nothing is included.");
         }
@@ -89,13 +94,15 @@ public static class Publisher
 
         using var sources = JsonDocument.Parse(request.Sources);
         var cited = Cited(sources.RootElement, plan.Citations);
-        var (clusters, bibliography) = Citations.Format(request.Style, cited, plan.Citations.Select(c => c.Citation).ToList());
+        var (clusters, bibliography) = !withDocx && plan.Citations.Count == 0
+            ? ([], [])
+            : Citations.Format(request.Style, cited, plan.Citations.Select(c => c.Citation).ToList());
         for (var i = 0; i < plan.Citations.Count; i++)
         {
             plan.Formatted.Add(plan.Citations[i].Inline, clusters[i]);
         }
 
-        var docx = DocxWriter.Write(plan, bibliography);
+        var docx = withDocx ? DocxWriter.Write(plan, bibliography) : [];
         var markdown = MarkdownWriter.Write(plan, bibliography);
         if (markdown.Contains("larik://", StringComparison.OrdinalIgnoreCase))
         {

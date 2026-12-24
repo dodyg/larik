@@ -139,7 +139,15 @@
     "Larik.Tests.D09.ParserTests.No_truncation_or_mixture_of_blocks_discloses_private_text",
     "Larik.Tests.D09.ParserTests.Arbitrary_punctuation_never_throws",
     "Larik.Tests.D09.ParserTests.Unclosed_flow_collections_are_refused_and_do_not_hang",
-    "Larik.Tests.D09.ParserTests.Brackets_inside_quoted_and_plain_values_and_flat_lists_are_accepted"
+    "Larik.Tests.D09.ParserTests.Brackets_inside_quoted_and_plain_values_and_flat_lists_are_accepted",
+    "Larik.Tests.D10.CompileTests.The_binder_is_read_depth_first_and_exclusion_is_inherited",
+    "Larik.Tests.D10.CompileTests.Bodies_are_joined_by_one_blank_line_and_private_spans_are_left_out",
+    "Larik.Tests.D10.CompileTests.An_uncertain_private_boundary_publishes_nothing",
+    "Larik.Tests.D10.CompileTests.An_empty_selection_is_explained",
+    "Larik.Tests.D10.CompileTests.An_export_is_utf8_and_replaces_a_file_only_when_confirmed",
+    "Larik.Tests.D10.CompileTests.A_locked_output_keeps_the_old_file_and_leaves_no_staged_one",
+    "Larik.Tests.D10.CompileTests.A_swap_that_stops_half_way_puts_the_old_file_back",
+    "Larik.Tests.D10.CompileTests.A_destination_that_is_not_markdown_is_refused"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

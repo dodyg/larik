@@ -24,7 +24,12 @@ internal static class MarkdownWriter
                 output.Append('#', section.Level).Append(' ').Append(Escape(heading)).Append("\n\n");
             }
 
-            output.Append(Rewrite(plan, source, document).TrimEnd('\r', '\n')).Append("\n\n");
+            // A title alone, as of a folder, adds no empty paragraph after its heading.
+            var body = Rewrite(plan, source, document).TrimEnd('\r', '\n');
+            if (body.Length > 0)
+            {
+                output.Append(body).Append("\n\n");
+            }
         }
 
         if (bibliography.Count > 0)

@@ -6,6 +6,7 @@ using Larik.Application;
 using Larik.Contracts;
 using Larik.Core;
 using Larik.Editor;
+using Larik.Publishing;
 using Larik.Reactive;
 using Larik.Storage;
 
@@ -173,6 +174,31 @@ internal sealed class Workspace : IDisposable
     public string Stored(Guid documentId) => project.ReadSources().GetValueOrDefault(documentId, "");
 
     public Task<bool> FlushAsync() => saves.FlushAllAsync();
+
+    /// <summary>
+    /// Writes the manuscript as Markdown: folder titles as headings, document titles omitted. Research
+    /// and Trash are never part of it.
+    /// </summary>
+    public async Task<ExportResult> ExportMarkdownAsync(string path, IReadOnlySet<Guid> excluded, bool confirmedReplace)
+    {
+        if (!await saves.FlushAllAsync())
+        {
+            return new(ExportOutcome.Failed, "Some changes are not saved, so the export would miss them.");
+        }
+
+        var sections = Compiling.Order(Nodes, session.State.RootId, excluded)
+            .Select(item => new Section(
+                item.NodeId,
+                item.Kind == NodeKinds.Folder ? item.Title : null,
+                Math.Min(item.Level, 6),
+                Engine.Source(session.State, item.NodeId)))
+            .Where(section => section.Heading is not null || !string.IsNullOrWhiteSpace(section.Source))
+            .ToList();
+        var compiled = Publisher.CompileMarkdown(new PublicationRequest(sections, Style: "", Sources: "[]"));
+        return compiled.Publication is { } publication
+            ? MarkdownExport.Write(path, publication.Markdown, confirmedReplace)
+            : new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
+    }
 
     /// <summary>A manual backup of what is saved. Refuses while something cannot be saved.</summary>
     public async Task<string> BackupAsync(Backups backups)
