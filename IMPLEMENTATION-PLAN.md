@@ -213,3 +213,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • U02 • [evidence](evidence/U02/result.md) • not signed off. Commands and save state in the window. U02 4/4 and related tests pass. Not operated by a person.
 - 2026-12-24 • U03 • [evidence](evidence/U03/result.md) • not signed off. Revision controls in the window. U03 4/4 and related tests pass. Keyboard-only use not tried.
 - 2026-12-24 • U04 • [evidence](evidence/U04/result.md) • not signed off. Library, search, links and modules in the window. U04 4/4 and related tests pass. Drop and paste not tried in a real window.
+- 2026-12-24 • R01 • [evidence](evidence/R01/result.md) • not signed off. Staged Markdown import as one commit. R01 4/4 and related tests pass. Not operated by a person.

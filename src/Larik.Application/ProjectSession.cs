@@ -44,6 +44,8 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
             : Commit(Engine.Decide(State, command, role));
     }
 
+    public Rejection Execute(ImportCommand command) => Commit(Engine.Decide(State, command, role));
+
     public Rejection Execute(OpenThreadCommand command) => Commit(Engine.Decide(State, command, role));
 
     public Rejection Execute(ReplyCommand command) => Commit(Engine.Decide(State, command, role));

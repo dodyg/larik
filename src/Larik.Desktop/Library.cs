@@ -67,6 +67,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private readonly Dictionary<string, ImageSource?> thumbnails = [];
     private SearchIndex? index;
     private Finding? finding;
+    private ImportView? imports;
+
+    public ImportView Imports => imports ??= new ImportView(desk);
 
     public string Alt { get; set; } = "";
 
@@ -501,6 +504,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
                         Kit.Label($"Here: {placed.Placement.Alt}"),
                         Kit.Press(desk, "Change this use", () => EditPlacement(placed.Occurrence)))),
                 ]),
+            Imports.Section(),
             Kit.Section(
                 "Search the project", null,
                 [

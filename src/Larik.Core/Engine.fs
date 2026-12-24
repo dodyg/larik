@@ -401,6 +401,18 @@ type Engine private () =
 
         decision (Decisions.decideAssetFolder state.Shared header role command)
 
+    static member Decide(state: ProjectState, command: ImportCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideImport state.Shared header role command)
+
     static member Decide(state: ProjectState, command: AddAssetCommand, role: ActorRole) =
         let header: Decisions.Header =
             { Schema = command.SchemaVersion

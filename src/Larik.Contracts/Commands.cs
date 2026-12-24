@@ -341,3 +341,18 @@ public sealed record ReplaceKeepingCommand(
     Guid BaseRevisionId,
     Guid SnapshotId,
     string Name);
+
+/// <summary>A folder or document an import adds. Folders have no source; an empty document none either.</summary>
+public sealed record ImportedNode(Guid NodeId, Guid ParentId, string NodeKind, string Title, string Source, Guid RevisionId);
+
+/// <summary>Adds everything an accepted import holds in one batch, or nothing. Parents come before children.</summary>
+public sealed record ImportCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    IReadOnlyList<ImportedNode> Nodes,
+    IReadOnlyList<AssetRecord> Assets);

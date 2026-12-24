@@ -266,7 +266,11 @@
     "Larik.Tests.U04.ModuleControlTests.Modules_that_are_on_are_on_again_after_reopening",
     "Larik.Tests.U04.ModuleControlTests.The_checklist_view_shows_boxes_and_leaves_the_Markdown",
     "Larik.Tests.U04.ModuleControlTests.Text_is_exported_after_asking_and_imported_after_confirming",
-    "Larik.Tests.U04.ModuleControlTests.An_unused_image_is_removed_and_a_used_one_stays"
+    "Larik.Tests.U04.ModuleControlTests.An_unused_image_is_removed_and_a_used_one_stays",
+    "Larik.Tests.R01.ImportTests.The_preview_shows_order_and_problems_and_cancel_changes_nothing",
+    "Larik.Tests.R01.ImportTests.Same_names_keep_their_paths_and_a_shared_image_survives_the_source",
+    "Larik.Tests.R01.ImportTests.An_outside_image_is_read_only_with_consent_and_reimport_never_overwrites",
+    "Larik.Tests.R01.ImportTests.A_stop_while_storing_originals_leaves_no_partial_import"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
