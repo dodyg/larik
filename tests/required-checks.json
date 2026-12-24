@@ -46,7 +46,10 @@
     "Larik.Tests.P06.PublishingTests.A_diagram_renders_offline_to_an_image_with_visible_content",
     "Larik.Tests.P06.PublishingTests.Hostile_or_oversized_images_are_refused",
     "Larik.Tests.P05.ReopenTests.A_shared_memory_file_still_mapped_for_a_moment_does_not_stop_reopening",
-    "Larik.Tests.P05.ReopenTests.A_shared_memory_file_that_stays_mapped_is_reported"
+    "Larik.Tests.P05.ReopenTests.A_shared_memory_file_that_stays_mapped_is_reported",
+    "Larik.Tests.P07.WordCountTests.Words_are_segments_with_a_letter_or_digit",
+    "Larik.Tests.P07.WordCountTests.Scripts_that_need_a_dictionary_are_marked_approximate",
+    "Larik.Tests.P07.WordCountTests.Body_and_footnote_words_exclude_markup_private_text_and_generated_parts"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
