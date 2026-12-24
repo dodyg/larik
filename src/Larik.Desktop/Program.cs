@@ -12,6 +12,7 @@ internal static class Program
         ["probe-publish", var directory, var style] => PublishProbe.Run(directory, style),
         ["probe-all", var directory, var style, "--expect", var digest] => CombinedProbe.Run(directory, style, digest),
         ["editor"] => EditorApp.Run(benchReport: null),
+        [] => WorkspaceWindow.Run(directory: null),
         ["open", var directory] => WorkspaceWindow.Run(directory),
         ["editor-bench", var report] => EditorApp.Run(report),
         _ => Usage(),
@@ -19,7 +20,8 @@ internal static class Program
 
     private static int Usage()
     {
-        Console.Error.WriteLine("usage: Larik probe <new-directory> [--expect <sha256>]");
+        Console.Error.WriteLine("usage: Larik");
+        Console.Error.WriteLine("       Larik probe <new-directory> [--expect <sha256>]");
         Console.Error.WriteLine("       Larik probe-data <new-directory>");
         Console.Error.WriteLine("       Larik probe-publish <new-directory> <style.csl>");
         Console.Error.WriteLine("       Larik probe-all <new-directory> <style.csl> --expect <sha256>");

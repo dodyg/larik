@@ -367,6 +367,8 @@ type Engine private () =
     static member AssetUsers(state: ProjectState, assetId: Guid) : System.Collections.Generic.IReadOnlyList<Guid> =
         Array.ofList (Library.users state.Shared assetId)
 
+    static member Trash(state: ProjectState) = state.Shared.TrashId
+
     /// The private review threads, in ID order.
     static member Threads(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ReviewThread> =
         Array.ofList [ for thread in state.Shared.Threads.Values -> Review.publish thread ]

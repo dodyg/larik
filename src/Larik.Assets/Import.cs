@@ -51,7 +51,7 @@ public static class Importer
     /// </summary>
     public static async Task<ImportResult> ImportAsync(
         Project project, ProjectSession session, AssetIdentity identity, Guid intentId, byte[] bytes, string fileName,
-        Guid folderId = default)
+        Guid folderId = default, Func<Func<Rejection>, Rejection>? around = null)
     {
         var copy = bytes.ToArray();
         var inspection = await Task.Run(() => Inspect(copy));
@@ -71,9 +71,11 @@ public static class Importer
         var asset = new AssetRecord(
             identity.NewId(), folderId, name, Path.GetFileNameWithoutExtension(name), "", [], "", "", "", digest, format,
             copy.Length, inspection.Width, inspection.Height);
-        var rejection = session.Execute(new AddAssetCommand(
+        Rejection Add() => session.Execute(new AddAssetCommand(
             ContractVersion.Current, identity.NewId(), session.State.ProjectId, identity.ActorId, identity.ReplicaId,
             identity.Time.GetUtcNow(), session.State.Version, asset));
+        // A host that saves in the background runs this between two saves.
+        var rejection = around is null ? Add() : around(Add);
         return rejection == Rejection.None
             ? new(asset, false, null)
             : new(null, false, $"The asset was not catalogued: {rejection}.");
