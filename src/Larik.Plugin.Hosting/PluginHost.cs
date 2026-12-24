@@ -102,6 +102,18 @@ public sealed partial class PluginHost(
 
     public IReadOnlyList<MakerContribution> Makers => Contributions(module => module.Makers, c => c.Id);
 
+    /// <summary>By module and then as each registered them, which is the order they are filled in.</summary>
+    public IReadOnlyList<FieldContribution> Fields
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. modules.Values.OrderBy(module => module.Id, StringComparer.Ordinal).SelectMany(module => module.Fields)];
+            }
+        }
+    }
+
     /// <summary>
     /// Runs one contribution of an active module on another thread. A failure is recorded and gives the
     /// fallback, and so does a module that is slow or was turned off meanwhile.
@@ -397,10 +409,16 @@ public sealed partial class PluginHost(
             seen.Add(action);
         }
 
+        // Fields that mean something to the host already are not a module's to take.
+        if (candidate.Fields.FirstOrDefault(f => !FieldKey().IsMatch(f.Key) || f.Key is "title" or "language" or "tags" or "word-target") is { } bad)
+        {
+            return $"A module cannot have a field named {bad.Key}.";
+        }
+
         string[] Ids(Module module) =>
         [
             .. module.Statuses.Select(c => "status " + c.Id), .. module.Views.Select(c => "view " + c.Id),
-            .. module.Panels.Select(c => "panel " + c.Id),
+            .. module.Panels.Select(c => "panel " + c.Id), .. module.Fields.Select(c => "field " + c.Key),
             .. module.Exporters.Select(c => "exporter " + c.Id), .. module.Importers.Select(c => "importer " + c.Id),
         ];
 
@@ -424,6 +442,9 @@ public sealed partial class PluginHost(
 
     [GeneratedRegex(@"\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){2,}\z")]
     private static partial Regex ReverseDomain();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9_-]+\z")]
+    private static partial Regex FieldKey();
 
     private sealed class Module(
         ILarikPlugin plugin, string id, IExtensionStore store, Func<ReadableProject>? read, Action refresh) : IPluginContext, IPluginData
@@ -460,12 +481,14 @@ public sealed partial class PluginHost(
 
         public List<MakerContribution> Makers { get; } = [];
 
+        public List<FieldContribution> Fields { get; } = [];
+
         public CancellationToken Lifetime => lifetime.Token;
 
         public IPluginData Data => this;
 
         public bool Has(object contribution) =>
-            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers)
+            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers).Concat(Fields)
                 .Any(own => ReferenceEquals(own, contribution));
 
         public ReadableProject ReadProject()
@@ -528,6 +551,12 @@ public sealed partial class PluginHost(
         {
             Staging();
             Makers.Add(maker);
+        }
+
+        public void AddField(FieldContribution field)
+        {
+            Staging();
+            Fields.Add(field);
         }
 
         public void Subscribe(Action<PluginEvent> listener)
@@ -603,6 +632,7 @@ public sealed partial class PluginHost(
             Importers.Clear();
             Proposers.Clear();
             Makers.Clear();
+            Fields.Clear();
         }
 
         public void Cancel() => lifetime.Cancel();

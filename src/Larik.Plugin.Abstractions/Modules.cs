@@ -112,6 +112,29 @@ public sealed record ProposerContribution(
 public sealed record MakerContribution(
     string Id, string Title, string Label, Func<string, Proposal> Make, string? Shortcut = null);
 
+/// <summary>How the values of a field are filled in and used.</summary>
+public enum FieldKind
+{
+    /// <summary>One value, chosen or typed. The outline can show the scenes that have it.</summary>
+    One,
+
+    /// <summary>Several such values. None of them can hold a comma.</summary>
+    Many,
+
+    /// <summary>One typed value the outline can be ordered by, with its numbers taken as numbers.</summary>
+    Order,
+}
+
+/// <summary>
+/// A private field of scenes, kept at the top of their own text and never published. The host shows a
+/// box for it, writes what the writer enters as any other edit, and filters or orders the outline by it.
+/// </summary>
+/// <param name="Key">Its name in the text, of letters, digits, hyphens and underscores.</param>
+/// <param name="Hint">An example of what can be typed.</param>
+/// <param name="Suggest">Values to choose from besides those already in use.</param>
+public sealed record FieldContribution(
+    string Key, string Title, FieldKind Kind = FieldKind.One, string Hint = "", Func<IReadOnlyList<string>>? Suggest = null);
+
 /// <summary>A module's own values inside the project. They travel with it, its settings do not.</summary>
 public sealed record ExtensionValue(string Scope, Guid OwnerId, string Key, int SchemaVersion, string Json);
 
@@ -154,6 +177,8 @@ public interface IPluginContext
     void AddProposer(ProposerContribution proposer);
 
     void AddMaker(MakerContribution maker);
+
+    void AddField(FieldContribution field);
 
     void Subscribe(Action<PluginEvent> listener);
 }

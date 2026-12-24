@@ -45,6 +45,31 @@ internal sealed class Inspector(Workspace workspace, Guid documentId, string bin
         return made.Box;
     }
 
+    /// <summary>What is typed into the boxes of modules and not kept yet, by field.</summary>
+    public Dictionary<string, string> Typed { get; } = [];
+
+    /// <summary>Fields of the header that have a box of their own above the others.</summary>
+    public IReadOnlyList<string> Elsewhere => [.. workspace.SceneFields(documentId).Select(f => f.Key)];
+
+    /// <summary>Sets a field a module asked for, or removes it when there is no value, as one undo step.</summary>
+    public bool SetField(string key, IReadOnlyList<string> values)
+    {
+        if (workspace.SceneFields(documentId).FirstOrDefault(f => f.Key == key) is not { } field)
+        {
+            return false;
+        }
+
+        values = Workspace.Clean(field, values);
+        Message = "";
+        if (values.SequenceEqual(workspace.FieldValues(documentId, field)))
+        {
+            return true;
+        }
+
+        var line = Blocks.FirstOrDefault(b => b.Scope == MetadataScope.Document)?.Line ?? 0;
+        return Propose(line, key, values.Count == 0 ? null : values) && Commit();
+    }
+
     private MetadataDefaults Defaults => new(BinderTitle);
 
     private (string Text, IReadOnlyList<MetadataBlock> Blocks)? read;
@@ -197,15 +222,24 @@ internal static class InspectorView
                 "Fields", "None yet. A field is private: it stays out of Markdown and Word exports."));
         }
 
+        var elsewhere = inspector.Elsewhere;
         foreach (var (index, block) in inspector.Blocks.Index())
         {
+            var fields = block.Problem is null && block.Scope == MetadataScope.Document
+                ? block.Fields.Where(f => !elsewhere.Contains(f.Key)).ToList()
+                : block.Fields;
+            if (fields.Count == 0 && block.Fields.Count > 0)
+            {
+                continue;
+            }
+
             var rows = new List<Blob>();
             if (block.Problem is { } problem)
             {
                 rows.Add(new Banner(problem, Tone.Warning));
             }
 
-            foreach (var field in block.Fields)
+            foreach (var field in fields)
             {
                 if (block.Problem is not null)
                 {

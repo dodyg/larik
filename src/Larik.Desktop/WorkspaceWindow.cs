@@ -26,6 +26,7 @@ internal sealed class WorkspaceWindow : Cell
     private LibraryView? library;
     private double split = 0.5;
     private bool outlining;
+    private OutlineChoice choice = new();
     private bool boarding;
     private BoardView? board;
     private bool splitting;
@@ -228,7 +229,7 @@ internal sealed class WorkspaceWindow : Cell
         {
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
             (revise, side) = (new ReviseView(desk), Side.Metadata);
-            (board, boarding) = (new BoardView(desk, binder), false);
+            (board, boarding, choice) = (new BoardView(desk, binder), false, new());
             board.Write = () =>
             {
                 boarding = false;
@@ -269,7 +270,12 @@ internal sealed class WorkspaceWindow : Cell
 
         Blob center = continuous ? Reading(desk)
             : boarding ? Boarding()
-            : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh)
+            : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh, choice, scene =>
+            {
+                outlining = false;
+                desk.Select(scene);
+                Rebuild();
+            })
             : desk.Left is null
             ? new Column(new EmptyState("This project has no document", "Add one with the New document button above the binder."))
             {
@@ -552,7 +558,7 @@ internal sealed class WorkspaceWindow : Cell
             Side.Find => navigator!.View(),
             // The fields belong to a document. A chosen folder has only its details and what it holds.
             _ when desk.Selected != desk.Document => Kit.Scroll(revise!.Details()),
-            _ => InspectorView.Build(desk.Inspector!, revise!.Details(), desk.Theme, () => desk.Pane!.Range.Start, Rebuild),
+            _ => InspectorView.Build(desk.Inspector!, [.. revise!.Details(), .. PlannedFields.For(desk)], desk.Theme, () => desk.Pane!.Range.Start, Rebuild),
         })
     {
         Width = 350,

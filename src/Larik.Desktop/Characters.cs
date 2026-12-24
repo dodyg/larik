@@ -27,6 +27,9 @@ internal sealed class CharactersModule() : BundledModule(Id, readsProject: true)
     private static bool IsFolder(ProjectItem item) =>
         item.IsFolder && string.Equals(item.Title.Trim(), Folder, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The names of all characters, in binder order.</summary>
+    public static IReadOnlyList<string> Everyone(ReadableProject project) => [.. Below(project, IsFolder).Select(item => item.Title.Trim())];
+
     /// <summary>The documents anywhere below what is chosen, in binder order.</summary>
     private static List<ProjectItem> Below(ReadableProject project, Func<ProjectItem, bool> top, Guid? root = null)
     {

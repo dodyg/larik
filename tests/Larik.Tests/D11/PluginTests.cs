@@ -193,6 +193,27 @@ public sealed class PluginTests
     }
 
     [Test]
+    public async Task A_field_belongs_to_one_module_and_not_to_the_host()
+    {
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false);
+        foreach (var key in new[] { "title", "language", "tags", "word-target", "two words", "" })
+        {
+            await Assert.That(await host.ActivateAsync(new Sample("dev.larik.takes", c => c.AddField(new(key, "Field"))))).IsFalse();
+        }
+
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.b", c =>
+        {
+            c.AddField(new("pov", "Point of view"));
+            c.AddField(new("arc", "Arc"));
+        }))).IsTrue();
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.c", c => c.AddField(new("pov", "Mine"))))).IsFalse();
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.a", c => c.AddField(new("mood", "Mood"))))).IsTrue();
+        await Assert.That(string.Join(' ', host.Fields.Select(f => f.Key))).IsEqualTo("mood pov arc");
+        await host.DisableAsync("dev.larik.b");
+        await Assert.That(host.Fields.Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task A_refresh_is_heard_except_from_what_is_being_shown()
     {
         await using var host = new PluginHost(new MemoryStore(), safeMode: false);

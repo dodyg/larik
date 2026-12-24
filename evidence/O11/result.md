@@ -52,3 +52,17 @@ Names are found as whole words, written as given, in the saved Markdown of the m
 Run: O11 27/27, D11 15/15, U01, U02, U04, U05, O02. Tried in a live window on a disposable project with real clicks and typed input: new character, a refused duplicate, the lists for a scene and a character. Full checks, proofs, native publish, x64, CI: not run.
 
 Not met: a character called only by a pronoun or a misspelling is not found; a common word used as a name is found wherever it is written the same; Arabic and Hebrew prefixes and Korean particles joined to a name hide it unless that form is an alias; composed and decomposed accents are not matched to each other; renaming the folder empties the list until it is named Characters again.
+
+## Scene planning
+
+2026-12-25. Point of view, plot lines and story date of a scene, as a module that is off until turned on. They are private fields (`pov`, `plot`, `when`) in the header of the scene's own text, so undo, drafts and backups cover them, they are left out of exports, and they stay when the module is off. The names of the Characters folder are offered as points of view, also when that module is off.
+
+Added for it: a module can declare fields of scenes (`AddField`): one value, several, or one to order by. The host shows the boxes in Metadata for documents of the manuscript, writes what is entered as one undo step, shows the values in the outline, and filters or orders the outline by them. A module cannot take `title`, `language`, `tags`, `word-target` or a field of another module. The module code only names the fields and suggests values. A click on a scene in the outline now opens it, with or without the module.
+
+Story dates are ordered without a calendar: text as text and numbers as numbers, in any script. Scenes at the same date keep the order of the binder and scenes without one come last.
+
+Also fixed: a header field with one plain value could not be given several.
+
+Run: O11 39/39, D11 16/16, O03, O06, U01-U05. 150 scenes of 4,300 characters: filtered, ordered and drawn within the 0.5 s the test allows, managed Release build on ARM64. Tried in a live window on a disposable project with real clicks and typed input: a new value, two plot lines, a date kept by clicking into the text, clearing, a filter, and opening a scene. That showed the cursor landing in the wrong place after a date was kept; fixed and tried again. Full checks, proofs, native publish, x64, CI: not run.
+
+Not met: "14 April 1912" is ordered by its day, so dates have to be written year first; values that differ only in capitals are two values, and one cannot be renamed in all scenes at once; a plot line cannot have a comma in its name; the choice in the outline is not remembered after the project is closed; the board does not show or filter by these fields; there is no drawn timeline.
