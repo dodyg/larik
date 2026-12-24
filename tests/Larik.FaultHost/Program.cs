@@ -23,6 +23,15 @@ switch (mode)
         });
         Console.WriteLine("completed");
         break;
+    case "commit":
+        Scenario.Commit(directory, phase =>
+        {
+            if (phase == args[2])
+            {
+                Stop();
+            }
+        });
+        break;
     case "remove":
         using (var project = Project.Open(directory, phase =>
         {

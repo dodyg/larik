@@ -12,7 +12,7 @@ public sealed class UnsupportedProjectException(string reason) : IOException(rea
 
 /// <summary>
 /// Prototype of the .larik directory: one writer, a committed log with current-state tables, and
-/// intent-recorded file changes (Intents.cs). Open.cs validates a project; D04 still owns the writer.
+/// intent-recorded file changes (Intents.cs). Open.cs validates a project and Writer.cs commits to it.
 /// <c>reached</c> reports named phases so that tests can kill the process there.
 /// </summary>
 public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
@@ -41,7 +41,16 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
     /// <summary>Doubts about where the project is stored.</summary>
     public IReadOnlyList<string> Warnings { get; private init; } = [];
 
-    public int SchemaVersion => (int)Scalar<long>("PRAGMA user_version");
+    public int SchemaVersion
+    {
+        get
+        {
+            lock (gate)
+            {
+                return (int)Scalar<long>("PRAGMA user_version");
+            }
+        }
+    }
 
     internal string DirectoryPath => directory;
 
@@ -95,6 +104,7 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
             ("$project", projectId.ToString("D")), ("$root", rootId.ToString("D")),
             ("$format", FormatVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             ("$markdown", MarkdownVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Run(store.Connection, "INSERT INTO meta VALUES ('content_generation', '0')");
         if (created is not null
             && store.Append(created, transaction => Apply(store.Connection, transaction, created), beforeCommit: null) != Rejection.None)
         {
@@ -109,26 +119,22 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
         return reader.ReadToEnd();
     }
 
-    /// <summary>Commits the event, the current state and the pending index work together.</summary>
-    public Rejection Append(EventBatch batch)
+    public IReadOnlyList<EventBatch> ReadBatches()
     {
-        var rejection = store.Append(
-            batch, transaction => Apply(store.Connection, transaction, batch), () => reached?.Invoke("commit:before"));
-        if (rejection == Rejection.None)
+        lock (gate)
         {
-            reached?.Invoke("commit:after");
+            return store.ReadBatches();
         }
-
-        return rejection;
     }
-
-    public IReadOnlyList<EventBatch> ReadBatches() => store.ReadBatches();
 
     /// <summary>The sequence at which the operation committed, or null.</summary>
     public long? Receipt(Guid operationId)
     {
-        using var command = Command("SELECT sequence FROM operations WHERE operation_id = $id", ("$id", operationId.ToString("D")));
-        return command.ExecuteScalar() as long?;
+        lock (gate)
+        {
+            using var command = Command("SELECT sequence FROM operations WHERE operation_id = $id", ("$id", operationId.ToString("D")));
+            return command.ExecuteScalar() as long?;
+        }
     }
 
     public IReadOnlyDictionary<Guid, string> ReadSources() =>
@@ -136,54 +142,70 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
 
     public IReadOnlyList<SearchDocument> ReadDocuments()
     {
-        using var command = Command("SELECT node_id, title, COALESCE(markdown, '') FROM nodes ORDER BY node_id");
-        using var reader = command.ExecuteReader();
-        var documents = new List<SearchDocument>();
-        while (reader.Read())
+        lock (gate)
         {
-            documents.Add(new SearchDocument(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2)));
-        }
+            using var command = Command("SELECT node_id, title, COALESCE(markdown, '') FROM nodes ORDER BY node_id");
+            using var reader = command.ExecuteReader();
+            var documents = new List<SearchDocument>();
+            while (reader.Read())
+            {
+                documents.Add(new SearchDocument(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2)));
+            }
 
-        return documents;
+            return documents;
+        }
     }
 
     public IReadOnlyList<PendingSearch> ReadPending()
     {
-        using var command = Command("SELECT node_id, generation FROM search_pending ORDER BY node_id");
-        using var reader = command.ExecuteReader();
-        var pending = new List<PendingSearch>();
-        while (reader.Read())
+        lock (gate)
         {
-            pending.Add(new PendingSearch(Guid.Parse(reader.GetString(0)), reader.GetInt64(1)));
-        }
+            using var command = Command("SELECT node_id, generation FROM search_pending ORDER BY node_id");
+            using var reader = command.ExecuteReader();
+            var pending = new List<PendingSearch>();
+            while (reader.Read())
+            {
+                pending.Add(new PendingSearch(Guid.Parse(reader.GetString(0)), reader.GetInt64(1)));
+            }
 
-        return pending;
+            return pending;
+        }
     }
 
-    public void Acknowledge(PendingSearch pending) => Run(
-        store.Connection,
-        "DELETE FROM search_pending WHERE node_id = $id AND generation = $generation",
-        ("$id", pending.NodeId.ToString("D")), ("$generation", pending.Generation));
+    public void Acknowledge(PendingSearch pending)
+    {
+        lock (gate)
+        {
+            Run(store.Connection, "DELETE FROM search_pending WHERE node_id = $id AND generation = $generation",
+                ("$id", pending.NodeId.ToString("D")), ("$generation", pending.Generation));
+        }
+    }
 
     /// <summary>A consistent single-file copy through SQLite's online backup.</summary>
     internal void BackupDatabase(string path)
     {
-        using var target = Connect(path, SqliteOpenMode.ReadWriteCreate);
-        store.Connection.BackupDatabase(target);
-        Run(target, "PRAGMA journal_mode=DELETE");
+        lock (gate)
+        {
+            using var target = Connect(path, SqliteOpenMode.ReadWriteCreate);
+            store.Connection.BackupDatabase(target);
+            Run(target, "PRAGMA journal_mode=DELETE");
+        }
     }
 
     internal IReadOnlyList<(string Digest, string Extension)> ReadAssets()
     {
-        using var command = Command("SELECT digest, extension FROM assets ORDER BY digest");
-        using var reader = command.ExecuteReader();
-        var assets = new List<(string, string)>();
-        while (reader.Read())
+        lock (gate)
         {
-            assets.Add((reader.GetString(0), reader.GetString(1)));
-        }
+            using var command = Command("SELECT digest, extension FROM assets ORDER BY digest");
+            using var reader = command.ExecuteReader();
+            var assets = new List<(string, string)>();
+            while (reader.Read())
+            {
+                assets.Add((reader.GetString(0), reader.GetString(1)));
+            }
 
-        return assets;
+            return assets;
+        }
     }
 
     internal string OriginalPath(string digest, string extension) =>
@@ -191,57 +213,13 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
 
     public void Dispose()
     {
-        store.Dispose();
+        StopWriting();
+        lock (gate)
+        {
+            store.Dispose();
+        }
+
         writerLock.Dispose();
-    }
-
-    private static void Apply(SqliteConnection connection, SqliteTransaction transaction, EventBatch batch)
-    {
-        void Write(string sql, params (string Name, object Value)[] parameters)
-        {
-            using var command = Command(connection, sql, parameters);
-            command.Transaction = transaction;
-            command.ExecuteNonQuery();
-        }
-
-        void Insert(Guid node, Guid parent, int position, string kind, string title) => Write(
-            "INSERT INTO nodes (node_id, parent_id, position, kind, title) VALUES ($id, $parent, $position, $kind, $title)",
-            ("$id", node.ToString("D")), ("$parent", parent.ToString("D")),
-            ("$position", position), ("$kind", kind), ("$title", title));
-
-        void Pending(Guid node) => Write(
-            "INSERT INTO search_pending VALUES ($id, $generation) ON CONFLICT(node_id) DO UPDATE SET generation = $generation",
-            ("$id", node.ToString("D")), ("$generation", batch.Sequence));
-
-        foreach (var change in batch.Events)
-        {
-            switch (change)
-            {
-                case ProjectCreated project:
-                    // System roots are folders with the zero parent.
-                    (Guid Id, string Title)[] roots =
-                        [(project.ManuscriptId, "Manuscript"), (project.ResearchId, "Research"), (project.TrashId, "Trash")];
-                    for (var position = 0; position < roots.Length; position++)
-                    {
-                        Insert(roots[position].Id, Guid.Empty, position, NodeKinds.Folder, roots[position].Title);
-                        Pending(roots[position].Id);
-                    }
-
-                    Write("INSERT INTO meta VALUES ('name', $name)", ("$name", project.Name));
-                    break;
-                case NodeCreated created:
-                    Insert(created.NodeId, created.ParentId, created.Position, created.NodeKind, created.Title);
-                    Pending(created.NodeId);
-                    break;
-                case BodyReplaced replaced:
-                    Write("UPDATE nodes SET markdown = $markdown WHERE node_id = $id",
-                        ("$markdown", replaced.Source), ("$id", replaced.NodeId.ToString("D")));
-                    Pending(replaced.NodeId);
-                    break;
-                default:
-                    throw new InvalidDataException("An event has no storage projection.");
-            }
-        }
     }
 
     private void Execute(SqliteTransaction transaction, string sql, params (string Name, object Value)[] parameters)

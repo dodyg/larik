@@ -136,6 +136,7 @@ public sealed partial class Project
             try
             {
                 project.Recover();
+                project.StartWriting();
             }
             catch
             {
@@ -355,9 +356,23 @@ public sealed partial class Project
         using var candidate = Connect(copy, SqliteOpenMode.ReadOnly);
         if (Scalar<string>(candidate, "PRAGMA integrity_check") != "ok" || Scalar<long>(candidate, "PRAGMA user_version") != CurrentSchema
             || !ReadSourceView(candidate).SequenceEqual(ReadSourceView(store.Connection))
-            || Operations(candidate) != Operations(store.Connection))
+            || Operations(candidate) != Operations(store.Connection) || Revisions(candidate) != Revisions(store.Connection))
         {
             throw new InvalidDataException("The migrated copy failed verification.");
+        }
+
+        static string Revisions(SqliteConnection connection)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT revision_id, node_id, base_revision_id, sequence FROM revisions ORDER BY rowid";
+            using var reader = command.ExecuteReader();
+            var text = new System.Text.StringBuilder();
+            while (reader.Read())
+            {
+                text.Append(reader.GetString(0)).Append(reader.GetString(1)).Append(reader.GetString(2)).Append(reader.GetInt64(3)).Append(';');
+            }
+
+            return text.ToString();
         }
 
         static string Operations(SqliteConnection connection)

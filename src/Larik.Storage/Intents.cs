@@ -215,21 +215,28 @@ public sealed partial class Project
     /// <summary>Originals that must travel with a copy: catalogued ones and removed ones not yet reclaimed.</summary>
     internal IReadOnlyList<(string Digest, string Extension)> ReadRetained()
     {
-        using var command = Command("SELECT digest, extension FROM assets UNION SELECT digest, extension FROM removals ORDER BY digest");
-        using var reader = command.ExecuteReader();
-        var retained = new List<(string, string)>();
-        while (reader.Read())
+        lock (gate)
         {
-            retained.Add((reader.GetString(0), reader.GetString(1)));
-        }
+            using var command = Command("SELECT digest, extension FROM assets UNION SELECT digest, extension FROM removals ORDER BY digest");
+            using var reader = command.ExecuteReader();
+            var retained = new List<(string, string)>();
+            while (reader.Read())
+            {
+                retained.Add((reader.GetString(0), reader.GetString(1)));
+            }
 
-        return retained;
+            return retained;
+        }
     }
 
     /// <summary>Stops physical removal while a backup or export reads the originals.</summary>
     public IDisposable Pin()
     {
-        pins++;
+        lock (gate)
+        {
+            pins++;
+        }
+
         return new Released(this);
     }
 
@@ -239,83 +246,89 @@ public sealed partial class Project
     /// </summary>
     public string ImportOriginal(Guid intentId, byte[] bytes, string extension)
     {
-        if (extension.Length is 0 or > 8 || !extension.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)))
+        lock (gate)
         {
-            throw new ArgumentException("The extension is not allowed.", nameof(extension));
-        }
-
-        var digest = StorageFiles.Digest(bytes);
-        var file = ImportFile(intentId, digest, extension);
-        var receipt = ReadReceipt(intentId);
-        var pending = Intents.Find(intentId);
-        if ((receipt is { } done && (done.Type != "import" || done.Digest != digest))
-            || (pending is not null && (pending.Type != "import" || !pending.Files.SequenceEqual([file]))))
-        {
-            throw new IntentConflictException("The intent ID belongs to another operation.");
-        }
-
-        var staged = Path.Combine(directory, file.Staged);
-        var installed = Path.Combine(directory, file.Target);
-        if (receipt is null)
-        {
-            Intents.Write(new Intent(intentId, "import", Phase.Staging, [file]));
-            reached?.Invoke("import:planned");
-            if (!File.Exists(installed))
+            if (extension.Length is 0 or > 8 || !extension.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)))
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
-                StorageFiles.WriteDurably(staged, bytes);
-                reached?.Invoke("import:staged");
-                if (StorageFiles.DigestFile(staged) != digest)
+                throw new ArgumentException("The extension is not allowed.", nameof(extension));
+            }
+
+            var digest = StorageFiles.Digest(bytes);
+            var file = ImportFile(intentId, digest, extension);
+            var receipt = ReadReceipt(intentId);
+            var pending = Intents.Find(intentId);
+            if ((receipt is { } done && (done.Type != "import" || done.Digest != digest))
+                || (pending is not null && (pending.Type != "import" || !pending.Files.SequenceEqual([file]))))
+            {
+                throw new IntentConflictException("The intent ID belongs to another operation.");
+            }
+
+            var staged = Path.Combine(directory, file.Staged);
+            var installed = Path.Combine(directory, file.Target);
+            if (receipt is null)
+            {
+                Intents.Write(new Intent(intentId, "import", Phase.Staging, [file]));
+                reached?.Invoke("import:planned");
+                if (!File.Exists(installed))
                 {
-                    throw new InvalidDataException("The staged bytes do not match.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+                    StorageFiles.WriteDurably(staged, bytes);
+                    reached?.Invoke("import:staged");
+                    if (StorageFiles.DigestFile(staged) != digest)
+                    {
+                        throw new InvalidDataException("The staged bytes do not match.");
+                    }
+
+                    Intents.Write(new Intent(intentId, "import", Phase.Verified, [file]));
+                    reached?.Invoke("import:verified");
+                    File.Move(staged, installed);
                 }
 
-                Intents.Write(new Intent(intentId, "import", Phase.Verified, [file]));
-                reached?.Invoke("import:verified");
-                File.Move(staged, installed);
+                if (StorageFiles.DigestFile(installed) != digest)
+                {
+                    throw new InvalidDataException("A stored original does not match its digest.");
+                }
+
+                Intents.Write(new Intent(intentId, "import", Phase.Installed, [file]));
+                reached?.Invoke("import:installed");
+                Transact(transaction =>
+                {
+                    Execute(transaction, "INSERT OR IGNORE INTO assets VALUES ($digest, $extension)", ("$digest", digest), ("$extension", extension));
+                    Execute(transaction, "DELETE FROM removals WHERE digest = $digest", ("$digest", digest));
+                    Execute(transaction, "INSERT INTO receipts VALUES ($id, 'import', $digest)", ("$id", intentId.ToString("D")), ("$digest", digest));
+                });
+                reached?.Invoke("import:committed");
             }
 
-            if (StorageFiles.DigestFile(installed) != digest)
-            {
-                throw new InvalidDataException("A stored original does not match its digest.");
-            }
-
-            Intents.Write(new Intent(intentId, "import", Phase.Installed, [file]));
-            reached?.Invoke("import:installed");
-            Transact(transaction =>
-            {
-                Execute(transaction, "INSERT OR IGNORE INTO assets VALUES ($digest, $extension)", ("$digest", digest), ("$extension", extension));
-                Execute(transaction, "DELETE FROM removals WHERE digest = $digest", ("$digest", digest));
-                Execute(transaction, "INSERT INTO receipts VALUES ($id, 'import', $digest)", ("$id", intentId.ToString("D")), ("$digest", digest));
-            });
-            reached?.Invoke("import:committed");
+            StorageFiles.Discard(staged);
+            Intents.Remove(intentId);
+            return digest;
         }
-
-        StorageFiles.Discard(staged);
-        Intents.Remove(intentId);
-        return digest;
     }
 
     /// <summary>Removes the catalog row and records that the file is to go. The bytes stay for now.</summary>
     public void RemoveOriginal(Guid intentId, string digest)
     {
-        if (ReadReceipt(intentId) is { } done)
+        lock (gate)
         {
-            if (done.Type != "delete" || done.Digest != digest)
+            if (ReadReceipt(intentId) is { } done)
             {
-                throw new IntentConflictException("The intent ID belongs to another operation.");
+                if (done.Type != "delete" || done.Digest != digest)
+                {
+                    throw new IntentConflictException("The intent ID belongs to another operation.");
+                }
+
+                return;
             }
 
-            return;
+            Transact(transaction =>
+            {
+                Execute(transaction, "INSERT OR IGNORE INTO removals SELECT digest, extension FROM assets WHERE digest = $digest", ("$digest", digest));
+                Execute(transaction, "DELETE FROM assets WHERE digest = $digest", ("$digest", digest));
+                Execute(transaction, "INSERT INTO receipts VALUES ($id, 'delete', $digest)", ("$id", intentId.ToString("D")), ("$digest", digest));
+            });
+            reached?.Invoke("delete:committed");
         }
-
-        Transact(transaction =>
-        {
-            Execute(transaction, "INSERT OR IGNORE INTO removals SELECT digest, extension FROM assets WHERE digest = $digest", ("$digest", digest));
-            Execute(transaction, "DELETE FROM assets WHERE digest = $digest", ("$digest", digest));
-            Execute(transaction, "INSERT INTO receipts VALUES ($id, 'delete', $digest)", ("$id", intentId.ToString("D")), ("$digest", digest));
-        });
-        reached?.Invoke("delete:committed");
     }
 
     /// <summary>
@@ -324,36 +337,39 @@ public sealed partial class Project
     /// </summary>
     public int Reclaim()
     {
-        if (pins > 0)
+        lock (gate)
         {
-            return 0;
-        }
-
-        var waiting = new List<(string Digest, string Extension)>();
-        using (var command = Command("SELECT digest, extension FROM removals ORDER BY digest"))
-        using (var reader = command.ExecuteReader())
-        {
-            while (reader.Read())
+            if (pins > 0)
             {
-                waiting.Add((reader.GetString(0), reader.GetString(1)));
-            }
-        }
-
-        var removed = 0;
-        foreach (var (digest, extension) in waiting)
-        {
-            if (IsReferenced(digest))
-            {
-                continue;
+                return 0;
             }
 
-            File.Delete(OriginalPath(digest, extension));
-            reached?.Invoke("delete:removed");
-            Run(store.Connection, "DELETE FROM removals WHERE digest = $digest", ("$digest", digest));
-            removed++;
-        }
+            var waiting = new List<(string Digest, string Extension)>();
+            using (var command = Command("SELECT digest, extension FROM removals ORDER BY digest"))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    waiting.Add((reader.GetString(0), reader.GetString(1)));
+                }
+            }
 
-        return removed;
+            var removed = 0;
+            foreach (var (digest, extension) in waiting)
+            {
+                if (IsReferenced(digest))
+                {
+                    continue;
+                }
+
+                File.Delete(OriginalPath(digest, extension));
+                reached?.Invoke("delete:removed");
+                Run(store.Connection, "DELETE FROM removals WHERE digest = $digest", ("$digest", digest));
+                removed++;
+            }
+
+            return removed;
+        }
     }
 
     private bool IsReferenced(string digest)
@@ -389,50 +405,53 @@ public sealed partial class Project
     /// </summary>
     public void Upgrade(Guid intentId)
     {
-        var log = DirectoryInstall.Log(directory);
-        if (SchemaVersion == CurrentSchema)
+        lock (gate)
         {
-            log.Remove(intentId);
-            return;
-        }
-
-        var file = UpgradeFile(directory, intentId, "");
-        var copy = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(directory))!, file.Staged);
-        log.Write(new Intent(intentId, "upgrade", Phase.Staging, [file]));
-        reached?.Invoke("upgrade:planned");
-        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-        StorageFiles.Discard(copy);
-        BackupDatabase(copy);
-        reached?.Invoke("upgrade:staged");
-
-        try
-        {
-            using (var migration = Connect(copy, SqliteOpenMode.ReadWrite))
+            var log = DirectoryInstall.Log(directory);
+            if (SchemaVersion == CurrentSchema)
             {
-                Run(migration, "BEGIN; ALTER TABLE nodes ADD COLUMN synopsis TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2; COMMIT;");
-                Run(migration, "INSERT INTO receipts VALUES ($id, 'upgrade', '')", ("$id", intentId.ToString("D")));
-            }
-
-            reached?.Invoke("upgrade:migrated");
-            Verify(copy);
-            log.Write(new Intent(intentId, "upgrade", Phase.Verified, [file with { Sha256 = StorageFiles.DigestFile(copy) }]));
-            reached?.Invoke("upgrade:verified");
-            Swap(copy);
-        }
-        catch
-        {
-            // Roll back: the live database was not replaced, so the copy and its intent can go.
-            if (SchemaVersion < CurrentSchema)
-            {
-                StorageFiles.Discard(copy);
                 log.Remove(intentId);
+                return;
             }
 
-            throw;
-        }
+            var file = UpgradeFile(directory, intentId, "");
+            var copy = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(directory))!, file.Staged);
+            log.Write(new Intent(intentId, "upgrade", Phase.Staging, [file]));
+            reached?.Invoke("upgrade:planned");
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            StorageFiles.Discard(copy);
+            BackupDatabase(copy);
+            reached?.Invoke("upgrade:staged");
 
-        reached?.Invoke("upgrade:swapped");
-        log.Remove(intentId);
+            try
+            {
+                using (var migration = Connect(copy, SqliteOpenMode.ReadWrite))
+                {
+                    Run(migration, "BEGIN; ALTER TABLE nodes ADD COLUMN synopsis TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2; COMMIT;");
+                    Run(migration, "INSERT INTO receipts VALUES ($id, 'upgrade', '')", ("$id", intentId.ToString("D")));
+                }
+
+                reached?.Invoke("upgrade:migrated");
+                Verify(copy);
+                log.Write(new Intent(intentId, "upgrade", Phase.Verified, [file with { Sha256 = StorageFiles.DigestFile(copy) }]));
+                reached?.Invoke("upgrade:verified");
+                Swap(copy);
+            }
+            catch
+            {
+                // Roll back: the live database was not replaced, so the copy and its intent can go.
+                if (SchemaVersion < CurrentSchema)
+                {
+                    StorageFiles.Discard(copy);
+                    log.Remove(intentId);
+                }
+
+                throw;
+            }
+
+            reached?.Invoke("upgrade:swapped");
+            log.Remove(intentId);
+        }
     }
 
     private void Swap(string copy)
@@ -589,7 +608,10 @@ public sealed partial class Project
             if (!released)
             {
                 released = true;
-                project.pins--;
+                lock (project.gate)
+                {
+                    project.pins--;
+                }
             }
         }
     }
