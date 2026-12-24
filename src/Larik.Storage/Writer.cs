@@ -145,6 +145,7 @@ public sealed partial class Project : ICommitSource
             if (rejection == Rejection.None)
             {
                 reached?.Invoke("commit:after");
+                BaselineWhenDue();
                 CheckpointWhenDue();
             }
 
@@ -252,6 +253,43 @@ public sealed partial class Project : ICommitSource
             return Rejection.None;
         }
 
+        // Moves a node between sibling lists, keeping both numbered from zero.
+        bool Place(Guid node, Guid from, int fromPosition, Guid to, int position)
+        {
+            var id = ("$id", (object)node.ToString("D"));
+            Write("UPDATE nodes SET position = position - 1 WHERE parent_id = $from AND position > $position AND node_id <> $id",
+                ("$from", from.ToString("D")), ("$position", fromPosition), id);
+            Write("UPDATE nodes SET position = position + 1 WHERE parent_id = $to AND position >= $position AND node_id <> $id",
+                ("$to", to.ToString("D")), ("$position", position), id);
+            Pending(node);
+            return Write("UPDATE nodes SET parent_id = $to, position = $position, generation = $generation WHERE node_id = $id",
+                ("$to", to.ToString("D")), ("$position", position), ("$generation", batch.Sequence), id) == 1;
+        }
+
+        void Purge(NodePurged purged)
+        {
+            Write("UPDATE nodes SET position = position - 1 WHERE parent_id = $trash AND position > $position",
+                ("$trash", purged.TrashId.ToString("D")), ("$position", purged.FromPosition));
+            var extensions = Exists("SELECT 1 FROM sqlite_master WHERE name = 'extension_state'");
+            foreach (var removed in purged.Removed)
+            {
+                var id = ("$id", (object)removed.ToString("D"));
+                Write("DELETE FROM nodes WHERE node_id = $id", id);
+                Write("DELETE FROM revisions WHERE node_id = $id", id);
+                if (extensions)
+                {
+                    Write("DELETE FROM extension_state WHERE owner_id = $id", id);
+                }
+
+                // The index drops what it no longer finds.
+                Pending(removed);
+            }
+
+            // Older history and checkpoints still hold the content. The note survives a crash.
+            Write("INSERT INTO meta VALUES ('baseline_due', $ids) ON CONFLICT(key) DO UPDATE SET value = value || ',' || $ids",
+                ("$ids", string.Join(',', purged.Removed.Select(removed => removed.ToString("D")))));
+        }
+
         string? Body(Guid nodeId)
         {
             using var command = Prepare("SELECT COALESCE(markdown, '') FROM nodes WHERE node_id = $id", [("$id", nodeId.ToString("D"))]);
@@ -309,6 +347,39 @@ public sealed partial class Project : ICommitSource
                         return changed;
                     }
 
+                    break;
+                case NodeRenamed renamed:
+                    if (Write("UPDATE nodes SET title = $title, generation = $generation WHERE node_id = $id",
+                            ("$title", renamed.Title), ("$generation", batch.Sequence), ("$id", renamed.NodeId.ToString("D"))) != 1)
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    Pending(renamed.NodeId);
+                    break;
+                case NodeMoved moved:
+                    if (!Place(moved.NodeId, moved.FromParentId, moved.FromPosition, moved.ParentId, moved.Position))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    break;
+                case NodeTrashed trashed:
+                    if (!Place(trashed.NodeId, trashed.FromParentId, trashed.FromPosition, trashed.TrashId, trashed.Position))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    break;
+                case NodeRestored restored:
+                    if (!Place(restored.NodeId, restored.TrashId, restored.FromPosition, restored.ParentId, restored.Position))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    break;
+                case NodePurged purged:
+                    Purge(purged);
                     break;
                 default:
                     throw new InvalidDataException("An event has no storage projection.");

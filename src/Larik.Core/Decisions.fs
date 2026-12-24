@@ -21,16 +21,6 @@ let private isWellFormed (text: string) =
 let private isTaken (shared: Shared) (id: Guid) =
     List.contains id shared.Roots || shared.Nodes.ContainsKey id
 
-let private childCount (shared: Shared) (parent: Guid) =
-    shared.Nodes.Values |> Seq.filter (fun node -> node.ParentId = parent) |> Seq.length
-
-let rec private isInTrash (shared: Shared) (id: Guid) =
-    id <> Guid.Empty
-    && (id = shared.TrashId
-        || match shared.Nodes.TryFind id with
-           | Some node -> isInTrash shared node.ParentId
-           | None -> false)
-
 let private checkNewNode (shared: Shared) (nodeId: Guid) (parentId: Guid) (kind: string) (title: string) =
     let parent = shared.Nodes.TryFind parentId
 
@@ -42,7 +32,7 @@ let private checkNewNode (shared: Shared) (nodeId: Guid) (parentId: Guid) (kind:
         Rejection.UnknownParent
     elif parent |> Option.exists (fun node -> node.Kind <> NodeKinds.Folder) then
         Rejection.ParentNotFolder
-    elif isInTrash shared parentId then
+    elif Tree.isInTrash shared parentId then
         Rejection.ParentNotWritable
     elif kind <> NodeKinds.Folder && kind <> NodeKinds.Document then
         Rejection.UnknownKind
@@ -144,7 +134,7 @@ let decideNode (shared: Shared) (header: Header) (role: ActorRole) (command: Cre
     | Rejection.None ->
         match checkNewNode shared command.NodeId command.ParentId command.Kind command.Title with
         | Rejection.None ->
-            let position = childCount shared command.ParentId
+            let position = Tree.childCount shared command.ParentId
 
             let created =
                 NodeCreated(command.NodeId, command.ParentId, position, command.Kind, command.Title)
@@ -182,6 +172,91 @@ let decideBody (shared: Shared) (header: Header) (role: ActorRole) (command: Rep
         | rejection, _ -> Error rejection
     | rejection -> Error rejection
 
+let decideRename (shared: Shared) (header: Header) (role: ActorRole) (command: RenameNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match shared.Nodes.TryFind command.NodeId with
+        | _ when List.contains command.NodeId shared.Roots -> Error Rejection.SystemArea
+        | None -> Error Rejection.UnknownNode
+        | Some _ when not (isWellFormed command.Title) -> Error Rejection.InvalidText
+        | Some _ when Tree.isInTrash shared command.NodeId -> Error Rejection.AlreadyInTrash
+        | Some node -> accept shared header (NodeRenamed(command.NodeId, command.Title, node.Title)) [||]
+    | rejection -> Error rejection
+
+let decideMove (shared: Shared) (header: Header) (role: ActorRole) (command: MoveNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Tree.move shared command.NodeId command.ParentId command.Position with
+        | Ok _ when
+            not command.ConfirmedForPublication
+            && Tree.leavesResearch shared command.NodeId command.ParentId
+            ->
+            Error Rejection.NotConfirmed
+        | Ok _ ->
+            let node = shared.Nodes[command.NodeId]
+
+            let moved =
+                NodeMoved(command.NodeId, node.ParentId, node.Position, command.ParentId, command.Position)
+
+            accept shared header moved [||]
+        | Error rejection -> Error rejection
+    | rejection -> Error rejection
+
+let decideTrash (shared: Shared) (header: Header) (role: ActorRole) (command: TrashNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Tree.trash shared command.NodeId header.Timestamp with
+        | Ok next ->
+            let before = shared.Nodes[command.NodeId]
+
+            let trashed =
+                NodeTrashed(
+                    command.NodeId,
+                    before.ParentId,
+                    before.Position,
+                    shared.TrashId,
+                    next.Nodes[command.NodeId].Position,
+                    header.Timestamp
+                )
+
+            accept shared header trashed [||]
+        | Error rejection -> Error rejection
+    | rejection -> Error rejection
+
+let decideRestore (shared: Shared) (header: Header) (role: ActorRole) (command: RestoreNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Tree.restoreTarget shared command.NodeId command.DestinationId with
+        | Ok(parent, position) ->
+            let restored =
+                NodeRestored(command.NodeId, shared.TrashId, shared.Nodes[command.NodeId].Position, parent, position)
+
+            accept shared header restored [||]
+        | Error rejection -> Error rejection
+    | rejection -> Error rejection
+
+/// Only an owner deletes for good, after seeing what still links there.
+let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: PurgeNodeCommand) =
+    match admit shared header (role = ActorRole.Owner) with
+    | Rejection.None ->
+        if not (shared.Trashed.ContainsKey command.NodeId) then
+            Error Rejection.NotInTrash
+        elif not command.Confirmed then
+            Error Rejection.NotConfirmed
+        elif Set.ofSeq command.Dependents <> Set.ofList (Tree.dependents shared command.NodeId) then
+            Error Rejection.DependentsChanged
+        else
+            let purged =
+                NodePurged(
+                    command.NodeId,
+                    shared.TrashId,
+                    shared.Nodes[command.NodeId].Position,
+                    Array.ofList (Tree.subtree shared command.NodeId)
+                )
+
+            accept shared header purged [||]
+    | rejection -> Error rejection
+
 let private revise (shared: Shared) (bases: Guid list) (nodeId: Guid) (revision: Guid) (source: string) =
     match checkBody shared nodeId source, checkRevision shared revision, bases with
     | Rejection.None, Rejection.None, expected :: rest when expected = currentRevision shared nodeId ->
@@ -195,6 +270,11 @@ let private revise (shared: Shared) (bases: Guid list) (nodeId: Guid) (revision:
     | Rejection.None, Rejection.None, _ -> Error Rejection.StaleRevision
     | Rejection.None, rejection, _ -> Error rejection
     | rejection, _, _ -> Error rejection
+
+let private isAt (shared: Shared) (id: Guid) (parent: Guid) (position: int) =
+    match shared.Nodes.TryFind id with
+    | Some node -> node.ParentId = parent && node.Position = position
+    | None -> false
 
 /// Applies one event. `bases` holds the base revisions not yet consumed; version 1 has none.
 let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: ProjectEvent) =
@@ -215,7 +295,7 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
         | rejection -> Error rejection
     | :? NodeCreated as created ->
         match checkNewNode shared created.NodeId created.ParentId created.NodeKind created.Title with
-        | Rejection.None when created.Position = childCount shared created.ParentId ->
+        | Rejection.None when created.Position = Tree.childCount shared created.ParentId ->
             let node =
                 { Id = created.NodeId
                   ParentId = created.ParentId
@@ -248,6 +328,44 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
         | Some source when Replacements.textDigest source = edited.Sha256 ->
             revise shared bases edited.NodeId edited.RevisionId source
         | _ -> Error Rejection.StaleRevision
+    | :? NodeRenamed as renamed when schema > 1 ->
+        match shared.Nodes.TryFind renamed.NodeId with
+        | Some node when node.Title = renamed.PreviousTitle && isWellFormed renamed.Title ->
+            Ok(
+                { shared with
+                    Nodes = shared.Nodes.Add(node.Id, { node with Title = renamed.Title }) },
+                bases
+            )
+        | _ -> Error Rejection.StaleRevision
+    | :? NodeMoved as moved when schema > 1 ->
+        if not (isAt shared moved.NodeId moved.FromParentId moved.FromPosition) then
+            Error Rejection.StaleRevision
+        else
+            Tree.move shared moved.NodeId moved.ParentId moved.Position
+            |> Result.map (fun next -> next, bases)
+    | :? NodeTrashed as trashed when schema > 1 ->
+        if
+            not (isAt shared trashed.NodeId trashed.FromParentId trashed.FromPosition)
+            || trashed.TrashId <> shared.TrashId
+        then
+            Error Rejection.StaleRevision
+        else
+            Tree.trash shared trashed.NodeId trashed.DeletedAt
+            |> Result.map (fun next -> next, bases)
+    | :? NodeRestored as restored when schema > 1 ->
+        if not (isAt shared restored.NodeId restored.TrashId restored.FromPosition) then
+            Error Rejection.StaleRevision
+        else
+            Tree.restore shared restored.NodeId restored.ParentId restored.Position
+            |> Result.map (fun next -> next, bases)
+    | :? NodePurged as purged when schema > 1 ->
+        if
+            not (isAt shared purged.NodeId purged.TrashId purged.FromPosition)
+            || Set.ofSeq purged.Removed <> Set.ofList (Tree.subtree shared purged.NodeId)
+        then
+            Error Rejection.StaleRevision
+        else
+            Tree.purge shared purged.NodeId |> Result.map (fun next -> next, bases)
     | _ -> Error Rejection.UnknownEvent
 
 /// Applies a whole batch or nothing. Never runs command handlers or checks permissions.

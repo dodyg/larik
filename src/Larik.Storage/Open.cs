@@ -136,6 +136,7 @@ public sealed partial class Project
             try
             {
                 project.Recover();
+                project.BaselineWhenDue();
                 project.StartWriting();
             }
             catch

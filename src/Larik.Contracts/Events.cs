@@ -7,6 +7,11 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(NodeCreated), "nodeCreated")]
 [JsonDerivedType(typeof(BodyReplaced), "bodyReplaced")]
 [JsonDerivedType(typeof(BodyEdited), "bodyEdited")]
+[JsonDerivedType(typeof(NodeRenamed), "nodeRenamed")]
+[JsonDerivedType(typeof(NodeMoved), "nodeMoved")]
+[JsonDerivedType(typeof(NodeTrashed), "nodeTrashed")]
+[JsonDerivedType(typeof(NodeRestored), "nodeRestored")]
+[JsonDerivedType(typeof(NodePurged), "nodePurged")]
 public abstract record ProjectEvent;
 
 public sealed record ProjectCreated(string Name, Guid ManuscriptId, Guid ResearchId, Guid TrashId) : ProjectEvent;
@@ -26,6 +31,21 @@ public sealed record TextReplacement(int Start, string Removed, string Inserted)
 /// <summary>A body change against the revision in the batch's base IDs. <see cref="Sha256"/> is of the result.</summary>
 public sealed record BodyEdited(Guid NodeId, Guid RevisionId, IReadOnlyList<TextReplacement> Replacements, string Sha256)
     : ProjectEvent;
+
+// Structural events keep what was there before, so that they can be checked and reversed.
+public sealed record NodeRenamed(Guid NodeId, string Title, string PreviousTitle) : ProjectEvent;
+
+public sealed record NodeMoved(Guid NodeId, Guid FromParentId, int FromPosition, Guid ParentId, int Position)
+    : ProjectEvent;
+
+public sealed record NodeTrashed(
+    Guid NodeId, Guid FromParentId, int FromPosition, Guid TrashId, int Position, DateTimeOffset DeletedAt) : ProjectEvent;
+
+public sealed record NodeRestored(Guid NodeId, Guid TrashId, int FromPosition, Guid ParentId, int Position)
+    : ProjectEvent;
+
+/// <summary><see cref="Removed"/> is the whole subtree, the entry included.</summary>
+public sealed record NodePurged(Guid NodeId, Guid TrashId, int FromPosition, IReadOnlyList<Guid> Removed) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>

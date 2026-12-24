@@ -30,6 +30,7 @@ type Engine private () =
               Version = 0L
               Schema = 1
               Nodes = Map.empty
+              Trashed = Map.empty
               Operations = Map.empty
               ReplicaSequences = Map.empty
               Bodies = Map.empty
@@ -84,6 +85,70 @@ type Engine private () =
 
         decision (Decisions.decideBody state.Shared header role command)
 
+    static member Decide(state: ProjectState, command: RenameNodeCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideRename state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: MoveNodeCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideMove state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: TrashNodeCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideTrash state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: RestoreNodeCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideRestore state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: PurgeNodeCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decidePurge state.Shared header role command)
+
+    /// The documents that link into what a purge of this entry would delete.
+    static member Dependents(state: ProjectState, nodeId: Guid) : System.Collections.Generic.IReadOnlyList<Guid> =
+        Array.ofList (Tree.dependents state.Shared nodeId)
+
     /// The Markdown source of a document; empty when none has been written.
     static member Source(state: ProjectState, nodeId: Guid) =
         state.Shared.Bodies |> Map.tryFind nodeId |> Option.defaultValue ""
@@ -125,7 +190,12 @@ type Engine private () =
             [| for KeyValue(id, sequence) in shared.ReplicaSequences -> CheckpointReplica(id, sequence) |],
             [| for KeyValue(id, source) in shared.Bodies -> CheckpointBody(id, source) |],
             [| for KeyValue(id, revision) in shared.Revisions -> CheckpointRevision(id, revision) |],
-            Set.toArray shared.UsedRevisions
+            Set.toArray shared.UsedRevisions,
+            (if shared.Trashed.IsEmpty then
+                 null
+             else
+                 [| for KeyValue(id, entry) in shared.Trashed ->
+                        CheckpointTrash(id, entry.FormerParent, entry.FormerPosition, entry.DeletedAt) |])
         )
 
     /// The state a checkpoint holds. The caller has verified the checkpoint's digest.
@@ -147,6 +217,16 @@ type Engine private () =
                             Position = node.Position
                             Kind = node.Kind
                             Title = node.Title } ]
+              Trashed =
+                match checkpoint.Trashed with
+                | null -> Map.empty
+                | entries ->
+                    Map.ofSeq
+                        [ for entry in entries ->
+                              entry.NodeId,
+                              { FormerParent = entry.FormerParentId
+                                FormerPosition = entry.FormerPosition
+                                DeletedAt = entry.DeletedAt } ]
               Operations = Map.ofSeq [ for operation in checkpoint.Operations -> operation.OperationId, operation.Sha256 ]
               ReplicaSequences = Map.ofSeq [ for replica in checkpoint.Replicas -> replica.ReplicaId, replica.Sequence ]
               Bodies = Map.ofSeq [ for body in checkpoint.Bodies -> body.NodeId, body.Source ]

@@ -1,4 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace Larik.Contracts;
+
+public sealed record CheckpointTrash(Guid NodeId, Guid FormerParentId, int FormerPosition, DateTimeOffset DeletedAt);
 
 public sealed record CheckpointNode(Guid NodeId, Guid ParentId, int Position, string Kind, string Title);
 
@@ -28,4 +32,6 @@ public sealed record CheckpointState(
     IReadOnlyList<CheckpointReplica> Replicas,
     IReadOnlyList<CheckpointBody> Bodies,
     IReadOnlyList<CheckpointRevision> Revisions,
-    IReadOnlyList<Guid> UsedRevisions);
+    IReadOnlyList<Guid> UsedRevisions,
+    // Absent when nothing is in Trash, so that earlier checkpoints keep their digests.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CheckpointTrash>? Trashed = null);

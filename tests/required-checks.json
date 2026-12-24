@@ -172,7 +172,15 @@
     "Larik.Tests.D13.MappingTests.A_live_or_changed_item_is_not_written_and_a_repeated_request_writes_once",
     "Larik.Tests.D13.MappingTests.An_item_without_one_certain_body_is_not_mapped",
     "Larik.Tests.D13.MappingTests.Saving_replaying_restoring_and_requesting_review_write_nothing_remote",
-    "Larik.Tests.D14.OfflineRunTests.Typing_is_killed_then_reopened_exported_and_restored_with_nothing_lost_beyond_five_seconds"
+    "Larik.Tests.D14.OfflineRunTests.Typing_is_killed_then_reopened_exported_and_restored_with_nothing_lost_beyond_five_seconds",
+    "Larik.Tests.O01.TreeTests.A_moved_chapter_keeps_its_scenes_order_and_identities_after_reopen",
+    "Larik.Tests.O01.TreeTests.A_move_into_itself_a_descendant_a_document_or_a_root_is_refused",
+    "Larik.Tests.O01.TreeTests.Taking_research_into_the_manuscript_needs_confirmation",
+    "Larik.Tests.O01.TreeTests.A_trashed_chapter_returns_to_its_place_with_its_scenes_and_text",
+    "Larik.Tests.O01.TreeTests.A_missing_former_folder_asks_for_a_destination",
+    "Larik.Tests.O01.TreeTests.A_purge_needs_confirmation_and_the_current_list_of_links",
+    "Larik.Tests.O01.TreeTests.A_purge_removes_the_content_from_the_project_files_even_if_interrupted",
+    "Larik.Tests.O01.TreeTests.Random_changes_with_repeated_titles_keep_the_tree_sound_and_replayable"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

@@ -85,6 +85,46 @@ public sealed partial class Project
         }
     }
 
+    /// <summary>
+    /// Finishes a permanent deletion: a checkpoint of the state without the deleted content becomes
+    /// the only one, and the history that mentions it loses its payload. Safe to run again. A
+    /// failure is reported and retried at the next commit or open.
+    /// </summary>
+    private void BaselineWhenDue()
+    {
+        try
+        {
+            using var note = Command("SELECT value FROM meta WHERE key = 'baseline_due'");
+            if (note.ExecuteScalar() is not string ids)
+            {
+                return;
+            }
+
+            reached?.Invoke("baseline:before");
+            var state = Replayed();
+            Save(state);
+            Transact(transaction =>
+            {
+                Execute(transaction, "DELETE FROM checkpoints WHERE sequence < $head", ("$head", state.Version));
+                Retire(transaction);
+                foreach (var id in ids.Split(','))
+                {
+                    Execute(transaction,
+                        "UPDATE operations SET payload = x'' WHERE sequence <= $head AND instr(CAST(payload AS TEXT), $id) > 0",
+                        ("$head", state.Version), ("$id", id));
+                }
+            });
+            // Earlier writes left copies in free pages, so rewrite the file and empty the log.
+            Run(store.Connection, "VACUUM");
+            Run(store.Connection, "PRAGMA wal_checkpoint(TRUNCATE)");
+            Transact(transaction => Execute(transaction, "DELETE FROM meta WHERE key = 'baseline_due'"));
+        }
+        catch (Exception error)
+        {
+            CheckpointFailed?.Invoke(error);
+        }
+    }
+
     /// <summary>Runs after a commit, so nothing it throws may reach the sender of that commit.</summary>
     private void CheckpointWhenDue()
     {

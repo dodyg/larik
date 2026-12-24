@@ -67,3 +67,65 @@ public sealed record ReplaceBodyCommand(
     string Source,
     Guid RevisionId,
     Guid BaseRevisionId);
+
+/// <summary>Changes a title. Titles may repeat.</summary>
+public sealed record RenameNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    string Title);
+
+/// <summary>Puts an item at a position of a folder, which may be its own. Taking it out of Research has to be confirmed.</summary>
+public sealed record MoveNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    Guid ParentId,
+    int Position,
+    bool ConfirmedForPublication = false);
+
+/// <summary>Moves an item and what is under it to Trash.</summary>
+public sealed record TrashNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId);
+
+/// <summary>Takes an item out of Trash, to its former folder unless another is given.</summary>
+public sealed record RestoreNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    Guid DestinationId = default);
+
+/// <summary>Deletes a Trash entry for good. The dependents are those the writer was shown.</summary>
+public sealed record PurgeNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    bool Confirmed,
+    IReadOnlyList<Guid> Dependents);

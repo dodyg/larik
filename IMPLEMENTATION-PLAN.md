@@ -189,3 +189,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • D12 • [evidence](evidence/D12/result.md) • not signed off. Personal catalog and links pass the D12 tests; no UI. Next: D13.
 - 2026-12-24 • D13 • [evidence](evidence/D13/result.md) • not signed off. Remote mapping passes the D13 tests with simulated sites; nothing persisted or wired to the app. Next: D14.
 - 2026-12-24 • D14 • [evidence](evidence/D14/result.md) • not signed off. The offline kill run passes on one ARM64 machine; second machine, traffic capture and native run are open. D06-D14 need the full checks before any box is checked.
+- 2026-12-24 • O01 • [evidence](evidence/O01/result.md) • not signed off. Binder moves, Trash and purge with a clean baseline. O01 9/9; D01, D02, D03, D05, D11, P05 pass. No binder view; backups and search cache can keep purged text.

@@ -9,6 +9,12 @@ type internal Node =
       Kind: string
       Title: string }
 
+/// Where an item in Trash was. Only the root of a trashed subtree has one.
+type internal TrashEntry =
+    { FormerParent: Guid
+      FormerPosition: int
+      DeletedAt: DateTimeOffset }
+
 type internal Shared =
     {
         ProjectId: Guid
@@ -23,6 +29,7 @@ type internal Shared =
         /// Schema of the newest applied batch, so that an older one cannot follow a newer one.
         Schema: int
         Nodes: Map<Guid, Node>
+        Trashed: Map<Guid, TrashEntry>
         /// Every applied operation with the digest of its batch.
         Operations: Map<Guid, string>
         ReplicaSequences: Map<Guid, int64>

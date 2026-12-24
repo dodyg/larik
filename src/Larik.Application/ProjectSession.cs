@@ -14,6 +14,16 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(ReplaceBodyCommand command) => Commit(Engine.Decide(State, command, role));
 
+    public Rejection Execute(RenameNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(MoveNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(TrashNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(RestoreNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(PurgeNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
     private readonly SemaphoreSlim saving = new(1, 1);
 
     /// <summary>
