@@ -21,6 +21,7 @@ namespace Larik.Contracts;
 [JsonSerializable(typeof(ResolveThreadCommand))]
 [JsonSerializable(typeof(AssignThreadCommand))]
 [JsonSerializable(typeof(ReattachThreadCommand))]
+[JsonSerializable(typeof(SetDetailsCommand))]
 [JsonSerializable(typeof(UndoCommand))]
 [JsonSerializable(typeof(RedoCommand))]
 [JsonSerializable(typeof(EventBatch))]

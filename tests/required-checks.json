@@ -214,7 +214,9 @@
     "Larik.Tests.O05.ReviewTests.A_range_that_splits_a_character_is_refused",
     "Larik.Tests.O05.ReviewTests.A_purge_names_the_threads_it_deletes_and_leaves_none_of_their_text",
     "Larik.Tests.O05.ReviewTests.Review_text_reaches_no_export_or_search_and_survives_backup_and_restore",
-    "Larik.Tests.O05.ReviewTests.Roles_bound_who_may_comment_and_who_may_resolve_another_persons_thread"
+    "Larik.Tests.O05.ReviewTests.Roles_bound_who_may_comment_and_who_may_resolve_another_persons_thread",
+    "Larik.Tests.O06.OutlineTests.Captions_and_notes_are_counted_apart_from_the_body",
+    "Larik.Tests.O06.OutlineTests.Exclusion_and_status_change_totals_at_once_without_touching_descendants"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

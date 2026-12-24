@@ -361,6 +361,33 @@ let decideReattach (shared: Shared) (header: Header) (role: ActorRole) (command:
         | rejection, _ -> Error rejection
     | rejection -> Error rejection
 
+let private validDetails (details: NodeDetails) =
+    not (isNull (box details))
+    && isWellFormed details.Synopsis
+    && isWellFormed details.Status
+    && details.Synopsis.Length <= 4096
+    && details.Status.Length <= 64
+    && details.Target >= 0
+
+let private checkDetails (shared: Shared) (nodeId: Guid) (details: NodeDetails) =
+    if List.contains nodeId shared.Roots then Rejection.SystemArea
+    elif not (shared.Nodes.ContainsKey nodeId) then Rejection.UnknownNode
+    elif not (validDetails details) then Rejection.InvalidText
+    elif Tree.isInTrash shared nodeId then Rejection.AlreadyInTrash
+    else Rejection.None
+
+let decideDetails (shared: Shared) (header: Header) (role: ActorRole) (command: SetDetailsCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match checkDetails shared command.NodeId command.Details with
+        | Rejection.None ->
+            let change =
+                NodeDetailsChanged(command.NodeId, command.Details, shared.Nodes[command.NodeId].Details)
+
+            accept shared header change [||]
+        | rejection -> Error rejection
+    | rejection -> Error rejection
+
 /// Only an owner deletes for good, after seeing what still links there.
 let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: PurgeNodeCommand) =
     match admit shared header (role = ActorRole.Owner) with
@@ -453,7 +480,8 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
                   Kind = created.NodeKind
                   Title = created.Title
                   TitleStamp = Guid.Empty
-                  PlaceStamp = Guid.Empty }
+                  PlaceStamp = Guid.Empty
+                  Details = NodeDetails.None }
 
             Ok(
                 { shared with
@@ -525,6 +553,18 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
                 { next with
                     Threads = next.Threads |> Map.filter (fun id _ -> not (gone.Contains id)) },
                 bases)
+    | :? NodeDetailsChanged as changed when schema > 1 ->
+        match checkDetails shared changed.NodeId changed.Details with
+        | Rejection.None when shared.Nodes[changed.NodeId].Details.Equals changed.Previous ->
+            let node = shared.Nodes[changed.NodeId]
+
+            Ok(
+                { shared with
+                    Nodes = shared.Nodes.Add(node.Id, { node with Details = changed.Details }) },
+                bases
+            )
+        | Rejection.None -> Error Rejection.StaleRevision
+        | rejection -> Error rejection
     | :? DocumentSplit as cut when schema > 1 -> split shared bases cut
     | :? DocumentsMerged as joined when schema > 1 -> merge shared bases joined
     | :? DocumentsUnmerged as parted when schema > 1 -> unmerge shared bases parted

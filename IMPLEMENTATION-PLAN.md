@@ -194,3 +194,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • O03 • [evidence](evidence/O03/result.md) • not signed off. Metadata patches and inspector with fallback before removal; one-item tag list fixed. O03 20/20; P06, D07, D09, D10 pass. Inspector column not viewed in the window.
 - 2026-12-24 • O04 • [evidence](evidence/O04/result.md) • not signed off. Split and merge with undo, private-Markdown guard and typing-history reset. O04 13/13 and related tests pass. No window commands; anchored or linked targets block instead of remapping.
 - 2026-12-24 • O05 • [evidence](evidence/O05/result.md) • not signed off. Private review threads that follow edits, split and merge, or detach. O05 11/11 and related tests pass. No window view; DOCX not checked.
+- 2026-12-24 • O06 • [evidence](evidence/O06/result.md) • not signed off. Item details, word counts and one outline model. O06 2/2 and related tests pass. No card view or drag and drop.

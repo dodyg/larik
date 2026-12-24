@@ -13,6 +13,7 @@ internal sealed class WorkspaceWindow(Workspace workspace) : Cell
     private double split = 0.5;
     private string notice = "";
     private Inspector? inspector;
+    private bool outlining;
 
     public static int Run(string directory)
     {
@@ -83,8 +84,20 @@ internal sealed class WorkspaceWindow(Workspace workspace) : Cell
             .ToArray();
         var state = document is { } open ? workspace.Status(open).ToString() : "";
         return new Column(
-            new Row(names) { Gap = 8, Padding = 8 },
-            left is null
+            new Row([new Button(
+                () =>
+                {
+                    outlining = !outlining;
+                    Rebuild();
+                },
+                new Text(outlining ? "Editor" : "Outline") { Color = theme.Body }) { Padding = 8, BorderRadius = 6 }, .. names])
+            {
+                Gap = 8,
+                Padding = 8,
+            },
+            outlining
+                ? OutlineView.Build(workspace, theme, Rebuild)
+                : left is null
                 ? new Text("This project has no document.") { Color = theme.Body }
                 : new Row(
                     EditorLayout.Body(left.CreateView(theme, styled: false), right!.CreateView(theme, styled: false), split, value =>

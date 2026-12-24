@@ -13,7 +13,9 @@ public sealed record CheckpointAction(
     CheckpointSide? Before,
     CheckpointSide? After,
     bool Undone,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CheckpointJoin? Join = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CheckpointJoin? Join = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? DetailsBefore = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? DetailsAfter = null);
 
 public sealed record CheckpointJoin(
     Guid SecondId, bool JoinedAfter, int Offset, string Joined, string First, string Second);
@@ -29,7 +31,8 @@ public sealed record CheckpointNode(
     string Kind,
     string Title,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Guid TitleStamp = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Guid PlaceStamp = default);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Guid PlaceStamp = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? Details = null);
 
 public sealed record CheckpointOperation(Guid OperationId, string Sha256);
 

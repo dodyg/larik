@@ -31,7 +31,13 @@ module private Checkpointing =
             match action.Change with
             | Renamed(before, after) -> before, after, null, null
             | Placed(before, after) -> null, null, side action.NodeId before, side action.NodeId after
-            | Restructured _ -> null, null, null, null
+            | Restructured _
+            | Detailed _ -> null, null, null, null
+
+        let (detailsBefore: NodeDetails | null), (detailsAfter: NodeDetails | null) =
+            match action.Change with
+            | Detailed(before, after) -> before, after
+            | _ -> null, null
 
         let join: CheckpointJoin | null =
             match action.Change with
@@ -41,7 +47,7 @@ module private Checkpointing =
 
         CheckpointAction(
             action.Id, action.Name, action.NodeId, action.PreviousStamp,
-            titleBefore, titleAfter, before, after, undone, join)
+            titleBefore, titleAfter, before, after, undone, join, detailsBefore, detailsAfter)
 
     let private restoredSide (side: CheckpointSide) =
         { ParentId = side.ParentId
@@ -55,26 +61,39 @@ module private Checkpointing =
                       FormerPosition = entry.FormerPosition
                       DeletedAt = entry.DeletedAt } }
 
+    /// Null when nothing was set, so that earlier checkpoints and snapshots stay as they were.
+    let details (node: Node) : NodeDetails | null =
+        if node.Details.Equals NodeDetails.None then null else node.Details
+
+    let restoredDetails (details: NodeDetails | null) =
+        match details with
+        | null -> NodeDetails.None
+        | known -> known
+
     let restored (action: CheckpointAction) =
         { Id = action.ActionId
           Name = action.Name
           NodeId = action.NodeId
           PreviousStamp = action.PreviousStamp
           Change =
-            match action.Join with
-            | null ->
-                match action.Before, action.After with
-                | null, _
-                | _, null -> Renamed(string action.TitleBefore, string action.TitleAfter)
-                | before, after -> Placed(restoredSide before, restoredSide after)
-            | join ->
-                Restructured
-                    { SecondId = join.SecondId
-                      JoinedAfter = join.JoinedAfter
-                      Offset = join.Offset
-                      Joined = join.Joined
-                      First = join.First
-                      Second = join.Second } }
+            match action.DetailsBefore, action.DetailsAfter with
+            | null, _
+            | _, null ->
+              match action.Join with
+              | null ->
+                  match action.Before, action.After with
+                  | null, _
+                  | _, null -> Renamed(string action.TitleBefore, string action.TitleAfter)
+                  | before, after -> Placed(restoredSide before, restoredSide after)
+              | join ->
+                  Restructured
+                      { SecondId = join.SecondId
+                        JoinedAfter = join.JoinedAfter
+                        Offset = join.Offset
+                        Joined = join.Joined
+                        First = join.First
+                        Second = join.Second }
+            | before, after -> Detailed(before, after) }
 
 /// .NET facade over the deterministic engine. No clock, I/O or generated identity.
 [<AbstractClass; Sealed>]
@@ -319,6 +338,12 @@ type Engine private () =
 
         decision (Decisions.decideReattach state.Shared header role command)
 
+    /// The Research root; empty for a project without one.
+    static member Research(state: ProjectState) =
+        match state.Shared.Roots with
+        | [ _; research; _ ] -> research
+        | _ -> Guid.Empty
+
     /// The private review threads, in ID order.
     static member Threads(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ReviewThread> =
         Array.ofList [ for thread in state.Shared.Threads.Values -> Review.publish thread ]
@@ -326,6 +351,18 @@ type Engine private () =
     /// The threads that a purge of this entry would delete, to be shown before it is confirmed.
     static member ThreadsUnder(state: ProjectState, nodeId: Guid) : System.Collections.Generic.IReadOnlyList<Guid> =
         Array.ofList (Review.on state.Shared (Tree.subtree state.Shared nodeId))
+
+    static member Decide(state: ProjectState, command: SetDetailsCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideDetails state.Shared header role command)
 
     /// What undo can reverse, newest first.
     static member Undoable(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ProjectAction> =
@@ -353,7 +390,8 @@ type Engine private () =
                 match action.Change with
                 | Renamed(before, after) -> (if redo then before else after), node.ParentId
                 | Placed(before, after) -> node.Title, (if redo then before else after).ParentId
-                | Restructured _ -> node.Title, node.ParentId
+                | Restructured _
+                | Detailed _ -> node.Title, node.ParentId
 
             let reason =
                 match Undo.compensation shared redo action action.Id DateTimeOffset.UnixEpoch with
@@ -403,7 +441,9 @@ type Engine private () =
             shared.Name,
             shared.Version,
             [| for node in shared.Nodes.Values ->
-                   CheckpointNode(node.Id, node.ParentId, node.Position, node.Kind, node.Title, node.TitleStamp, node.PlaceStamp) |],
+                   CheckpointNode(
+                       node.Id, node.ParentId, node.Position, node.Kind, node.Title, node.TitleStamp, node.PlaceStamp,
+                       Checkpointing.details node) |],
             [| for KeyValue(id, sha) in shared.Operations -> CheckpointOperation(id, sha) |],
             [| for KeyValue(id, sequence) in shared.ReplicaSequences -> CheckpointReplica(id, sequence) |],
             [| for KeyValue(id, source) in shared.Bodies -> CheckpointBody(id, source) |],
@@ -454,7 +494,8 @@ type Engine private () =
                             Kind = node.Kind
                             Title = node.Title
                             TitleStamp = node.TitleStamp
-                            PlaceStamp = node.PlaceStamp } ]
+                            PlaceStamp = node.PlaceStamp
+                            Details = Checkpointing.restoredDetails node.Details } ]
               Threads =
                 match checkpoint.Threads with
                 | null -> Map.empty
@@ -493,7 +534,8 @@ type Engine private () =
             |> Option.defaultValue []
             |> List.sortBy _.Position
             |> List.collect (fun node ->
-                NodeSnapshot(node.Id, node.ParentId, node.Position, node.Kind, node.Title) :: walk node.Id)
+                NodeSnapshot(node.Id, node.ParentId, node.Position, node.Kind, node.Title, Checkpointing.details node)
+                :: walk node.Id)
 
         ProjectSnapshot(
             ContractVersion.Current,

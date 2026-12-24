@@ -255,3 +255,15 @@ public sealed record ReattachThreadCommand(
     Guid DocumentId,
     int Start,
     int Length);
+
+/// <summary>Sets the synopsis, status, target and inclusion of an item.</summary>
+public sealed record SetDetailsCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    NodeDetails Details);

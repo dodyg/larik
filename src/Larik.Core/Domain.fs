@@ -10,7 +10,8 @@ type internal Node =
       Title: string
       /// The action that last set the title, and the one that last set the place. Empty since creation.
       TitleStamp: Guid
-      PlaceStamp: Guid }
+      PlaceStamp: Guid
+      Details: Larik.Contracts.NodeDetails }
 
 /// Where an item in Trash was. Only the root of a trashed subtree has one.
 type internal TrashEntry =
@@ -39,6 +40,7 @@ type internal Change =
     | Renamed of before: string * after: string
     | Placed of before: Side * after: Side
     | Restructured of Join
+    | Detailed of before: Larik.Contracts.NodeDetails * after: Larik.Contracts.NodeDetails
 
 /// One reversible structural change, named by the operation that made it.
 type internal HistoryAction =

@@ -107,7 +107,9 @@ let split (shared: Shared) (bases: Guid list) (e: DocumentSplit) =
                       Kind = NodeKinds.Document
                       Title = e.Title
                       TitleStamp = Guid.Empty
-                      PlaceStamp = Guid.Empty }
+                      PlaceStamp = Guid.Empty
+                      // The second part is in or out of the manuscript as the first is.
+                      Details = NodeDetails("", node.Details.Status, 0, node.Details.Excluded) }
 
                 let grown =
                     { shared with

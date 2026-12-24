@@ -15,8 +15,9 @@ let private stamped (shared: Shared) (id: Guid) (change: Change) (stamp: Guid) =
         match change with
         | Renamed _ -> { node with TitleStamp = stamp }
         | Placed _ -> { node with PlaceStamp = stamp }
-        // Text is recognised by its digest, not by a stamp.
-        | Restructured _ -> node
+        // Text is recognised by its digest, not by a stamp, and details by their values.
+        | Restructured _
+        | Detailed _ -> node
 
     { shared with
         Nodes = shared.Nodes.Add(id, node) }
@@ -26,7 +27,8 @@ let private push (before: Shared) (after: Shared) (operation: Guid) (name: strin
         match change with
         | Renamed _ -> before.Nodes[nodeId].TitleStamp
         | Placed _ -> before.Nodes[nodeId].PlaceStamp
-        | Restructured _ -> Guid.Empty
+        | Restructured _
+        | Detailed _ -> Guid.Empty
 
     let action =
         { Id = operation
@@ -58,6 +60,9 @@ let record (before: Shared) (after: Shared) (operation: Guid) (event: ProjectEve
     | :? NodeMoved as moved -> placed "Move" moved.NodeId
     | :? NodeTrashed as trashed -> placed "Move to Trash" trashed.NodeId
     | :? NodeRestored as restored -> placed "Restore" restored.NodeId
+    | :? NodeDetailsChanged as changed ->
+        let name = "Change details of " + quoted before.Nodes[changed.NodeId].Title
+        push before after operation name changed.NodeId (Detailed(changed.Previous, changed.Details))
     | :? DocumentSplit as split ->
         let join =
             { SecondId = split.NewNodeId
@@ -159,6 +164,15 @@ let compensation
 
         match action.Change with
         | Restructured join -> rejoin shared id join (join.JoinedAfter = redo) revision at
+        | Detailed(before, after) ->
+            let current, target = if redo then before, after else after, before
+
+            if not (node.Details.Equals current) then
+                Error Rejection.ChangedSince
+            elif Tree.isInTrash shared id then
+                Error Rejection.AlreadyInTrash
+            else
+                Ok(NodeDetailsChanged(id, target, current))
         | Renamed(before, after) ->
             if node.TitleStamp <> expected then
                 Error Rejection.ChangedSince

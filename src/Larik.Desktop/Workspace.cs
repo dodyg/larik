@@ -43,6 +43,7 @@ internal sealed class Workspace : IDisposable
     private readonly EditorPane?[] panes = new EditorPane?[2];
     private readonly Guid?[] shown = new Guid?[2];
     private readonly HashSet<EditorBuffer> watched = [];
+    private readonly Counts counts = new();
     /// <summary>Save generations outlive buffers, so a replaced buffer cannot fall behind what was saved.</summary>
     private readonly Dictionary<Guid, long> generations = [];
     private readonly Dictionary<Guid, (long Generation, EditorBuffer Buffer, long Version)> latest = [];
@@ -145,6 +146,25 @@ internal sealed class Workspace : IDisposable
         (panes[pane], shown[pane]) = (opened, documentId);
         preferences = preferences with { LastDocument = documentId };
         return opened;
+    }
+
+    /// <summary>The binder with details and word counts, from the text as it is being edited.</summary>
+    public Outline Outline() => Desktop.Outline.Build(
+        Nodes, session.State.RootId, Engine.Research(session.State), Current, counts);
+
+    public Rejection SetDetails(Guid node, NodeDetails details) => session.Execute(new SetDetailsCommand(
+        ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+        services.Time.GetUtcNow(), session.State.Version, node, details));
+
+    public Rejection Move(Guid node, Guid parent, int position) => session.Execute(new MoveNodeCommand(
+        ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+        services.Time.GetUtcNow(), session.State.Version, node, parent, position));
+
+    /// <summary>Moves an item among its siblings, as the arrow buttons and keys do.</summary>
+    public Rejection MoveBy(Guid node, int delta)
+    {
+        var item = Nodes.Single(n => n.NodeId == node);
+        return Move(node, item.ParentId, item.Position + delta);
     }
 
     /// <summary>The private review threads. Nothing that publishes reads them.</summary>
@@ -264,7 +284,8 @@ internal sealed class Workspace : IDisposable
             return new(ExportOutcome.Failed, "Some changes are not saved, so the export would miss them.");
         }
 
-        var sections = Compiling.Order(Nodes, session.State.RootId, excluded)
+        var left = Nodes.Where(node => node.Details?.Excluded == true).Select(node => node.NodeId).Concat(excluded).ToHashSet();
+        var sections = Compiling.Order(Nodes, session.State.RootId, left)
             .Select(item => new Section(
                 item.NodeId,
                 item.Kind == NodeKinds.Folder ? item.Title : null,

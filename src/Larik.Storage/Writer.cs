@@ -439,6 +439,9 @@ public sealed partial class Project : ICommitSource
 
                     break;
                 // The event after it writes the change.
+                // Details are kept in the log and checkpoints.
+                case NodeDetailsChanged:
+                    break;
                 case ActionUndone or ActionRedone:
                     break;
                 // Threads are kept only in the log and checkpoints, apart from the text tables.

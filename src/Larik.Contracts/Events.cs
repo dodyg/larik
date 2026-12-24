@@ -20,6 +20,7 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(ThreadResolved), "threadResolved")]
 [JsonDerivedType(typeof(ThreadAssigned), "threadAssigned")]
 [JsonDerivedType(typeof(ThreadReattached), "threadReattached")]
+[JsonDerivedType(typeof(NodeDetailsChanged), "nodeDetailsChanged")]
 [JsonDerivedType(typeof(ActionUndone), "actionUndone")]
 [JsonDerivedType(typeof(ActionRedone), "actionRedone")]
 public abstract record ProjectEvent;
@@ -91,6 +92,8 @@ public sealed record ThreadAssigned(Guid ThreadId, Guid AssigneeId) : ProjectEve
 
 public sealed record ThreadReattached(
     Guid ThreadId, Guid DocumentId, int Start, int Length, string Excerpt, string Prefix, string Suffix) : ProjectEvent;
+
+public sealed record NodeDetailsChanged(Guid NodeId, NodeDetails Details, NodeDetails Previous) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>

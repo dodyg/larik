@@ -1,6 +1,6 @@
 namespace Larik.Contracts;
 
-public sealed record NodeSnapshot(Guid NodeId, Guid ParentId, int Position, string Kind, string Title);
+public sealed record NodeSnapshot(Guid NodeId, Guid ParentId, int Position, string Kind, string Title, NodeDetails? Details = null);
 
 /// <summary>Canonical view of shared state: nodes in depth-first sibling order.</summary>
 public sealed record ProjectSnapshot(
@@ -52,3 +52,11 @@ public sealed record ReviewThread(
     Guid AssigneeId,
     IReadOnlyList<ReviewComment> Comments,
     IReadOnlyList<ReviewChange> Changes);
+
+/// <summary>What the writer records about a binder item beside its title and text.</summary>
+/// <param name="Target">The word goal of the item; zero when there is none.</param>
+/// <param name="Excluded">Left out of the manuscript, with everything under it.</param>
+public sealed record NodeDetails(string Synopsis, string Status, int Target, bool Excluded)
+{
+    public static NodeDetails None { get; } = new("", "", 0, false);
+}
