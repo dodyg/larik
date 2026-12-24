@@ -4,41 +4,40 @@ Date: 2026-12-24. Machine: Windows 11 ARM64, Snapdragon X Elite, 31.6 GB. Goo 0.
 
 ## Stop finding: a large paste kills the process
 
-Pasting 1,115,674 characters at the end of a 655,520 character (100,000 word) document ends the process. Unsaved text would be lost.
+Pasting 1,115,674 characters at the end of a 655,520 character (100,000 word) document ends the process in the committed prototype (4 of 4 runs). Unsaved text would be lost.
 
 ```
 System.ArgumentOutOfRangeException: Specified argument was out of the range of valid values. (Parameter 'text record storage range')
    at Goo.<Program>.vkRng(Boolean, String)
    at Goo.VulkanTextFrameData.Prepare(SceneFrame, Int32, UInt64, Int32[])
-   at Goo.VulkanPrimitiveRenderer.PreparePrimitiveFrame(...)
-   at Goo.VulkanWindowTarget.Render(...)
 ```
 
-| Document words | Pasted characters | Result (Vulkan, one pane, plain) |
-| --- | --- | --- |
-| 1,000 | 131,422 / 328,318 / 656,066 / 1,115,674 | survived, text intact |
-| 100,000 | 13,077 / 262,594 | survived, text intact |
-| 100,000 | 1,115,674 | crashed, 4 of 4 runs |
+## Narrowed down (same day, [Goo-only repro](repro/README.md))
 
-Reproduce (PowerShell, after publishing):
+Two defects in the prototype's layout, combined with a Goo limit that throws:
 
-```powershell
-$env:LARIK_BENCH_PANES='1'; $env:LARIK_BENCH_WORDS='100000'; $env:LARIK_BENCH_STYLED='0'; .\artifacts\win-arm64\Larik.exe editor-bench report.tsv
-```
+1. **Editors had no bounded height.** With only `FlexGrow = 1`, Goo lays out and draws the whole document. Past about a million glyphs in a frame its Vulkan renderer throws. The same editor with a bounded size draws only what is visible.
+2. **The split showed one pane.** `SplitPane.Value` is a controlled ratio and was never set, so the first pane had zero width. The earlier "two panes on one buffer" figures were measured in that state and do not describe two visible panes.
 
-With `LARIK_RENDERER=software` the same paste completed with the text intact, but typing in that run produced no frame (3 of 3 timeouts), so it is not a verified workaround. The root cause inside Goo is not established.
+With both panes visible (`Value = 0.5`) and the editors still content-sized, 20,000 plain words cost p95 433 ms per keystroke and 100,000 words crashed on open.
+
+**Trial fix, measured and then reverted (not committed):** `Value = 0.5`, plus `FlexBasis = 0, MinHeight = 0, MinWidth = 0` on the editor view and on the column holding the split. Two visible panes, one buffer:
+
+| Words | Styled | Open | Type p95 | Paste | Source intact |
+| --- | --- | --- | --- | --- | --- |
+| 20,000 | no / yes | 24 / 21 ms | 17.6 / 17.6 ms | 13k chars: 32 / 60 ms | yes |
+| 100,000 | no / yes | 27 / 22 ms | 17.1 / 16.8 ms (20 keys) | 1.1M chars: 53 / 70 ms | yes |
+
+Goo still throws rather than clips if one frame ever holds too many glyphs, so every editor must be given a bounded size.
 
 ## Other findings
 
-- **Two panes on one buffer is slow.** 20,000 words, plain: typing p95 394 ms with both panes on one document, against 19.6 ms with two panes on different documents and 17.9 ms with one pane. The requirement is p95 below 50 ms.
-- **Styled 20,000 words in two shared panes is erratic:** p50 6.1 ms, max 1,619 ms, about 1.6 GB allocated per keystroke (process-wide).
-- One pane at 20,000 words types within budget (p95 17.9 ms plain, 19.7 ms styled).
-- One pane at 100,000 words plain: typing p95 32.5 ms (20 keystrokes). Opening takes about 2.2 s.
 - Goo keeps undo history inside `TextDocument` with no export, so eviction releases only the derived styles and keeps the document.
+- With the software renderer, typing at 100,000 words produced no frame (3 of 3). Not investigated.
 
 ## Measurements
 
-Time from the edit on the UI thread to the next frame Goo accepts for presentation. It omits OS input delivery and display scan-out, so it is not the key-to-visible figure in the requirements. Values near 16.6 ms are the display interval. `call_p50_ms` is the edit call alone. Allocation is process-wide, including background styling and simulated saves. One run per scenario.
+Time from the edit on the UI thread to the next frame Goo accepts for presentation. It omits OS input delivery and display scan-out, so it is not the key-to-visible figure in the requirements. Values near 16.6 ms are the display interval. `call_p50_ms` is the edit call alone. Allocation is process-wide, including background styling and simulated saves. One run per scenario. These tables are the committed code, one pane, with the editor still content-sized. Earlier two-pane tables are removed because one pane had zero width.
 
 ### 1 pane
 
@@ -65,45 +64,6 @@ words	styled	chars	operation	samples	p50_ms	p95_ms	max_ms	bytes_per_op	no_frame	
 20000	True	131135	undo_paste	1	19.1	19.1	19.1	1186296	0	0.36
 # 20000/True: saves=4 stylePasses=5 styleSpans=1495 inputIntact=True
 # architecture=Arm64 panes=1 accessibility=False seed=20261224 renderer=Automatic softwareFallback=False failures=0
-```
-
-### 2 panes, one buffer
-
-```
-words	styled	chars	operation	samples	p50_ms	p95_ms	max_ms	bytes_per_op	no_frame	call_p50_ms
-1000	False	6533	open	1	57.1	57.1	57.1	29742216	0	0.03
-1000	False	6533	type	100	16.6	17.5	18.2	688978	0	0.90
-1000	False	6533	paste_13077_chars	1	110.0	110.0	110.0	63919072	0	33.98
-1000	False	6533	undo_paste	1	16.8	16.8	16.8	10472408	0	1.09
-# 1000/False: saves=1 stylePasses=1 styleSpans=0 inputIntact=True
-1000	True	6533	open	1	53.8	53.8	53.8	29211680	0	0.05
-1000	True	6533	type	100	16.6	17.5	26.4	10592369	0	1.18
-1000	True	6533	paste_13077_chars	1	107.4	107.4	107.4	62963016	0	35.05
-1000	True	6533	undo_paste	1	89.2	89.2	89.2	84961120	0	1.06
-# 1000/True: saves=2 stylePasses=3 styleSpans=76 inputIntact=True
-20000	False	131135	open	1	1165.1	1165.1	1165.1	718926096	0	0.19
-20000	False	131135	type	100	360.3	394.0	426.5	252478363	0	6.49
-20000	False	131135	paste_13077_chars	1	497.2	497.2	497.2	328554776	0	48.73
-20000	False	131135	undo_paste	1	427.1	427.1	427.1	270966872	0	3.14
-# 20000/False: saves=3 stylePasses=3 styleSpans=0 inputIntact=True
-20000	True	131135	open	1	1203.0	1203.0	1203.0	713612240	0	0.15
-20000	True	131135	type	100	6.1	11.8	1618.9	1600473218	0	5.56
-20000	True	131135	paste_13077_chars	1	47.0	47.0	47.0	1600564024	0	46.49
-20000	True	131135	undo_paste	1	0.2	0.2	0.2	700648	0	0.22
-# 20000/True: saves=6 stylePasses=7 styleSpans=1495 inputIntact=True
-# architecture=Arm64 panes=2 accessibility=False seed=20261224 renderer=Automatic softwareFallback=False failures=0
-```
-
-### 2 panes, two buffers
-
-```
-words	styled	chars	operation	samples	p50_ms	p95_ms	max_ms	bytes_per_op	no_frame	call_p50_ms
-20000	False	131135	open	1	459.0	459.0	459.0	189113488	0	0.25
-20000	False	131135	type	100	16.5	19.6	24.3	2017996	0	7.01
-20000	False	131135	paste_13077_chars	1	53.2	53.2	53.2	23287280	0	44.95
-20000	False	131135	undo_paste	1	12.3	12.3	12.3	1192368	0	3.25
-# 20000/False: saves=1 stylePasses=1 styleSpans=0 inputIntact=True
-# architecture=Arm64 panes=3 accessibility=False seed=20261224 renderer=Automatic softwareFallback=False failures=0
 ```
 
 ### 100,000 words, one pane, plain, until the crash
