@@ -18,6 +18,7 @@
     <PackageReference Include="Goo.Widgets" />
     <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
     <ProjectReference Include="..\Larik.Editor\Larik.Editor.csproj" />
+    <ProjectReference Include="..\Larik.Publishing\Larik.Publishing.csproj" />
     <ProjectReference Include="..\Larik.Reactive\Larik.Reactive.csproj" />
     <ProjectReference Include="..\Larik.Search\Larik.Search.csproj" />
     <ProjectReference Include="..\Larik.Storage\Larik.Storage.csproj" />

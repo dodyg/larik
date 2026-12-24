@@ -44,6 +44,8 @@ jobs:
         run: ./artifacts/${{ matrix.rid }}/Larik.exe probe "$env:RUNNER_TEMP/probe" --expect $env:PROBE_DIGEST
       - name: Run the published data probe
         run: ./artifacts/${{ matrix.rid }}/Larik.exe probe-data "$env:RUNNER_TEMP/probe-data"
+      - name: Run the published publication probe
+        run: ./artifacts/${{ matrix.rid }}/Larik.exe probe-publish "$env:RUNNER_TEMP/probe-publish" tests/fixtures/third-party/chicago-author-date.csl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: larik-${{ matrix.rid }}
