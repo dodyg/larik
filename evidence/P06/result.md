@@ -1,4 +1,4 @@
-# P06 Markdown and publishing prototype — local checks pass, not signed off
+# P06 Markdown and publishing prototype — signed off 2026-12-25
 
 Date: 2026-12-24. Windows 11 ARM64, Snapdragon X Elite. .NET 11.0.1. Markdig 1.8.0, VYaml 1.6.2, Mermaider 0.20.2, Svg.Skia 6.0.0 (SkiaSharp 4.151.1), DocumentFormat.OpenXml 3.5.1, Fsharp.Citeproc 1.1.0 (commit a7f5a862). Synthetic data. Test files and their hashes: [third-party fixtures](../../tests/fixtures/third-party/README.md).
 
@@ -60,3 +60,7 @@ In the diagram, 50 of 82,368 pixels differ between targets, by one colour level.
 - Word counts, metadata patching and backlinks are not built. Only `en-US` terms were exercised.
 - The styled Arabic defect seen in the editor under P04 was not looked at.
 - CI passed on both runners in [PR 5](https://github.com/dodyg/larik/pull/5). Its x64 runner is Windows Server, and x64 Windows 11 native evidence is missing.
+
+## Signed off, 2026-12-25
+
+At the owner's request. The full checks passed on `main` at `c8985ea`, [run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433): 536 tests, the proofs, the native publish and its probe, on Windows 11 ARM64 and on native x64 (Windows Server). This replaces "not run on CI" and "stays unchecked" above. The limits above still hold. A run on x64 Windows 11 is owed at R12, which repeats every check on both targets.

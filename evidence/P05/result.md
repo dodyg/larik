@@ -1,4 +1,4 @@
-# P05 storage and search prototype — local checks pass, not signed off
+# P05 storage and search prototype — signed off 2026-12-25
 
 Date: 2026-12-24. Windows 11 ARM64, Snapdragon X Elite. .NET 11.0.1, Microsoft.Data.Sqlite 11.0.1, LeanCorpus 4.2.2 (commit c7d6bbd9). Synthetic data only, fixed identities. Disposable directories only.
 
@@ -51,3 +51,7 @@ Reproduced locally by killing the helper and reopening at once: extended code 15
 - No allocation or timing figures were taken.
 - Intent phases other than those listed, and `probe-data` under kill, were not exercised.
 - CI passed on both runners at `34bffb3` ([run 51581051152](https://github.com/dodyg/larik/actions/runs/51581051152)). Its x64 runner is Windows Server, and x64 Windows 11 native evidence is missing, so P05 stays unchecked.
+
+## Signed off, 2026-12-25
+
+At the owner's request. The full checks passed on `main` at `c8985ea`, [run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433): 536 tests, the proofs, the native publish and its probe, on Windows 11 ARM64 and on native x64 (Windows Server). This replaces "not run on CI" and "stays unchecked" above. The limits above still hold. A run on x64 Windows 11 is owed at R12, which repeats every check on both targets.

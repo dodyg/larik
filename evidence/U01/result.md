@@ -1,4 +1,4 @@
-# U01 binder in the window — own tests pass, not signed off
+# U01 binder in the window — signed off 2026-12-25
 
 Date: 2026-12-24. Built on O11. Windows 11 ARM64. Synthetic data. Started at the owner's request while earlier tasks are unchecked, so U01 stays unchecked.
 
@@ -33,3 +33,7 @@ Published natively for win-arm64 with only accepted diagnostics (50). The publis
 The icon cache was not safe across threads, which failed two U01 tests in 3 of 8 runs. With a concurrent cache U01 passed 20 of 20 runs.
 
 Not verified: dragging and edge resizing with the new title bar, Snap Layouts, the 100% monitors, win-x64.
+
+## Signed off, 2026-12-25
+
+At the owner's request. The full checks passed on `main` at `c8985ea`, [run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433): 536 tests, the proofs, the native publish and its probe, on Windows 11 ARM64 and on native x64 (Windows Server). The owner has used the app and confirmed drag and drop (2026-12-25). This closes the owed check by a person. The owner did not name single steps or the build used; a development build was running that day. This replaces "not run on CI" and "stays unchecked" above. The limits above still hold. A run on x64 Windows 11 is owed at R12, which repeats every check on both targets.
