@@ -1,0 +1,45 @@
+using Goo;
+
+namespace Larik.Editor;
+
+/// <summary>Two of the architecture presets, enough to prove switching. R07 adds the rest.</summary>
+public sealed class EditorTheme
+{
+    public static readonly EditorTheme Light = new("Light", 0xFFFFFF, 0x20242B, 0x505D6B, 0x145DA0);
+    public static readonly EditorTheme Dark = new("Dark", 0x191C21, 0xE6E8EB, 0xADB7C4, 0x91C7FF);
+
+    private readonly Style heading;
+    private readonly Style strong;
+    private readonly Style emphasis;
+    private readonly Style code;
+
+    private EditorTheme(string name, int canvas, int body, int secondary, int accent)
+    {
+        Name = name;
+        Canvas = Rgb(canvas);
+        Body = Rgb(body);
+        Accent = Rgb(accent);
+        heading = new Style { Color = Accent, FontWeight = 700 };
+        strong = new Style { FontWeight = 700 };
+        emphasis = new Style { FontStyle = FontStyle.Italic };
+        code = new Style { Color = Rgb(secondary), FontFamily = "Consolas" };
+    }
+
+    public string Name { get; }
+
+    public Color Canvas { get; }
+
+    public Color Body { get; }
+
+    public Color Accent { get; }
+
+    public Style StyleFor(StyleKind kind) => kind switch
+    {
+        StyleKind.Heading => heading,
+        StyleKind.Strong => strong,
+        StyleKind.Emphasis => emphasis,
+        _ => code,
+    };
+
+    private static Color Rgb(int value) => Color.Rgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);
+}

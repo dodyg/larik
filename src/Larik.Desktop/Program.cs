@@ -1,14 +1,23 @@
 using Larik.Desktop;
 
-if (args is ["probe", var directory])
+internal static class Program
 {
-    return CreateProbe.Run(directory, expectedDigest: null);
-}
+    // Goo needs an STA thread for Windows drag and drop and file dialogs.
+    [STAThread]
+    private static int Main(string[] args) => args switch
+    {
+        ["probe", var directory] => CreateProbe.Run(directory, expectedDigest: null),
+        ["probe", var directory, "--expect", var digest] => CreateProbe.Run(directory, digest),
+        ["editor"] => EditorApp.Run(benchReport: null),
+        ["editor-bench", var report] => EditorApp.Run(report),
+        _ => Usage(),
+    };
 
-if (args is ["probe", var target, "--expect", var digest])
-{
-    return CreateProbe.Run(target, digest);
+    private static int Usage()
+    {
+        Console.Error.WriteLine("usage: Larik probe <new-directory> [--expect <sha256>]");
+        Console.Error.WriteLine("       Larik editor");
+        Console.Error.WriteLine("       Larik editor-bench <new-report-file>");
+        return 2;
+    }
 }
-
-Console.Error.WriteLine("usage: Larik probe <new-directory> [--expect <sha256>]");
-return 2;

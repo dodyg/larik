@@ -6,9 +6,19 @@
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <!-- Report every trim and AOT warning instead of one per assembly. -->
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <!-- Goo has known ILC diagnostics. They stay warnings here, and tools/Publish-Native.ps1 fails on
+         any diagnostic that is not listed member by member in tools/accepted-ilc-warnings.json. -->
+    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Larik.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Goo" />
+    <PackageReference Include="Goo.Widgets" />
     <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
+    <ProjectReference Include="..\Larik.Editor\Larik.Editor.csproj" />
+    <ProjectReference Include="..\Larik.Reactive\Larik.Reactive.csproj" />
     <ProjectReference Include="..\Larik.Storage\Larik.Storage.csproj" />
   </ItemGroup>
 </Project>

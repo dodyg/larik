@@ -39,7 +39,7 @@ jobs:
           path: |
             artifacts/reports/tests.trx
             artifacts/reports/proofs.json
-      - run: dotnet publish src/Larik.Desktop/Larik.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishAot=true -p:PublishTrimmed=true -o artifacts/${{ matrix.rid }}
+      - run: ./tools/Publish-Native.ps1 -Rid ${{ matrix.rid }}
       - name: Run the published probe
         run: ./artifacts/${{ matrix.rid }}/Larik.exe probe "$env:RUNNER_TEMP/probe" --expect $env:PROBE_DIGEST
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,0 +1,5 @@
+[
+  { "code": "IL2080", "member": "Goo.Cell.<closure_<lambda1>_467>.Invoke", "package": "Goo 0.34.2" },
+  { "code": "IL2114", "member": "Goo.Cell.resolveTypeFlags", "package": "Goo 0.34.2" },
+  { "code": "IL3050", "member": "Goo.WinApi.FnPtr", "package": "Goo 0.34.2" }
+]

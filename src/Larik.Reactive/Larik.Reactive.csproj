@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="R3" />
+    <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
+  </ItemGroup>
+</Project>
