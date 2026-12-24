@@ -6,9 +6,11 @@
     <Project Path="src/Larik.Desktop/Larik.Desktop.csproj" />
     <Project Path="src/Larik.Editor/Larik.Editor.csproj" />
     <Project Path="src/Larik.Reactive/Larik.Reactive.csproj" />
+    <Project Path="src/Larik.Search/Larik.Search.csproj" />
     <Project Path="src/Larik.Storage/Larik.Storage.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Larik.FaultHost/Larik.FaultHost.csproj" />
     <Project Path="tests/Larik.Tests/Larik.Tests.csproj" />
     <Project Path="tests/Proofs/Larik.Proofs.csproj" />
   </Folder>

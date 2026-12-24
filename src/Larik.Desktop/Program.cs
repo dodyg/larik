@@ -8,6 +8,7 @@ internal static class Program
     {
         ["probe", var directory] => CreateProbe.Run(directory, expectedDigest: null),
         ["probe", var directory, "--expect", var digest] => CreateProbe.Run(directory, digest),
+        ["probe-data", var directory] => DataProbe.Run(directory),
         ["editor"] => EditorApp.Run(benchReport: null),
         ["editor-bench", var report] => EditorApp.Run(report),
         _ => Usage(),
@@ -16,6 +17,7 @@ internal static class Program
     private static int Usage()
     {
         Console.Error.WriteLine("usage: Larik probe <new-directory> [--expect <sha256>]");
+        Console.Error.WriteLine("       Larik probe-data <new-directory>");
         Console.Error.WriteLine("       Larik editor");
         Console.Error.WriteLine("       Larik editor-bench <new-report-file>");
         return 2;

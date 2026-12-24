@@ -1,4 +1,12 @@
-# P04 editor, Desktop and Reactive prototype — NOT PASSED
+# P04 editor, Desktop and Reactive prototype — PASSED by owner decision
+
+## Owner decision, 2026-12-24
+
+The owner ran `Larik editor` on the Windows 11 ARM64 machine, reported that it works and directed that P04 be marked passed. This is an acceptance with the items below open, not a result for checks that were not run: no individual manual check was reported, and a very long single paragraph still crashes Goo. P01 to P03 remain unchecked. The merge of pull request 3 accepted the three publish diagnostics.
+
+### Seen in the owner's screenshot: styled Arabic renders wrongly
+
+With styling on, a right-to-left paragraph containing `**bold**` and `*italic*` markers showed asterisks overlapping letters, detached markers and large gaps. The unstyled captures of the same kind of paragraph did not. The source offsets are covered by a test, so the fault appears to be in how styled runs are laid out in bidirectional text; it has not been investigated. P06 and D07 must not treat styled right-to-left editing as working.
 
 Date: 2026-12-24. Machine: Windows 11 ARM64, Snapdragon X Elite, 31.6 GB. Goo 0.34.2, Goo.Widgets 0.25.0, R3 1.3.1, .NET 11.0.1, Native AOT win-arm64. Synthetic text only, seed 20261224.
 

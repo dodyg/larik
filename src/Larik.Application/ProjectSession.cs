@@ -8,9 +8,12 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state)
 {
     public ProjectState State { get; private set; } = state;
 
-    public Rejection Execute(CreateNodeCommand command)
+    public Rejection Execute(CreateNodeCommand command) => Commit(Engine.Decide(State, command));
+
+    public Rejection Execute(ReplaceBodyCommand command) => Commit(Engine.Decide(State, command));
+
+    private Rejection Commit(Decision decision)
     {
-        var decision = Engine.Decide(State, command);
         if (!decision.Accepted)
         {
             return decision.Rejection;

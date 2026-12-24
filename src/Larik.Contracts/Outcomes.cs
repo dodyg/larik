@@ -15,4 +15,6 @@ public enum Rejection
     UnknownKind,
     SequenceGap,
     UnknownEvent,
+    NotADocument,
+    InvalidText,
 }
