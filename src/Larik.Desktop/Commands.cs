@@ -33,9 +33,6 @@ internal sealed partial class Workspace
 /// </summary>
 internal sealed class CommandBar(Desk desk, Launcher launcher)
 {
-    /// <summary>Items left out of the next export only. Items excluded in their details are always out.</summary>
-    public HashSet<Guid> LeftOut { get; } = [];
-
     private Workspace Workspace => desk.Workspace;
 
     /// <summary>What the status line says about saving.</summary>
@@ -88,9 +85,9 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
         }
 
         var title = Workspace.Nodes.Single(n => n.NodeId == chosen).Title;
-        desk.Say(LeftOut.Add(chosen)
+        desk.Say(desk.LeftOut.Add(chosen)
             ? $"The next export leaves out {title}."
-            : LeftOut.Remove(chosen) ? $"The next export includes {title} again." : "");
+            : desk.LeftOut.Remove(chosen) ? $"The next export includes {title} again." : "");
     }
 
     public async Task ExportAsync()
@@ -103,7 +100,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
 
     private async Task ExportAsync(string path, bool confirmedReplace)
     {
-        var result = await Workspace.ExportMarkdownAsync(path, LeftOut, confirmedReplace);
+        var result = await Workspace.ExportMarkdownAsync(path, desk.LeftOut, confirmedReplace);
         if (result.Outcome == ExportOutcome.ConfirmReplace)
         {
             desk.Ask(new(

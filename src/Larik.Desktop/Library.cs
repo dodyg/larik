@@ -25,6 +25,24 @@ internal sealed partial class Workspace
 
     public string? Thumbnail(AssetRecord asset) => Importer.Preview(project, asset, Path.Combine(CacheDirectory, "previews"));
 
+    /// <summary>Deletes an image that nothing can need. The answer says why not.</summary>
+    public async Task<string?> RemoveImageAsync(AssetRecord asset)
+    {
+        if (!await saves.FlushAllAsync())
+        {
+            return "Some changes are not saved, so its uses cannot be checked.";
+        }
+
+        var identity = new AssetIdentity(services.ActorId, preferences.ReplicaId, Guid.NewGuid, services.Time);
+        string? problem = null;
+        session.BetweenSaves(() =>
+        {
+            problem = Usage.Remove(project, session, identity, Guid.NewGuid(), asset, Typed());
+            return Rejection.None;
+        });
+        return problem;
+    }
+
     public bool InsertLink(Guid documentId, int offset, Guid target, string label)
     {
         if (offset < 0 || offset > Current(documentId).Length)
@@ -284,16 +302,105 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         var name = Bundled.Single(m => m.Id == moduleId).Name;
         if (IsOn(moduleId))
         {
-            await Workspace.Modules.DisableAsync(moduleId);
+            await Workspace.DisableModuleAsync(moduleId);
             desk.Say($"{name} is off.");
             return;
         }
 
-        Plugin.Abstractions.ILarikPlugin module = moduleId == ReadingTimeModule.Id ? new ReadingTimeModule()
-            : moduleId == ChecklistViewModule.Id ? new ChecklistViewModule()
-            : new TextExchangeModule();
-        desk.Say(await Workspace.Modules.ActivateAsync(module) ? $"{name} is on." : $"{name} could not be turned on.");
+        desk.Say(await Workspace.EnableModuleAsync(moduleId) ? $"{name} is on." : $"{name} could not be turned on.");
     }
+
+    /// <summary>The module view being read beside the editor.</summary>
+    public string? ViewShown { get; private set; }
+
+    public void ToggleView(string viewId)
+    {
+        ViewShown = ViewShown == viewId ? null : viewId;
+        desk.Say("");
+    }
+
+    public async Task ExportAsync(string exporterId)
+    {
+        if (await desk.Picker.SaveFileAsync("Export the manuscript", Workspace.Name + ".txt") is { } path)
+        {
+            await ExportAsync(exporterId, path, confirmedReplace: false);
+        }
+    }
+
+    private async Task ExportAsync(string exporterId, string path, bool confirmedReplace)
+    {
+        // A mistyped destination must not be able to replace a project database.
+        if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+        {
+            desk.Say("Not exported: choose a file name that ends in .txt.");
+            return;
+        }
+
+        if (File.Exists(path) && !confirmedReplace)
+        {
+            desk.Ask(new(
+                $"Replace {Path.GetFileName(path)}?",
+                $"{path} exists already.",
+                () => ExportAsync(exporterId, path, confirmedReplace: true)));
+            return;
+        }
+
+        var (output, problem) = await Workspace.ExportWithAsync(exporterId, desk.LeftOut);
+        if (output is null)
+        {
+            desk.Say($"Not exported: {problem}");
+            return;
+        }
+
+        var staged = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(staged, output);
+            File.Move(staged, path, confirmedReplace);
+        }
+        finally
+        {
+            File.Delete(staged);
+        }
+
+        desk.Say($"Exported to {path}.");
+    }
+
+    /// <summary>Reads a file and says what it holds. Nothing is added until that is confirmed.</summary>
+    public async Task ImportAsync(string importerId)
+    {
+        if (await desk.Picker.OpenFileAsync("Import documents", "Text", "txt;md") is not { } path)
+        {
+            return;
+        }
+
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length > ImportLimits.Bytes)
+        {
+            desk.Say("Not imported: the file is missing or too large.");
+            return;
+        }
+
+        var staged = Workspace.StageImport(importerId, await File.ReadAllBytesAsync(path));
+        if (staged.Problem is { } problem)
+        {
+            desk.Say($"Not imported: {problem}");
+            return;
+        }
+
+        var titles = string.Join(", ", staged.Documents.Take(10).Select(d => d.Title));
+        desk.Ask(new(
+            $"Import {staged.Documents.Count} documents?",
+            $"They are added to the end of Manuscript: {titles}{(staged.Documents.Count > 10 ? ", and more" : "")}.",
+            async () => desk.Report(await Workspace.ApplyImportAsync(staged), $"Imported {staged.Documents.Count} documents.")));
+    }
+
+    public void RequestRemove(AssetRecord asset) => desk.Ask(new(
+        $"Remove {asset.Title} from the library?",
+        "The image is deleted from this project. An image that a document or an earlier draft uses stays.",
+        async () => desk.Report(
+            Rejection.None, await Workspace.RemoveImageAsync(asset) ?? $"Removed {asset.Title}."),
+        Destructive: true));
 
     public void Dispose()
     {
@@ -337,7 +444,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         };
         foreach (var (asset, uses) in Usages())
         {
-            rows.Add(Kit.Line(Thumbnail(asset), Heading(asset.Title), Kit.Press(desk, "Place", () => Insert(asset))));
+            rows.Add(Kit.Line(
+                Thumbnail(asset), Heading(asset.Title), Kit.Press(desk, "Place", () => Insert(asset)),
+                Kit.Press(desk, "Remove", () => RequestRemove(asset))));
             rows.Add(Heading(uses.Count == 0 ? "Not used." : "Used in " + string.Join(", ", uses)));
         }
 
@@ -380,6 +489,18 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
         rows.Add(Heading("Modules, off until turned on"));
         rows.AddRange(Bundled.Select(module => Kit.Press(desk, $"{(IsOn(module.Id) ? "On" : "Off")}: {module.Name}", () => ToggleAsync(module.Id))));
+        rows.AddRange(Workspace.Modules.Exporters.Select(e => Kit.Press(desk, $"Export as {e.Title}", () => ExportAsync(e.Id))));
+        rows.AddRange(Workspace.Modules.Importers.Select(i => Kit.Press(desk, $"Import {i.Title}", () => ImportAsync(i.Id))));
+        foreach (var view in Workspace.Modules.Views)
+        {
+            rows.Add(Kit.Press(desk, ViewShown == view.Id ? $"Hide {view.Title}" : $"Show {view.Title}", () => ToggleView(view.Id)));
+            if (ViewShown == view.Id && desk.Document is { } shown)
+            {
+                // The column is for reading a little, not for laying out a whole book.
+                var text = Workspace.ViewOf(shown, view.Id);
+                rows.Add(Heading(text.Length > 20_000 ? text[..20_000] + "\n(cut short)" : text));
+            }
+        }
 
         return new Column([.. rows])
         {

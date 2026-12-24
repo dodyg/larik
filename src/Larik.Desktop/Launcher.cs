@@ -128,6 +128,8 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         try
         {
             var workspace = open();
+            // The bundled modules start at once, so this does not stall the window.
+            workspace.RestoreModulesAsync().Wait(TimeSpan.FromSeconds(5));
             Desk = new Desk(workspace, picker);
             workspace.Notice += text => Desk?.Say(text);
             Desk.Changed += () => Changed?.Invoke();
