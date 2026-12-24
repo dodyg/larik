@@ -150,6 +150,46 @@ internal sealed class Workspace : IDisposable
         return opened;
     }
 
+    private readonly Links links = new();
+
+    private Dictionary<Guid, string> Typed() => Nodes
+        .Where(n => n.Kind == NodeKinds.Document)
+        .ToDictionary(n => n.NodeId, n => Current(n.NodeId));
+
+    public IReadOnlyList<LinkTarget> CompleteLink(string typed) => Links.Complete(session.State, typed);
+
+    public IReadOnlyList<InternalLink> Backlinks(Guid target) => links.Backlinks(session.State, target, Typed());
+
+    public IReadOnlyList<InternalLink> BrokenLinks() => [.. links.All(session.State, Typed()).Where(l => l.State != LinkState.Ok)];
+
+    public IReadOnlyList<NamedRevision> Drafts(Guid documentId) => Engine.NamedRevisions(session.State, documentId);
+
+    /// <summary>Keeps what is in the document now under a name, saving it first.</summary>
+    public Task<Rejection> NameRevisionAsync(Guid documentId, string name) => ChangeTextAsync(() =>
+        session.BetweenSaves(() => session.Execute(new NameRevisionCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, documentId, Guid.NewGuid(), name))));
+
+    public Comparison Compare(Guid documentId, Guid draft) =>
+        Comparison.Of(Current(documentId), Drafts(documentId).Single(d => d.SnapshotId == draft).Source);
+
+    /// <summary>Brings back a draft exactly, keeping the replaced text as a draft of its own.</summary>
+    public Task<Rejection> RestoreDraftAsync(Guid documentId, Guid draft) => Drafts(documentId).FirstOrDefault(d => d.SnapshotId == draft) is { } found
+        ? ReplaceKeepingAsync(documentId, _ => found.Source, "Before restoring " + found.Name)
+        : Task.FromResult(Rejection.UnknownRevision);
+
+    /// <summary>Takes the chosen paragraphs of a comparison, refused when the text has changed since.</summary>
+    public Task<Rejection> ApplyChangesAsync(Guid documentId, Comparison comparison, IReadOnlyCollection<int> chosen) =>
+        ReplaceKeepingAsync(documentId, current => comparison.Apply(current, chosen), "Before applying changes");
+
+    private Task<Rejection> ReplaceKeepingAsync(Guid documentId, Func<string, string?> next, string keepAs) => ChangeTextAsync(() =>
+        session.BetweenSaves(() => next(Engine.Source(session.State, documentId)) is { } source
+            ? session.Execute(new ReplaceKeepingCommand(
+                ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+                services.Time.GetUtcNow(), session.State.Version, documentId, source, Guid.NewGuid(),
+                Engine.Revision(session.State, documentId), Guid.NewGuid(), keepAs.Length > 200 ? keepAs[..200] : keepAs))
+            : Rejection.StaleRevision));
+
     /// <summary>What search looks through, with open buffers ahead of what is saved.</summary>
     public IReadOnlyList<SearchEntry> Searchable() => Corpus.Build(session.State, Nodes
         .Where(n => n.Kind == NodeKinds.Document)

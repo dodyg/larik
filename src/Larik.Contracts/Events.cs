@@ -25,6 +25,8 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(AssetAdded), "assetAdded")]
 [JsonDerivedType(typeof(AssetDescribed), "assetDescribed")]
 [JsonDerivedType(typeof(AssetRemoved), "assetRemoved")]
+[JsonDerivedType(typeof(RevisionNamed), "revisionNamed")]
+[JsonDerivedType(typeof(TextReplacedKeeping), "textReplacedKeeping")]
 [JsonDerivedType(typeof(ActionUndone), "actionUndone")]
 [JsonDerivedType(typeof(ActionRedone), "actionRedone")]
 public abstract record ProjectEvent;
@@ -106,6 +108,10 @@ public sealed record AssetAdded(AssetRecord Asset) : ProjectEvent;
 public sealed record AssetDescribed(AssetRecord Asset) : ProjectEvent;
 
 public sealed record AssetRemoved(Guid AssetId) : ProjectEvent;
+
+public sealed record RevisionNamed(NamedRevision Revision) : ProjectEvent;
+
+public sealed record TextReplacedKeeping(Guid NodeId, Guid RevisionId, string Source, NamedRevision Kept) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>

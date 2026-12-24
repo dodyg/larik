@@ -112,6 +112,7 @@ type Engine private () =
               Threads = Map.empty
               Assets = Map.empty
               AssetFolders = Map.empty
+              Named = Map.empty
               Done = []
               Undone = []
               Operations = Map.empty
@@ -346,6 +347,16 @@ type Engine private () =
         | [ _; research; _ ] -> research
         | _ -> Guid.Empty
 
+    /// The named drafts of a document, oldest first.
+    static member NamedRevisions(state: ProjectState, nodeId: Guid) : System.Collections.Generic.IReadOnlyList<NamedRevision> =
+        let drafts =
+            state.Shared.Named.Values
+            |> Seq.filter (fun draft -> draft.NodeId = nodeId)
+            |> Seq.sortBy (fun draft -> draft.At, draft.SnapshotId)
+            |> Array.ofSeq
+
+        drafts
+
     static member Assets(state: ProjectState) : System.Collections.Generic.IReadOnlyList<AssetRecord> =
         Array.ofSeq state.Shared.Assets.Values
 
@@ -423,6 +434,30 @@ type Engine private () =
               ExpectedVersion = command.ExpectedVersion }
 
         decision (Decisions.decideRemoveAsset state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: NameRevisionCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideName state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: ReplaceKeepingCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideReplaceKeeping state.Shared header role command)
 
     /// What undo can reverse, newest first.
     static member Undoable(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ProjectAction> =
@@ -525,7 +560,8 @@ type Engine private () =
              else
                  [| for thread in shared.Threads.Values -> Review.publish thread |]),
             (if shared.Assets.IsEmpty then null else Array.ofSeq shared.Assets.Values),
-            (if shared.AssetFolders.IsEmpty then null else Array.ofSeq shared.AssetFolders.Values)
+            (if shared.AssetFolders.IsEmpty then null else Array.ofSeq shared.AssetFolders.Values),
+            (if shared.Named.IsEmpty then null else Array.ofSeq shared.Named.Values)
         )
 
     /// The state a checkpoint holds. The caller has verified the checkpoint's digest.
@@ -570,6 +606,10 @@ type Engine private () =
                 match checkpoint.AssetFolders with
                 | null -> Map.empty
                 | folders -> Map.ofSeq [ for folder in folders -> folder.FolderId, folder ]
+              Named =
+                match checkpoint.NamedRevisions with
+                | null -> Map.empty
+                | drafts -> Map.ofSeq [ for draft in drafts -> draft.SnapshotId, draft ]
               Done = history false
               Undone = history true
               Trashed =

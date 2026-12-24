@@ -8,13 +8,18 @@ open Larik.Core.Structure
 
 let reference (assetId: Guid) = "asset://" + assetId.ToString("N")
 
-/// The documents, Research and Trash included, whose text names the asset.
+/// The documents, Research and Trash included, whose text or named drafts name the asset.
 let users (shared: Shared) (assetId: Guid) =
     let link = reference assetId
+    let names (text: string) = text.Contains(link, StringComparison.OrdinalIgnoreCase)
 
     [ for KeyValue(document, text) in shared.Bodies do
-          if text.Contains(link, StringComparison.OrdinalIgnoreCase) then
-              yield document ]
+          if names text then
+              yield document
+      for kept in shared.Named.Values do
+          if names kept.Source then
+              yield kept.NodeId ]
+    |> List.distinct
 
 let private short (text: string) =
     not (isNull (box text)) && text.Length <= 4096 && isWellFormed text

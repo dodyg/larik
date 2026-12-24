@@ -64,6 +64,10 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(RemoveAssetCommand command) => Commit(Engine.Decide(State, command, role));
 
+    public Rejection Execute(NameRevisionCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(ReplaceKeepingCommand command) => Commit(Engine.Decide(State, command, role));
+
     public Rejection Execute(UndoCommand command) => Commit(Engine.Decide(State, command, role));
 
     public Rejection Execute(RedoCommand command) => Commit(Engine.Decide(State, command, role));

@@ -406,6 +406,59 @@ let decideDescribeAsset (shared: Shared) (header: Header) (role: ActorRole) (com
 let decideRemoveAsset (shared: Shared) (header: Header) (role: ActorRole) (command: RemoveAssetCommand) =
     cataloguing shared header role (AssetRemoved command.AssetId)
 
+/// A named draft holds exactly what the document held when it was named.
+let private keep (shared: Shared) (kept: NamedRevision) =
+    match checkBody shared kept.NodeId kept.Source with
+    | Rejection.None ->
+        if kept.SnapshotId = Guid.Empty then
+            Error Rejection.EmptyIdentity
+        elif shared.Named.ContainsKey kept.SnapshotId then
+            Error Rejection.DuplicateRevision
+        elif String.IsNullOrWhiteSpace kept.Name || kept.Name.Length > 200 || not (isWellFormed kept.Name) then
+            Error Rejection.InvalidText
+        elif kept.Source <> source shared kept.NodeId then
+            Error Rejection.StaleRevision
+        else
+            Ok
+                { shared with
+                    Named = shared.Named.Add(kept.SnapshotId, kept) }
+    | rejection -> Error rejection
+
+let private kept (shared: Shared) (header: Header) (node: Guid) (snapshot: Guid) (name: string) =
+    NamedRevision(snapshot, node, name, header.Timestamp, source shared node)
+
+let decideName (shared: Shared) (header: Header) (role: ActorRole) (command: NameRevisionCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        let draft = kept shared header command.NodeId command.SnapshotId command.Name
+
+        keep shared draft
+        |> Result.bind (fun _ -> accept shared header (RevisionNamed draft) [||])
+    | rejection -> Error rejection
+
+let decideReplaceKeeping (shared: Shared) (header: Header) (role: ActorRole) (command: ReplaceKeepingCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        let current = currentRevision shared command.NodeId
+
+        if command.BaseRevisionId <> current then
+            Error Rejection.StaleRevision
+        else
+            match checkBody shared command.NodeId command.Source, checkRevision shared command.RevisionId with
+            | Rejection.None, Rejection.None ->
+                let draft = kept shared header command.NodeId command.SnapshotId command.Name
+
+                keep shared draft
+                |> Result.bind (fun _ ->
+                    accept
+                        shared
+                        header
+                        (TextReplacedKeeping(command.NodeId, command.RevisionId, command.Source, draft))
+                        [| current |])
+            | Rejection.None, rejection
+            | rejection, _ -> Error rejection
+    | rejection -> Error rejection
+
 /// Only an owner deletes for good, after seeing what still links there.
 let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: PurgeNodeCommand) =
     match admit shared header (role = ActorRole.Owner) with
@@ -568,9 +621,17 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
 
             Tree.purge shared purged.NodeId
             |> Result.map (fun next ->
+                let removed = Set.ofSeq purged.Removed
+
                 { next with
-                    Threads = next.Threads |> Map.filter (fun id _ -> not (gone.Contains id)) },
+                    Threads = next.Threads |> Map.filter (fun id _ -> not (gone.Contains id))
+                    Named = next.Named |> Map.filter (fun _ draft -> not (removed.Contains draft.NodeId)) },
                 bases)
+    | :? RevisionNamed as named when schema > 1 ->
+        keep shared named.Revision |> Result.map (fun next -> next, bases)
+    | :? TextReplacedKeeping as replaced when schema > 1 && replaced.Kept.NodeId = replaced.NodeId ->
+        keep shared replaced.Kept
+        |> Result.bind (fun next -> revise next bases replaced.NodeId replaced.RevisionId replaced.Source)
     | :? NodeDetailsChanged as changed when schema > 1 ->
         match checkDetails shared changed.NodeId changed.Details with
         | Rejection.None when shared.Nodes[changed.NodeId].Details.Equals changed.Previous ->

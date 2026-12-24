@@ -311,3 +311,33 @@ public sealed record RemoveAssetCommand(
     DateTimeOffset Timestamp,
     long ExpectedVersion,
     Guid AssetId);
+
+/// <summary>Keeps the current text of a document under a name.</summary>
+public sealed record NameRevisionCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    Guid SnapshotId,
+    string Name);
+
+/// <summary>Replaces the text of a document and keeps the text it replaces, for restoring a draft or applying chosen
+/// changes of one. Refused when the document is no longer at the base revision.</summary>
+public sealed record ReplaceKeepingCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    string Source,
+    Guid RevisionId,
+    Guid BaseRevisionId,
+    Guid SnapshotId,
+    string Name);

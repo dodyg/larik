@@ -213,6 +213,14 @@ public sealed partial class Project : ICommitSource
             "INSERT INTO search_pending VALUES ($id, $generation) ON CONFLICT(node_id) DO UPDATE SET generation = $generation",
             ("$id", node.ToString("D")), ("$generation", batch.Sequence));
 
+        void Remember(string text)
+        {
+            foreach (System.Text.RegularExpressions.Match match in Digests().Matches(text))
+            {
+                Write("INSERT OR IGNORE INTO history_refs VALUES ($digest)", ("$digest", match.Value));
+            }
+        }
+
         // Body changes and their revisions are numbered in event order, to match the base revisions.
         var bodies = 0;
         Rejection Revise(Guid nodeId, Guid revisionId, string source)
@@ -224,10 +232,7 @@ public sealed partial class Project : ICommitSource
                 return Rejection.NotADocument;
             }
 
-            foreach (System.Text.RegularExpressions.Match match in Digests().Matches(source))
-            {
-                Write("INSERT OR IGNORE INTO history_refs VALUES ($digest)", ("$digest", match.Value));
-            }
+            Remember(source);
 
             // Version 1 events carry no revision.
             if (revisionId != Guid.Empty)
@@ -328,6 +333,17 @@ public sealed partial class Project : ICommitSource
                     if (Revise(replaced.NodeId, replaced.RevisionId, replaced.Source) is var full and not Rejection.None)
                     {
                         return full;
+                    }
+
+                    break;
+                case RevisionNamed:
+                    break;
+                case TextReplacedKeeping replaced:
+                    // The kept draft may name images that the new text no longer does.
+                    Remember(replaced.Kept.Source);
+                    if (Revise(replaced.NodeId, replaced.RevisionId, replaced.Source) is var unkept and not Rejection.None)
+                    {
+                        return unkept;
                     }
 
                     break;

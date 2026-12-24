@@ -80,3 +80,6 @@ public sealed record AssetRecord(
     long Length,
     int Width,
     int Height);
+
+/// <summary>The kept text of a document as it was, under a name. It never changes.</summary>
+public sealed record NamedRevision(Guid SnapshotId, Guid NodeId, string Name, DateTimeOffset At, string Source);

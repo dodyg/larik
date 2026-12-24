@@ -235,7 +235,11 @@
     "Larik.Tests.O09.SearchTests.The_cache_can_be_deleted_and_rebuilt",
     "Larik.Tests.O09.SearchTests.Replace_one_or_all_is_one_undo_step_in_the_current_document",
     "Larik.Tests.O09.SearchTests.Only_the_newest_query_publishes_after_a_pause",
-    "Larik.Tests.O09.SearchTests.Trash_is_left_out_unless_asked_for_and_asset_and_comment_text_is_found"
+    "Larik.Tests.O09.SearchTests.Trash_is_left_out_unless_asked_for_and_asset_and_comment_text_is_found",
+    "Larik.Tests.O10.LinkAndDraftTests.Links_follow_the_item_through_rename_split_Trash_and_restore",
+    "Larik.Tests.O10.LinkAndDraftTests.Restoring_a_draft_gives_back_the_exact_text_and_keeps_the_replaced_one",
+    "Larik.Tests.O10.LinkAndDraftTests.Chosen_changes_are_applied_together_and_a_stale_comparison_is_refused",
+    "Larik.Tests.O10.LinkAndDraftTests.A_draft_protects_its_image_and_purge_takes_drafts_along"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

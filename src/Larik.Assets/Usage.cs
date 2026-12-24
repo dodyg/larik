@@ -13,6 +13,9 @@ public enum UseArea
     Research,
     Trash,
 
+    /// <summary>A named draft, which restoring would bring back.</summary>
+    Snapshot,
+
     /// <summary>Typed and not yet saved.</summary>
     Unsaved,
 }
@@ -48,6 +51,8 @@ public static class Usage
         var areas = Areas(state, snapshot.Nodes);
         var texts = snapshot.Nodes.Where(n => n.Kind == NodeKinds.Document)
             .Select(n => (n.NodeId, Source: Engine.Source(state, n.NodeId), Area: areas[n.NodeId])).ToList();
+        texts.AddRange(snapshot.Nodes.SelectMany(n => Engine.NamedRevisions(state, n.NodeId))
+            .Select(draft => (NodeId: draft.NodeId, draft.Source, Area: UseArea.Snapshot)));
         texts.AddRange((unsaved ?? new Dictionary<Guid, string>())
             .Where(buffer => !texts.Any(t => t.NodeId == buffer.Key && t.Source == buffer.Value))
             .Select(buffer => (buffer.Key, buffer.Value, UseArea.Unsaved)));
