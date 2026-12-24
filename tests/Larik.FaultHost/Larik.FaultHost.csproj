@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test only. Runs synthetic storage scenarios so that tests can kill them. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Larik.Storage\Larik.Storage.csproj" />
+  </ItemGroup>
+</Project>

@@ -10,7 +10,12 @@
     <ProjectReference Include="..\..\src\Larik.Desktop\Larik.Desktop.csproj" />
     <ProjectReference Include="..\..\src\Larik.Editor\Larik.Editor.csproj" />
     <ProjectReference Include="..\..\src\Larik.Reactive\Larik.Reactive.csproj" />
+    <ProjectReference Include="..\..\src\Larik.Search\Larik.Search.csproj" />
+    <ProjectReference Include="..\Larik.FaultHost\Larik.FaultHost.csproj" />
     <ProjectReference Include="..\..\src\Larik.Application\Larik.Application.csproj" />
     <ProjectReference Include="..\..\src\Larik.Storage\Larik.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="P05\fixtures\*.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

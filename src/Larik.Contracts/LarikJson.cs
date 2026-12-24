@@ -7,6 +7,7 @@ namespace Larik.Contracts;
     RespectRequiredConstructorParameters = true,
     RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(CreateNodeCommand))]
+[JsonSerializable(typeof(ReplaceBodyCommand))]
 [JsonSerializable(typeof(EventBatch))]
 [JsonSerializable(typeof(ProjectSnapshot))]
 public sealed partial class LarikJson : JsonSerializerContext;

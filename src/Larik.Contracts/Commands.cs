@@ -24,3 +24,15 @@ public sealed record CreateNodeCommand(
     Guid ParentId,
     string Kind,
     string Title);
+
+/// <summary>Replaces the Markdown source of a document with exactly these characters.</summary>
+public sealed record ReplaceBodyCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    string Source);

@@ -45,7 +45,10 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
         }
     }
 
-    public Rejection Append(EventBatch batch)
+    public Rejection Append(EventBatch batch) => Append(batch, project: null, beforeCommit: null);
+
+    /// <summary><paramref name="project"/> writes the current-state tables in the same transaction.</summary>
+    internal Rejection Append(EventBatch batch, Action<SqliteTransaction>? project, Action? beforeCommit)
     {
         if (batch.ProjectId != projectId)
         {
@@ -83,6 +86,8 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
         command.Parameters.AddWithValue("$project", batch.ProjectId.ToString("D"));
         command.Parameters.AddWithValue("$payload", payload);
         command.ExecuteNonQuery();
+        project?.Invoke(transaction);
+        beforeCommit?.Invoke();
         transaction.Commit();
         return Rejection.None;
     }
@@ -103,6 +108,8 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
 
         return batches;
     }
+
+    internal SqliteConnection Connection => connection;
 
     public void Dispose() => connection.Dispose();
 

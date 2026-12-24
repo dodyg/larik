@@ -21,12 +21,21 @@ type Application internal (rejection: Rejection, state: ProjectState) =
 [<AbstractClass; Sealed>]
 type Engine private () =
     static member Empty(projectId: Guid, rootId: Guid) =
-        ProjectState(projectId, rootId, 0L, Map.empty, Set.empty)
+        ProjectState(projectId, rootId, 0L, Map.empty, Set.empty, Map.empty)
 
     static member Decide(state: ProjectState, command: CreateNodeCommand) =
         match Decisions.decide state command with
         | Ok batch -> Decision(Rejection.None, batch)
         | Error rejection -> Decision(rejection, Unchecked.defaultof<EventBatch>)
+
+    static member Decide(state: ProjectState, command: ReplaceBodyCommand) =
+        match Decisions.decideBody state command with
+        | Ok batch -> Decision(Rejection.None, batch)
+        | Error rejection -> Decision(rejection, Unchecked.defaultof<EventBatch>)
+
+    /// The Markdown source of a document; empty when none has been written.
+    static member Source(state: ProjectState, nodeId: Guid) =
+        state.Bodies |> Map.tryFind nodeId |> Option.defaultValue ""
 
     static member Apply(state: ProjectState, batch: EventBatch) =
         match Decisions.apply state batch with
