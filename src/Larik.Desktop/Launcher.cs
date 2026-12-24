@@ -6,6 +6,9 @@ namespace Larik.Desktop;
 /// <summary>Creates a project or opens one, so that no command line is needed.</summary>
 internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 {
+    private const string WhereProjectsGo =
+        "Choose a folder on this computer that OneDrive and Dropbox do not sync. Documents and Desktop are often synced.";
+
     public string Name { get; set; } = "Untitled";
 
     public ProjectTemplate Template { get; set; } = ProjectTemplate.Novel;
@@ -90,6 +93,10 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             ProjectArchive.Restore(archive, destination);
             Say($"Restored to {destination}. Open it from the start screen.");
         }
+        catch (UnsupportedProjectException error)
+        {
+            Say($"Not restored: {error.Message} {WhereProjectsGo}");
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Say($"Not restored: {error.Message}");
@@ -125,6 +132,10 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             workspace.Notice += text => Desk?.Say(text);
             Desk.Changed += () => Changed?.Invoke();
             Say("");
+        }
+        catch (UnsupportedProjectException error)
+        {
+            Say($"Not there: {error.Message} {WhereProjectsGo}");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

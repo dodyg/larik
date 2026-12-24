@@ -138,4 +138,27 @@ public sealed class BinderTests
         await window.Launcher.OpenAsync();
         await Assert.That(window.Workspace.Nodes.Select(n => n.Title)).Contains("Scene 1");
     }
+
+    [Test]
+    public async Task A_synchronized_folder_is_refused_with_where_to_go_instead()
+    {
+        using var window = new Window();
+        await window.Launcher.CloseAsync();
+        var synced = Directory.CreateDirectory(Path.Combine(window.Root, "synced")).FullName;
+        // Any variable of this prefix names a synchronized root. Only this test's folder is under it.
+        Environment.SetEnvironmentVariable("OneDriveLarikTest", synced);
+        try
+        {
+            window.Choices.Answers.Enqueue(synced);
+            await window.Launcher.CreateAsync();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OneDriveLarikTest", null);
+        }
+
+        await Assert.That(window.Launcher.Desk).IsNull();
+        await Assert.That(window.Launcher.Message).Contains("synchronized folder").And.Contains("do not sync");
+        await Assert.That(Directory.GetFileSystemEntries(synced)).IsEmpty();
+    }
 }

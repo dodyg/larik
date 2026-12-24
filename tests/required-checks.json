@@ -261,7 +261,8 @@
     "Larik.Tests.U04.LibraryTests.An_image_is_picked_dropped_or_pasted_placed_and_its_uses_shown",
     "Larik.Tests.U04.LibraryTests.Invalid_input_leaves_nothing_behind_and_nothing_is_fetched",
     "Larik.Tests.U04.LibraryTests.A_result_opens_the_right_one_of_two_documents_with_the_same_title",
-    "Larik.Tests.U04.LibraryTests.A_picked_link_shows_in_the_backlinks_and_modules_turn_on_and_off"
+    "Larik.Tests.U04.LibraryTests.A_picked_link_shows_in_the_backlinks_and_modules_turn_on_and_off",
+    "Larik.Tests.U01.BinderTests.A_synchronized_folder_is_refused_with_where_to_go_instead"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
