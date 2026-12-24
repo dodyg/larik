@@ -25,6 +25,9 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
     /// <summary>Opens the form for fields. The argument is true for the paragraph at the cursor.</summary>
     public Action<bool> AddMetadata { get; set; } = _ => { };
 
+    /// <summary>Whether the text is shown formatted beside where it is written.</summary>
+    public bool Previewing { get; set; }
+
     public Action Comment { get; set; } = () => { };
 
     public Action Split { get; set; } = () => { };
@@ -57,7 +60,10 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
             Button("code", Look.Draw(Icon.Code)), Button("link", Look.Draw(Icon.Link)), Gap(),
             Button("bullets", Look.Draw(Icon.Bullets)), Button("numbers", Look.Draw(Icon.Numbers)),
             Button("quote", Look.Draw(Icon.Quote)), Gap(),
-            Kit.Picture(Icon.Tag, "Add metadata", () => AddMetadata(false)))
+            Kit.Picture(Icon.Tag, "Add metadata", () => AddMetadata(false)),
+            new Column { FlexGrow = 1 },
+            new Tooltip($"Show the text formatted, beside where you write ({navigator.Keys["preview"]})", Kit.Press(
+                Name("preview"), () => Run("preview"), Previewing ? ButtonVariant.Primary : ButtonVariant.Outline)))
         {
             Gap = 4,
             Padding = new Edges(4, 12),

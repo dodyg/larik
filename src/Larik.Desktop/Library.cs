@@ -690,16 +690,30 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         return items.Count > 0 ? items : [Kit.Muted("Mermaid blocks of the open document are drawn here. It has none.")];
     }
 
-    private Blob Thumbnail(AssetRecord asset)
+    /// <summary>A small picture of a library image for reading, or null when there is none.</summary>
+    public Blob? Picture(Guid assetId)
+    {
+        if (Workspace.Assets.FirstOrDefault(a => a.AssetId == assetId) is not { Width: > 0, Height: > 0 } asset || Small(asset) is not { } image)
+        {
+            return null;
+        }
+
+        var scale = Math.Min(1.0, 256.0 / Math.Max(asset.Width, asset.Height));
+        return new Image(image, ContentFit.Contain) { Width = asset.Width * scale, Height = asset.Height * scale, FlexShrink = 0 };
+    }
+
+    private Blob Thumbnail(AssetRecord asset) => Small(asset) is { } image
+        ? new Image(image, ContentFit.Contain) { Width = 56, Height = 56, FlexShrink = 0 }
+        : Kit.Muted("(missing)");
+
+    private ImageSource? Small(AssetRecord asset)
     {
         if (!thumbnails.TryGetValue(asset.Digest, out var image))
         {
             thumbnails[asset.Digest] = image = Workspace.Thumbnail(asset) is { } path ? ImageSource.FromFile(path, default, default) : null;
         }
 
-        return image is null
-            ? Kit.Muted("(missing)")
-            : new Image(image, ContentFit.Contain) { Width = 56, Height = 56, FlexShrink = 0 };
+        return image;
     }
 
     private async Task PasteAsync(Window window) => await TakeAsync(await window.Clipboard.ReadAsync(

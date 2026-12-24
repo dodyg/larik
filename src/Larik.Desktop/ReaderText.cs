@@ -48,6 +48,8 @@ internal static class ReaderText
             lines.Add(new(node, map.ToSource(place.Start ?? block.Span.Start), string.Concat(runs.Select(r => r.Text)), false)
             {
                 Runs = runs, Kind = kind, Level = level, Mark = place.Mark, Indent = place.Indent, Quoted = place.Quoted,
+                Image = place.Indent == 0 && !place.Quoted && block is ParagraphBlock { Inline: { } all } && all.FirstChild == all.LastChild
+                    && all.FirstChild is LinkInline { IsImage: true, Url: { } url } ? new Placement(url, "", null, 0, 0, 0).AssetId : null,
             });
 
         void Add(ContainerBlock parent, Place place)

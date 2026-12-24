@@ -292,7 +292,7 @@ internal sealed class ThemeService
 }
 
 /// <summary>What is around the text. Focus mode hides it all and puts it back as it was.</summary>
-internal sealed record PanelLayout(bool Splitting, bool Beside, bool Outlining, bool Binder, bool Header);
+internal sealed record PanelLayout(bool Splitting, bool Beside, bool Outlining, bool Binder, bool Header, bool Previewing = false);
 
 internal sealed class FocusMode
 {

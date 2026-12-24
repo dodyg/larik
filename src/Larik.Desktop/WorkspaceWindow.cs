@@ -29,6 +29,8 @@ internal sealed class WorkspaceWindow : Cell
     private bool boarding;
     private BoardView? board;
     private bool splitting;
+    private bool previewing;
+    private TextPreview? preview;
     private bool beside = true;
     private bool binding = true;
     private bool header = true;
@@ -234,6 +236,7 @@ internal sealed class WorkspaceWindow : Cell
                 desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
             };
             library = new LibraryView(desk);
+            preview = new TextPreview(desk, library, Rebuild);
             revise.Spelling = library.Spelling;
             (reader, continuous) = (new ReaderView(desk), false);
             navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory) { Library = library };
@@ -342,10 +345,20 @@ internal sealed class WorkspaceWindow : Cell
         {
             board?.KeepAll();
             boarding = false;
-            var next = focus.Toggle(new(splitting, beside, outlining, binding, header));
-            (splitting, beside, outlining, binding, header) = (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header);
+            var next = focus.Toggle(new(splitting, beside, outlining, binding, header, previewing));
+            (splitting, beside, outlining, binding, header, previewing) =
+                (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header, next.Previewing);
             // What had the focus may be hidden now, and without a focus no key would lead back.
             desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+        }
+        else if (command == "preview")
+        {
+            // Both take the place beside the text.
+            (previewing, splitting) = (!previewing, false);
+            if (!previewing)
+            {
+                preview!.Stop();
+            }
         }
         else if (themes is not null && command == "typewriter")
         {
@@ -368,6 +381,11 @@ internal sealed class WorkspaceWindow : Cell
     /// <summary>After the caret moves: dim the other paragraphs and keep its line in place.</summary>
     private void Follow(Desk desk)
     {
+        if (previewing)
+        {
+            preview!.FollowCaret();
+        }
+
         if (themes is null || desk.Left is not { } pane)
         {
             return;
@@ -434,7 +452,12 @@ internal sealed class WorkspaceWindow : Cell
             Kit.Picture(Icon.Undo, commands!.UndoName, () => { _ = Kit.Run(desk, commands!.UndoAsync); }),
             Kit.Picture(Icon.Redo, commands!.RedoName, () => { _ = Kit.Run(desk, commands!.RedoAsync); }),
             new Column { FlexGrow = 1 },
-            Kit.Picture(Icon.Columns, "Two views of the document", () => Flip(ref splitting), splitting, !writing),
+            Kit.Picture(Icon.Columns, "Two views of the document", () =>
+            {
+                previewing = false;
+                preview!.Stop();
+                Flip(ref splitting);
+            }, splitting, !writing),
             Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside, !writing),
             Kit.Picture(Icon.Book, reading ? "Use the writing text settings" : "Use the reading text settings", () => Flip(ref reading), reading, !writing || themes is null),
             commands!.View())
@@ -469,14 +492,25 @@ internal sealed class WorkspaceWindow : Cell
             return new Row(view) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0, JustifyContent = JustifyContent.Center };
         }
 
+        Blob Preview()
+        {
+            var profile = themes?.Current.Reading ?? Appearance.Default.Reading;
+            return new Column(preview!.View(profile, Themes.Families(Themes.Family(profile.Font, FontChoices.Installed), serif: true)))
+            {
+                FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0, AccessibilityName = "Preview",
+            };
+        }
+
+        var two = splitting || previewing;
+        formats!.Previewing = previewing;
         // A mounted editor cannot move to another parent, so one view is a split with nothing beside it.
         return new Column(header ? formats!.View() : new Column(), new SplitPane
         {
             First = Page(desk.Left!),
-            Second = splitting ? Page(desk.Right!) : new Column(),
-            Value = splitting ? split : 1,
-            Disabled = !splitting,
-            DividerStyle = splitting ? null! : new Style { Display = Display.None },
+            Second = previewing ? Preview() : splitting ? Page(desk.Right!) : new Column(),
+            Value = two ? split : 1,
+            Disabled = !two,
+            DividerStyle = two ? null! : new Style { Display = Display.None },
             AccessibilityName = "Width of the two views",
             OnChange = value =>
             {

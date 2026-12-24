@@ -26,6 +26,7 @@ internal static class UiText
         ["focusMode"] = ("Focus mode", "وضع التركيز", "Mode fokus"),
         ["typewriter"] = ("Typewriter scrolling", "تمرير الآلة الكاتبة", "Gulir mesin tik"),
         ["paragraphFocus"] = ("Paragraph focus", "التركيز على الفقرة", "Fokus paragraf"),
+        ["preview"] = ("Preview", "معاينة", "Pratinjau"),
         ["shortcuts"] = ("Shortcuts", "الاختصارات", "Pintasan"),
         ["findText"] = ("Find in the text", "البحث في النص", "Cari dalam teks"),
         ["documents"] = ("Documents", "المستندات", "Dokumen"),

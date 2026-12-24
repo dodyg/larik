@@ -24,6 +24,9 @@ internal sealed record ReaderLine(Guid NodeId, int Start, string Text, bool Boun
     public int Indent { get; init; }
 
     public bool Quoted { get; init; }
+
+    /// <summary>The library image that is all of this paragraph.</summary>
+    public Guid? Image { get; init; }
 }
 
 /// <summary>

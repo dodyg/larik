@@ -97,3 +97,11 @@ Tried in a live window: opening from the list, a missing project, and ten entrie
 - A document with many footnotes and directives is still read in full for some directives, and was not timed.
 - A stored personal shortcut that equals a new default is passed over without a message.
 - Screen readers, right-to-left text, input methods, native publish and win-x64.
+
+## Preview
+
+2026-12-25. A Preview button over the text, Ctrl+Shift+M and the command search show the open document formatted beside where it is written, with the drawing that Read uses. The editor itself stays plain. The preview leaves out private fields, follows typing after 0.15 s, keeps to the paragraph of the caret, and a press on a paragraph puts the caret there. It takes the place of the second view; focus mode hides it and brings it back. Library images that stand alone in a paragraph are shown as small pictures.
+
+Run: U05 65/65, R07, R08, R09. Tried in a live window on a disposable project with real keys and clicks. With 3,000 paragraphs, 360,000 characters, the longest pause while typing was 80 ms with the preview and 74 ms without, managed Release build on ARM64. Full checks, proofs, native publish, x64, CI: not run.
+
+Not met: Mermaid diagrams are shown as their code (the Library column draws them), images inside a line or from outside the library as their description, links do not open, text in the preview cannot be selected.

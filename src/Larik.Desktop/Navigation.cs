@@ -39,6 +39,7 @@ internal sealed class Keymap
         ("quickOpen", "Ctrl+P"), ("findText", "Ctrl+F"), ("commandSearch", "Ctrl+Shift+P"), ("gotoLine", "Ctrl+G"), ("headings", "Ctrl+H"),
         ("bookmark", "Ctrl+D"), ("back", "Ctrl+Alt+Left"), ("forward", "Ctrl+Alt+Right"), ("lastEdit", "Ctrl+E"),
         ("recent", "Ctrl+R"), ("pin", "Ctrl+Shift+D"), ("focusMode", "F11"), ("typewriter", "F12"), ("paragraphFocus", "F4"),
+        ("preview", "Ctrl+Shift+M"),
         ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"),
         ("heading1", "Ctrl+1"), ("heading2", "Ctrl+2"), ("heading3", "Ctrl+3"),
         ("bullets", "Ctrl+Shift+8"), ("numbers", "Ctrl+Shift+7"), ("quote", "Ctrl+Shift+9"),
@@ -498,7 +499,7 @@ internal sealed class Navigator
         ];
     }
 
-    private static string Group(string command) => command is "focusMode" or "typewriter" or "paragraphFocus" ? "view"
+    private static string Group(string command) => command is "focusMode" or "typewriter" or "paragraphFocus" or "preview" ? "view"
         : Formats.Find(command) is null ? "goTo" : "format";
 
     private Entry Document(Guid id, string group) =>
