@@ -112,7 +112,7 @@ public static partial class ProjectArchive
                 Project.Fork(staging, Guid.NewGuid(), location);
             }
 
-            Project.MarkCopy(Path.Combine(staging, "project.sqlite"), Guid.NewGuid());
+            Project.MarkCopy(staging, Guid.NewGuid());
         }, reached);
     }
 

@@ -10,19 +10,19 @@ namespace Larik.Storage;
 /// <summary>What tells one physical copy of a project from another.</summary>
 public sealed partial class Project
 {
+    private const string CopyFile = "copy.id";
+
     /// <summary>
     /// Empty for the copy a project was created in. A restore sets a new one, so that the device
-    /// gives that copy its own replica identity.
+    /// gives that copy its own replica identity. It is a file of its own, which no archive holds, so
+    /// that the restored files stay exactly those of the inventory.
     /// </summary>
     public Guid CopyId
     {
         get
         {
-            lock (gate)
-            {
-                using var command = Command("SELECT value FROM meta WHERE key = 'copy_id'");
-                return command.ExecuteScalar() is string value ? Guid.Parse(value) : Guid.Empty;
-            }
+            var path = Path.Combine(directory, CopyFile);
+            return File.Exists(path) && Guid.TryParse(File.ReadAllText(path), out var id) ? id : Guid.Empty;
         }
     }
 
@@ -38,11 +38,8 @@ public sealed partial class Project
         }
     }
 
-    internal static void MarkCopy(string database, Guid copyId)
-    {
-        using var connection = Connect(database, SqliteOpenMode.ReadWrite);
-        Run(connection, "INSERT OR REPLACE INTO meta VALUES ('copy_id', $id)", ("$id", copyId.ToString("D")));
-    }
+    internal static void MarkCopy(string directory, Guid copyId) => StorageFiles.WriteDurably(
+        Path.Combine(directory, CopyFile), Encoding.ASCII.GetBytes(copyId.ToString("D")));
 
     /// <summary>
     /// Turns a staged copy into another project: the same documents and IDs within it, one checkpoint

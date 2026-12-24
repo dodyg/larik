@@ -7,3 +7,5 @@ Date: 2026-12-24. Built on D07. Windows 11 ARM64. Synthetic data. Started at the
 Run: the 9 D08 tests and the 9 D07 tests (preferences changed). Not run: the P05, D02 and D03 tests, which also use the changed archive code, the rest of the suite, full checks, native builds, CI. Run those first when a full run is asked for.
 
 Limits: there are no queued external actions in the schema yet, so there is nothing to strip; a restored copy has no connection to resume. No screen shows backup status, and nothing calls the daily backup on a schedule yet. A second machine was not used.
+
+PR 8 CI found that the copy ID written into the restored database broke the P05 guarantee that restored files match the inventory. It now lives in `copy.id` beside the database. P05, D02, D03, D07, D08, D12 and D14 tests pass after the change.
