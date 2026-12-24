@@ -142,7 +142,11 @@ public sealed class PluginTests
         await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(2));
         await heard.Task.WaitAsync(TimeSpan.FromSeconds(5));
         release.Set();
-        await Assert.That(host.Failures.Any(f => f.ModuleId == "dev.larik.bad" && f.Category == "listener")).IsTrue();
+
+        // Each module listens on its own task, so the good one can hear before the bad one has thrown.
+        var recorded = () => host.Failures.Any(f => f.ModuleId == "dev.larik.bad" && f.Category == "listener");
+        SpinWait.SpinUntil(recorded, TimeSpan.FromSeconds(5));
+        await Assert.That(recorded()).IsTrue();
     }
 
     [Test]
