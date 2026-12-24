@@ -239,7 +239,12 @@
     "Larik.Tests.O10.LinkAndDraftTests.Links_follow_the_item_through_rename_split_Trash_and_restore",
     "Larik.Tests.O10.LinkAndDraftTests.Restoring_a_draft_gives_back_the_exact_text_and_keeps_the_replaced_one",
     "Larik.Tests.O10.LinkAndDraftTests.Chosen_changes_are_applied_together_and_a_stale_comparison_is_refused",
-    "Larik.Tests.O10.LinkAndDraftTests.A_draft_protects_its_image_and_purge_takes_drafts_along"
+    "Larik.Tests.O10.LinkAndDraftTests.A_draft_protects_its_image_and_purge_takes_drafts_along",
+    "Larik.Tests.O11.ModuleTests.Reading_time_follows_the_current_scene_and_goes_when_disabled",
+    "Larik.Tests.O11.ModuleTests.A_disabled_view_leaves_editable_Markdown_and_module_data_stays",
+    "Larik.Tests.O11.ModuleTests.An_exporter_gets_only_what_may_be_published",
+    "Larik.Tests.O11.ModuleTests.Syntax_without_support_stops_before_the_exporter",
+    "Larik.Tests.O11.ModuleTests.A_cancelled_import_changes_nothing_and_an_accepted_one_adds_documents"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

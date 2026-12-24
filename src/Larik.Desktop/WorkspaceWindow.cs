@@ -82,7 +82,17 @@ internal sealed class WorkspaceWindow(Workspace workspace) : Cell
                 BorderRadius = 6,
             })
             .ToArray();
-        var state = document is { } open ? workspace.Status(open).ToString() : "";
+        var state = document is { } open
+            ? string.Join("  ", [workspace.Status(open).ToString(), .. workspace.ModuleStatus(open)])
+            : "";
+        var timing = workspace.Modules.Active.Contains(ReadingTimeModule.Id);
+        var readingTime = new Button(
+            () => ToggleReadingTime(timing),
+            new Text(timing ? "Hide reading time" : "Reading time") { Color = theme.Body })
+        {
+            Padding = 8,
+            BorderRadius = 6,
+        };
         return new Column(
             new Row([new Button(
                 () =>
@@ -90,7 +100,7 @@ internal sealed class WorkspaceWindow(Workspace workspace) : Cell
                     outlining = !outlining;
                     Rebuild();
                 },
-                new Text(outlining ? "Editor" : "Outline") { Color = theme.Body }) { Padding = 8, BorderRadius = 6 }, .. names])
+                new Text(outlining ? "Editor" : "Outline") { Color = theme.Body }) { Padding = 8, BorderRadius = 6 }, readingTime, .. names])
             {
                 Gap = 8,
                 Padding = 8,
@@ -116,6 +126,16 @@ internal sealed class WorkspaceWindow(Workspace workspace) : Cell
             Height = Length.Percent(100),
             BackgroundColor = theme.Canvas,
         };
+    }
+
+    /// <summary>The bundled modules finish at once, so waiting here does not stall the window.</summary>
+    private void ToggleReadingTime(bool on)
+    {
+        var change = on
+            ? workspace.Modules.DisableAsync(ReadingTimeModule.Id)
+            : workspace.Modules.ActivateAsync(new ReadingTimeModule());
+        change.Wait(TimeSpan.FromSeconds(1));
+        Rebuild();
     }
 
     private void Select(Guid documentId)

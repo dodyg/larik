@@ -21,6 +21,8 @@
     <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
     <ProjectReference Include="..\Larik.Editor\Larik.Editor.csproj" />
     <ProjectReference Include="..\Larik.Markdown\Larik.Markdown.csproj" />
+    <ProjectReference Include="..\Larik.Plugin.Abstractions\Larik.Plugin.Abstractions.csproj" />
+    <ProjectReference Include="..\Larik.Plugin.Hosting\Larik.Plugin.Hosting.csproj" />
     <ProjectReference Include="..\Larik.Publishing\Larik.Publishing.csproj" />
     <ProjectReference Include="..\Larik.Reactive\Larik.Reactive.csproj" />
     <ProjectReference Include="..\Larik.Search\Larik.Search.csproj" />

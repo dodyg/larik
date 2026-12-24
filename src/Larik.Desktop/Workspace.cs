@@ -8,6 +8,7 @@ using Larik.Contracts;
 using Larik.Core;
 using Larik.Editor;
 using Larik.Markdown;
+using Larik.Plugin.Hosting;
 using Larik.Publishing;
 using Larik.Search;
 using Larik.Reactive;
@@ -151,6 +152,102 @@ internal sealed class Workspace : IDisposable
     }
 
     private readonly Links links = new();
+    private PluginHost? modules;
+
+    /// <summary>The modules of this opening of the project. Their data stays in it when they are off.</summary>
+    public PluginHost Modules => modules ??= new PluginHost(project, safeMode: false);
+
+    /// <summary>What the active modules say about a document, in ID order.</summary>
+    public IReadOnlyList<string> ModuleStatus(Guid documentId)
+    {
+        var words = counts.Of(documentId, Current(documentId)).Body;
+        return [.. Modules.Statuses.Select(status => Modules.Run(status.Id, () => status.Text(words), "unavailable"))];
+    }
+
+    /// <summary>The document as a view shows it, or its Markdown when the view is off or fails.</summary>
+    public string ViewOf(Guid documentId, string viewId)
+    {
+        var source = Current(documentId);
+        return Modules.Views.FirstOrDefault(v => v.Id == viewId) is { } view
+            ? Modules.Run(view.Id, () => view.Render(source), source)
+            : source;
+    }
+
+    /// <summary>
+    /// Gives an exporter the compiled manuscript and nothing else: no excluded items, Research, Trash,
+    /// private metadata or comments. Stops, without calling it, when the compiler cannot vouch for
+    /// everything in the text.
+    /// </summary>
+    public async Task<(byte[]? Output, string? Problem)> ExportWithAsync(string exporterId, IReadOnlySet<Guid> excluded)
+    {
+        if (Modules.Exporters.FirstOrDefault(e => e.Id == exporterId) is not { } exporter)
+        {
+            return (null, "The exporter is not available. Its module may be turned off.");
+        }
+
+        if (!await saves.FlushAllAsync())
+        {
+            return (null, "Some changes are not saved, so the export would miss them.");
+        }
+
+        var compiled = Publisher.CompileMarkdown(Publication(excluded));
+        if (compiled.Publication is not { } publication)
+        {
+            return (null, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
+        }
+
+        if (Placements.Find(publication.Markdown).Any(p => p.AssetId is not null || p.Url.StartsWith(Placement.Scheme, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (null, "The manuscript has images from the library, which an exporter cannot be given yet.");
+        }
+
+        var output = Modules.Run(exporter.Id, () => exporter.Export(publication.Markdown), null!);
+        return output is null ? (null, "The exporter failed.") : (output, null);
+    }
+
+    /// <summary>Reads a file with an importer. Nothing changes; drop the result to cancel.</summary>
+    public StagedImport StageImport(string importerId, byte[] bytes)
+    {
+        if (Modules.Importers.FirstOrDefault(i => i.Id == importerId) is not { } importer)
+        {
+            return new(importerId, [], "The importer is not available. Its module may be turned off.");
+        }
+
+        var documents = bytes.Length > ImportLimits.Bytes ? null : Modules.Run(importer.Id, () => importer.Read(bytes), null!);
+        var problem = documents is null ? "The file could not be read." : ImportLimits.Refusal(documents);
+        return new(importerId, problem is null ? [.. documents!] : [], problem);
+    }
+
+    /// <summary>Adds the staged documents through the host's own commands.</summary>
+    public async Task<Rejection> ApplyImportAsync(StagedImport staged)
+    {
+        if (staged.Problem is not null || Modules.Importers.All(i => i.Id != staged.ImporterId))
+        {
+            return Rejection.NotConfirmed;
+        }
+
+        foreach (var document in staged.Documents)
+        {
+            var id = CreateDocument(document.Title);
+            Replace(id, document.Markdown);
+        }
+
+        return await saves.FlushAllAsync() ? Rejection.None : Rejection.StaleRevision;
+    }
+
+    private PublicationRequest Publication(IReadOnlySet<Guid> excluded)
+    {
+        var left = Nodes.Where(node => node.Details?.Excluded == true).Select(node => node.NodeId).Concat(excluded).ToHashSet();
+        var sections = Compiling.Order(Nodes, session.State.RootId, left)
+            .Select(item => new Section(
+                item.NodeId,
+                item.Kind == NodeKinds.Folder ? item.Title : null,
+                Math.Min(item.Level, 6),
+                Engine.Source(session.State, item.NodeId)))
+            .Where(section => section.Heading is not null || !string.IsNullOrWhiteSpace(section.Source))
+            .ToList();
+        return new(sections, Style: "", Sources: "[]");
+    }
 
     private Dictionary<Guid, string> Typed() => Nodes
         .Where(n => n.Kind == NodeKinds.Document)
@@ -410,16 +507,7 @@ internal sealed class Workspace : IDisposable
             return new(ExportOutcome.Failed, "Some changes are not saved, so the export would miss them.");
         }
 
-        var left = Nodes.Where(node => node.Details?.Excluded == true).Select(node => node.NodeId).Concat(excluded).ToHashSet();
-        var sections = Compiling.Order(Nodes, session.State.RootId, left)
-            .Select(item => new Section(
-                item.NodeId,
-                item.Kind == NodeKinds.Folder ? item.Title : null,
-                Math.Min(item.Level, 6),
-                Engine.Source(session.State, item.NodeId)))
-            .Where(section => section.Heading is not null || !string.IsNullOrWhiteSpace(section.Source))
-            .ToList();
-        var compiled = Publisher.CompileMarkdown(new PublicationRequest(sections, Style: "", Sources: "[]"));
+        var compiled = Publisher.CompileMarkdown(Publication(excluded));
         return compiled.Publication is { } publication
             ? MarkdownExport.Write(path, publication.Markdown, confirmedReplace)
             : new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
@@ -477,6 +565,8 @@ internal sealed class Workspace : IDisposable
     /// <summary>Releases the project without saving. <see cref="CloseAsync"/> is the way to close.</summary>
     public void Dispose()
     {
+        // Modules end before the project they read and write.
+        modules?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(10));
         if (closed)
         {
             return;
@@ -515,9 +605,9 @@ internal sealed class Workspace : IDisposable
     private Guid Add(Guid parent, string kind, string title)
     {
         var node = Guid.NewGuid();
-        var rejection = session.Execute(new CreateNodeCommand(
+        var rejection = session.BetweenSaves(() => session.Execute(new CreateNodeCommand(
             ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
-            services.Time.GetUtcNow(), session.State.Version, node, parent, kind, title));
+            services.Time.GetUtcNow(), session.State.Version, node, parent, kind, title)));
         return rejection == Rejection.None ? node : throw new InvalidOperationException($"Not created: {rejection}.");
     }
 
