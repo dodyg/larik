@@ -82,6 +82,8 @@ public sealed class LibraryTests
         var chapter = window.Node("Chapter 1");
         var twin = window.Workspace.AddItem(chapter, NodeKinds.Document, "Scene 1").Node;
         window.Workspace.Replace(twin, "Before the lighthouse stood.");
+        // A document that is not open has its new text only once it is saved.
+        await window.Workspace.FlushAsync();
 
         library.Query = "lighthouse";
         library.Search();
