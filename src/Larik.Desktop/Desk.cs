@@ -28,6 +28,7 @@ internal sealed class Desk
     {
         (Workspace, Picker) = (workspace, picker);
         Folds = new(() => Changed?.Invoke());
+        Actions = new(this);
         Selected = workspace.LastDocument;
         Refresh();
     }
@@ -75,6 +76,9 @@ internal sealed class Desk
 
     /// <summary>Which groups of the side column are open.</summary>
     public Folds Folds { get; }
+
+    /// <summary>What modules add to the menus, and the proposal waiting for an answer.</summary>
+    public ModuleActions Actions { get; }
 
     /// <summary>What a view holds open for this project, released when it closes.</summary>
     public List<IDisposable> Owned { get; } = [];
@@ -207,6 +211,11 @@ internal sealed class Desk
             }
         }
 
+        if (next is { } arrived && Document != arrived)
+        {
+            Workspace.TellSelected(arrived);
+        }
+
         Document = next;
         Selected ??= next;
         Changed?.Invoke();
@@ -224,6 +233,9 @@ internal sealed class Desk
         Rejection.ParentNotWritable => "Nothing can be put there.",
         Rejection.InvalidText => "That text cannot be used. A title is one short line and not empty.",
         Rejection.StaleRevision or Rejection.StaleVersion => "The text changed or could not be saved. Try again.",
+        Rejection.LinksWouldBreak => "A link points to a place in it, and that link would break.",
+        Rejection.MetadataWouldMove => "That would expose, change or detach private metadata.",
+        Rejection.ChangedSince => "Part of it changed since. Nothing was altered.",
         _ => $"Not done: {rejection}.",
     };
 }

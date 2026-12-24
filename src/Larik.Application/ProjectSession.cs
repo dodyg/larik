@@ -52,6 +52,24 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(ImportCommand command) => Commit(Engine.Decide(State, command, role));
 
+    /// <summary>Makes every change or none. Refuses what would expose or detach private Markdown.</summary>
+    public Rejection Execute(ApplyChangesCommand command) =>
+        Structuring.CheckChanges(State, command.Changes) is var rejection and not Rejection.None
+            ? rejection
+            : Commit(Engine.Decide(State, command, role));
+
+    /// <summary>What the project would be after the changes. Nothing is written.</summary>
+    public (Rejection Rejection, ProjectState After) Preview(ApplyChangesCommand command)
+    {
+        if (Structuring.CheckChanges(State, command.Changes) is var refused and not Rejection.None)
+        {
+            return (refused, State);
+        }
+
+        var decision = Engine.Decide(State, command, role);
+        return decision.Accepted ? (Rejection.None, Engine.Apply(State, decision.Batch).State) : (decision.Rejection, State);
+    }
+
     public Rejection Execute(OpenThreadCommand command) => Commit(Engine.Decide(State, command, role));
 
     public Rejection Execute(ReplyCommand command) => Commit(Engine.Decide(State, command, role));

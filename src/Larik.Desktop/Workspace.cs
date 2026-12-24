@@ -8,6 +8,7 @@ using Larik.Contracts;
 using Larik.Core;
 using Larik.Editor;
 using Larik.Markdown;
+using Larik.Plugin.Abstractions;
 using Larik.Plugin.Hosting;
 using Larik.Publishing;
 using Larik.Search;
@@ -151,6 +152,11 @@ internal sealed partial class Workspace : IDisposable
         Watch(documentId, opened.Buffer);
         var caret = new TextPosition(Math.Clamp(preferences.Carets.GetValueOrDefault(documentId), 0, opened.Buffer.Text.Length));
         opened.Controller.Selection = new TextSelection(caret, caret);
+        if (!shown.Contains(documentId))
+        {
+            Tell(PluginEvents.DocumentOpened, documentId);
+        }
+
         (panes[pane], shown[pane]) = (opened, documentId);
         preferences = preferences with { LastDocument = documentId };
         return opened;
@@ -684,6 +690,7 @@ internal sealed partial class Workspace : IDisposable
     /// <summary>Closes the panes of a document and gives it a buffer with this text, if it had one.</summary>
     private EditorBuffer? Rebind(Guid documentId, string text)
     {
+        Tell(PluginEvents.DocumentChanged, documentId);
         for (var pane = 0; pane < panes.Length; pane++)
         {
             if (shown[pane] == documentId)
@@ -721,6 +728,7 @@ internal sealed partial class Workspace : IDisposable
                 var generation = Next(documentId);
                 latest[documentId] = (generation, buffer, buffer.Version);
                 saves.Edited(documentId, generation, () => buffer.Text);
+                Tell(PluginEvents.DocumentChanged, documentId);
             };
         }
     }
@@ -736,6 +744,7 @@ internal sealed partial class Workspace : IDisposable
         }
 
         Saved?.Invoke(documentId, generation);
+        Tell(PluginEvents.DocumentSaved, documentId);
     }
 
     /// <summary>Keyed by where the project is, so a restored copy gets its own replica identity.</summary>

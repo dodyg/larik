@@ -107,6 +107,10 @@ internal sealed class Keymap
         return null;
     }
 
+    /// <summary>Whether a module may use it: nothing here does, and it does not get in the way of typing.</summary>
+    public bool Free(Chord chord) => !Reserved.ContainsKey(chord.ToString()) && !chords.ContainsValue(chord)
+        && (chord.Ctrl || chord.Alt || chord.Key is >= Goo.Key.F1 and <= Goo.Key.F25);
+
     public string? Match(Goo.Key key, bool ctrl, bool shift, bool alt)
     {
         var pressed = new Chord(key, ctrl, shift, alt);
@@ -485,7 +489,8 @@ internal sealed class Navigator
             "findText" => [],
             _ => Keymap.Commands.Where(c => c != "commandSearch")
                 .Select(c => new Entry(UiText.Get(Locale, c), () => Run(c), "", Keys[c].ToString(), UiText.Get(Locale, Group(c))))
-                .GroupBy(e => e.Group).SelectMany(g => g),
+                .GroupBy(e => e.Group).SelectMany(g => g)
+                .Concat(desk.Actions.Entries()),
         };
         return
         [

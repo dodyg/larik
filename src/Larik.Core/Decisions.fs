@@ -485,40 +485,6 @@ let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: Pu
             accept shared header purged [||]
     | rejection -> Error rejection
 
-/// Undo and redo are new batches: a marker and the one event that reverses or repeats the action.
-let decideHistory
-    (shared: Shared)
-    (header: Header)
-    (role: ActorRole)
-    (redo: bool)
-    (actionId: Guid)
-    (confirmed: bool)
-    =
-    match admit shared header (Rules.mayEdit role) with
-    | Rejection.None ->
-        match Undo.find shared redo actionId with
-        | None -> Error Rejection.UnknownAction
-        | Some action ->
-            match Undo.compensation shared redo action header.OperationId header.Timestamp with
-            | Error rejection -> Error rejection
-            | Ok(:? NodeMoved as moved) when
-                not confirmed && Tree.leavesResearch shared moved.NodeId moved.ParentId
-                ->
-                Error Rejection.NotConfirmed
-            | Ok change ->
-                let marker: ProjectEvent =
-                    if redo then ActionRedone actionId else ActionUndone actionId
-
-                let bases =
-                    match change with
-                    | :? DocumentsMerged
-                    | :? DocumentsUnmerged -> [| currentRevision shared action.NodeId |]
-                    | _ -> [||]
-
-                accept shared header marker bases
-                |> Result.map (fun batch -> batch |> withEvents [| marker; change |])
-    | rejection -> Error rejection
-
 let private isAt (shared: Shared) (id: Guid) (parent: Guid) (position: int) =
     match shared.Nodes.TryFind id with
     | Some node -> node.ParentId = parent && node.Position = position
@@ -649,24 +615,132 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
     | :? DocumentsUnmerged as parted when schema > 1 -> unmerge shared bases parted
     | _ -> Error Rejection.UnknownEvent
 
+/// Revision IDs for the texts that one operation changes, the same whenever they are worked out again.
+let private derived (operation: Guid) (index: int) =
+    let bytes = Array.append (operation.ToByteArray()) (BitConverter.GetBytes index)
+
+    // The byte order of a number must not depend on the machine.
+    if not BitConverter.IsLittleEndian then
+        Array.Reverse(bytes, 16, 4)
+
+    Guid(ReadOnlySpan(Security.Cryptography.SHA256.HashData bytes, 0, 16))
+
+/// Takes an action back or forward again, a group part by part: the events, their base revisions and
+/// the state after them.
+let private compensated (shared: Shared) (redo: bool) (action: HistoryAction) (operation: Guid) (at: DateTimeOffset) =
+    let parts =
+        match action.Change with
+        | Grouped parts -> if redo then parts else List.rev parts
+        | _ -> [ action ]
+
+    let step result (index: int, part: HistoryAction) =
+        result
+        |> Result.bind (fun (current, events, bases) ->
+            let revision = if index = 0 then operation else derived operation index
+
+            Undo.compensation current redo part revision at
+            |> Result.bind (fun event ->
+                let known =
+                    match event with
+                    | :? DocumentsMerged
+                    | :? DocumentsUnmerged
+                    | :? BodyEdited -> [ currentRevision current part.NodeId ]
+                    | _ -> []
+
+                evolve ContractVersion.Current (current, known) event
+                |> Result.map (fun (next, _) ->
+                    Undo.settlePart (Review.follow current next event) redo part, event :: events, List.rev known @ bases)))
+
+    List.indexed parts
+    |> List.fold step (Ok(shared, [], []))
+    |> Result.map (fun (next, events, bases) -> Undo.settle next redo action, List.rev events, List.rev bases)
+
+/// Why an action cannot be compensated now, with a revision ID that no text has.
+let obstacle (shared: Shared) (redo: bool) (action: HistoryAction) =
+    match compensated shared redo action (derived action.Id Int32.MinValue) DateTimeOffset.UnixEpoch with
+    | Ok _ -> Rejection.None
+    | Error rejection -> rejection
+
+/// Undo and redo are new batches: a marker and the events that reverse or repeat the action.
+let decideHistory
+    (shared: Shared)
+    (header: Header)
+    (role: ActorRole)
+    (redo: bool)
+    (actionId: Guid)
+    (confirmed: bool)
+    =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Undo.find shared redo actionId with
+        | None -> Error Rejection.UnknownAction
+        | Some action ->
+            compensated shared redo action header.OperationId header.Timestamp
+            |> Result.bind (fun (_, events, bases) ->
+                let exposes (event: ProjectEvent) =
+                    match event with
+                    | :? NodeMoved as moved -> Tree.leavesResearch shared moved.NodeId moved.ParentId
+                    | _ -> false
+
+                if not confirmed && List.exists exposes events then
+                    Error Rejection.NotConfirmed
+                else
+                    let marker: ProjectEvent =
+                        if redo then ActionRedone actionId else ActionUndone actionId
+
+                    accept shared header marker (Array.ofList bases)
+                    |> Result.map (withEvents (Array.ofList (marker :: events))))
+    | rejection -> Error rejection
+
+let private sameEvent (expected: ProjectEvent) (actual: ProjectEvent) =
+    match expected, actual with
+    // A list in a record is compared by reference.
+    | (:? BodyEdited as a), (:? BodyEdited as b) ->
+        a.NodeId = b.NodeId
+        && a.RevisionId = b.RevisionId
+        && a.Sha256 = b.Sha256
+        && Seq.length a.Replacements = Seq.length b.Replacements
+        && Seq.forall2 (fun (x: TextReplacement) (y: TextReplacement) -> x.Equals y) a.Replacements b.Replacements
+    | _ -> expected.Equals actual
+
 /// An undo or redo batch must hold exactly what the history calls for.
 let private replayHistory (shared: Shared) (batch: EventBatch) (redo: bool) (actionId: Guid) =
+    let found =
+        match batch.BaseRevisionIds with
+        | null -> []
+        | ids -> List.ofSeq ids
+
     match Undo.find shared redo actionId with
-    | _ when batch.Events.Count <> 2 -> Error Rejection.UnknownEvent
     | None -> Error Rejection.UnknownAction
     | Some action ->
-        match Undo.compensation shared redo action batch.OperationId batch.Timestamp with
-        | Ok expected when expected.Equals(batch.Events[1]) ->
-            let bases =
-                match batch.BaseRevisionIds with
-                | null -> []
-                | ids -> List.ofSeq ids
-
-            evolve batch.SchemaVersion (shared, bases) batch.Events[1]
-            |> Result.map (fun (next, unused) ->
-                Undo.settle (Review.follow shared next batch.Events[1]) redo action, unused)
-        | Ok _ -> Error Rejection.StaleRevision
+        match compensated shared redo action batch.OperationId batch.Timestamp with
         | Error rejection -> Error rejection
+        | Ok(_, events, _) when batch.Events.Count <> events.Length + 1 -> Error Rejection.UnknownEvent
+        | Ok(next, events, bases) when
+            bases = found && Seq.forall2 sameEvent events (Seq.skip 1 batch.Events)
+            ->
+            Ok(next, [])
+        | Ok _ -> Error Rejection.StaleRevision
+
+/// A group is one action, whose parts are its events.
+let private applyGroup (shared: Shared) (batch: EventBatch) (title: string) (bases: Guid list) =
+    let step result event =
+        result
+        |> Result.bind (fun (current, rest, parts) ->
+            evolve batch.SchemaVersion (current, rest) event
+            |> Result.bind (fun (next, unused) ->
+                match Undo.part current next batch.OperationId event with
+                | Some part -> Ok(Undo.stampPart (Review.follow current next event) part, unused, part :: parts)
+                | None -> Error Rejection.UnknownEvent))
+
+    if batch.Events.Count < 2 then
+        Error Rejection.UnknownEvent
+    elif not (isWellFormed title) || String.IsNullOrWhiteSpace title then
+        Error Rejection.InvalidText
+    else
+        Seq.skip 1 batch.Events
+        |> Seq.fold step (Ok(shared, bases, []))
+        |> Result.map (fun (next, unused, parts) -> Undo.group next batch.OperationId title (List.rev parts), unused)
 
 /// Applies a whole batch or nothing. Never runs command handlers or checks permissions.
 let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
@@ -713,6 +787,7 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
         match batch.Events[0] with
         | :? ActionUndone as undone when schema > 1 -> replayHistory shared batch false undone.ActionId
         | :? ActionRedone as redone when schema > 1 -> replayHistory shared batch true redone.ActionId
+        | :? ChangesApplied as changes when schema > 1 -> applyGroup shared batch changes.Title bases
         | _ ->
             batch.Events
             |> Seq.fold (fun result event -> Result.bind (fun current -> step current event) result) (Ok(shared, bases))
@@ -784,6 +859,96 @@ let decideImport (shared: Shared) (header: Header) (role: ActorRole) (command: I
             )
 
         apply shared batch |> Result.map (fun _ -> batch)
+    | rejection -> Error rejection
+
+/// Cuts at the middle one first and then each half, so that a long text is not copied once per part.
+let rec private cuts (nodeId: Guid) (start: int) (parts: SplitPart list) =
+    match parts with
+    | [] -> []
+    | _ ->
+        let before, rest = List.splitAt (parts.Length / 2) parts
+        let middle = rest.Head
+
+        (nodeId, middle.Offset - start, middle)
+        :: cuts nodeId start before
+        @ cuts middle.NodeId middle.Offset rest.Tail
+
+/// Several changes as one batch, each decided by the rules of the single command against what the
+/// ones before it left. The batch is applied here, so it is accepted whole or not at all.
+let decideChanges (shared: Shared) (header: Header) (role: ActorRole) (command: ApplyChangesCommand) =
+    let mutable revisions = 0
+
+    let revision () =
+        revisions <- revisions + 1
+        derived header.OperationId revisions
+
+    let schema, operation, project = header.Schema, header.OperationId, header.ProjectId
+    let actor, replica, time, version = header.ActorId, header.ReplicaId, header.Timestamp, header.ExpectedVersion
+
+    let expand (change: ProjectChange) : (Shared -> Result<EventBatch, Rejection>) list =
+        match change with
+        | :? AddItemChange as add ->
+            [ fun current ->
+                  decideNode current header role (
+                      CreateNodeCommand(
+                          schema, operation, project, actor, replica, time, version, add.NodeId, add.ParentId, add.NodeKind,
+                          add.Title)) ]
+        | :? SplitDocumentChange as cut ->
+            [ for nodeId, offset, part in cuts cut.NodeId 0 (List.ofSeq cut.Parts) ->
+                  fun current ->
+                      decideSplit current header role (
+                          SplitCommand(
+                              schema, operation, project, actor, replica, time, version, nodeId, offset, part.NodeId,
+                              part.Title, revision (), revision (), currentRevision current nodeId)) ]
+        | :? ReplaceTextChange as text ->
+            [ fun current ->
+                  decideBody current header role (
+                      ReplaceBodyCommand(
+                          schema, operation, project, actor, replica, time, version, text.NodeId, text.Source, revision (),
+                          currentRevision current text.NodeId)) ]
+        | :? RenameItemChange as rename ->
+            [ fun current ->
+                  decideRename current header role (
+                      RenameNodeCommand(
+                          schema, operation, project, actor, replica, time, version, rename.NodeId, rename.Title)) ]
+        | :? MoveItemChange as move ->
+            [ fun current ->
+                  decideMove current header role (
+                      MoveNodeCommand(
+                          schema, operation, project, actor, replica, time, version, move.NodeId, move.ParentId,
+                          move.Position, command.ConfirmedForPublication)) ]
+        | :? TrashItemChange as trash ->
+            [ fun current ->
+                  decideTrash current header role (
+                      TrashNodeCommand(schema, operation, project, actor, replica, time, version, trash.NodeId)) ]
+        | _ -> [ fun _ -> Error Rejection.UnknownEvent ]
+
+    let step result decide =
+        result
+        |> Result.bind (fun (current, events, bases) ->
+            decide current
+            |> Result.bind (fun (batch: EventBatch) ->
+                let event = batch.Events[0]
+
+                let known =
+                    match batch.BaseRevisionIds with
+                    | null -> []
+                    | ids -> List.ofSeq ids
+
+                evolve header.Schema (current, known) event
+                |> Result.map (fun (next, _) -> next, event :: events, List.rev known @ bases)))
+
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        command.Changes
+        |> Seq.collect expand
+        |> Seq.fold step (Ok(shared, [], []))
+        |> Result.bind (fun (_, events, bases) ->
+            let marker: ProjectEvent = ChangesApplied command.Title
+
+            accept shared header marker (Array.ofList (List.rev bases))
+            |> Result.map (withEvents (Array.ofList (marker :: List.rev events))))
+        |> Result.bind (fun batch -> apply shared batch |> Result.map (fun _ -> batch))
     | rejection -> Error rejection
 
 /// Adds or changes sources, all of them or none.

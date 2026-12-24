@@ -532,6 +532,8 @@ internal sealed class BinderPanel(Desk desk)
             Do("down", "Move down", () => MoveBy(1), written, "Alt+Down"),
             Do("in", "Move into folder above", Indent, written, "Alt+Right"),
             Do("out", "Move out of its folder", Outdent, written, "Alt+Left"),
+            .. item?.Kind == NodeKinds.Document && desk.Actions.ForDocument() is { Count: > 0 } extra
+                ? extra.Prepend(MenuItem.Divider("modules")) : [],
             MenuItem.Divider("trashing"),
             Do("trash", "Move to Trash", () => { _ = Kit.Run(desk, TrashAsync); }, written, "Del"),
         ];

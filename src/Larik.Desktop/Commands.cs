@@ -313,6 +313,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
         }
 
         items.Add(Kit.Press(desk, "Export", ExportAsync, ButtonVariant.Primary));
+        var extra = desk.Actions.Menu();
         items.Add(new MenuButton(
             "Project",
             [
@@ -325,6 +326,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
                 Do("backup", "Back up now", BackupAsync),
                 Do("restore", "Restore a backup\u2026", RestoreAsync),
                 Do("copy", "Save a copy of unsaved text\u2026", SaveCopyAsync),
+                .. extra.Count > 0 ? extra.Prepend(MenuItem.Divider("modules")) : [],
                 MenuItem.Divider("closing"),
                 new MenuItem("rename", "Rename project\u2026", StartRename, null!),
                 Do("close", "Close project", launcher.CloseAsync),

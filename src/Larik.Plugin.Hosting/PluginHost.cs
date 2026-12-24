@@ -63,6 +63,8 @@ public sealed partial class PluginHost(
 
     public IReadOnlyList<ImporterContribution> Importers => Contributions(module => module.Importers, c => c.Id);
 
+    public IReadOnlyList<ProposerContribution> Proposers => Contributions(module => module.Proposers, c => c.Id);
+
     /// <summary>
     /// Runs one contribution of an active module. A failure is recorded and gives the fallback, so
     /// that a broken module cannot take the host's work with it.
@@ -238,22 +240,24 @@ public sealed partial class PluginHost(
 
     private string? Conflict(Module candidate)
     {
-        var taken = modules.Values.SelectMany(module => module.Commands.Select(command => (module.Id, command))).ToList();
-        var seen = new List<CommandContribution>();
-        foreach (var command in candidate.Commands)
+        static IEnumerable<(string Id, string? Shortcut)> Actions(Module module) =>
+            module.Commands.Select(c => (c.Id, c.Shortcut)).Concat(module.Proposers.Select(c => (c.Id, c.Shortcut)));
+
+        var taken = modules.Values.SelectMany(module => Actions(module).Select(action => (Owner: module.Id, Action: action))).ToList();
+        var seen = new List<(string Id, string? Shortcut)>();
+        foreach (var action in Actions(candidate))
         {
-            var clash = taken.FirstOrDefault(t => Clashes(t.command, command));
-            if (clash.command is not null)
+            if (taken.Where(t => Clashes(t.Action, action)).Select(t => t.Owner).FirstOrDefault() is { } owner)
             {
-                return $"Command {command.Id} or its shortcut belongs to {clash.Id}.";
+                return $"Command {action.Id} or its shortcut belongs to {owner}.";
             }
 
-            if (seen.Any(other => Clashes(other, command)))
+            if (seen.Any(other => Clashes(other, action)))
             {
-                return $"Command {command.Id} or its shortcut is registered twice.";
+                return $"Command {action.Id} or its shortcut is registered twice.";
             }
 
-            seen.Add(command);
+            seen.Add(action);
         }
 
         string[] Ids(Module module) =>
@@ -270,7 +274,7 @@ public sealed partial class PluginHost(
 
         return null;
 
-        static bool Clashes(CommandContribution a, CommandContribution b) =>
+        static bool Clashes((string Id, string? Shortcut) a, (string Id, string? Shortcut) b) =>
             a.Id == b.Id || (a.Shortcut is not null && string.Equals(a.Shortcut, b.Shortcut, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -287,6 +291,7 @@ public sealed partial class PluginHost(
     {
         private readonly CancellationTokenSource lifetime = new();
         private readonly List<Action<PluginEvent>> listeners = [];
+        private readonly ConcurrentDictionary<PluginEvent, bool> waiting = new();
         private Channel<PluginEvent>? events;
         private bool started;
         private volatile bool stopped;
@@ -304,6 +309,8 @@ public sealed partial class PluginHost(
         public List<ExporterContribution> Exporters { get; } = [];
 
         public List<ImporterContribution> Importers { get; } = [];
+
+        public List<ProposerContribution> Proposers { get; } = [];
 
         public CancellationToken Lifetime => lifetime.Token;
 
@@ -339,6 +346,12 @@ public sealed partial class PluginHost(
             Importers.Add(importer);
         }
 
+        public void AddProposer(ProposerContribution proposer)
+        {
+            Staging();
+            Proposers.Add(proposer);
+        }
+
         public void Subscribe(Action<PluginEvent> listener)
         {
             Staging();
@@ -362,11 +375,14 @@ public sealed partial class PluginHost(
         {
             started = true;
             var queue = events = Channel.CreateBounded<PluginEvent>(
-                new BoundedChannelOptions(capacity) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+                new BoundedChannelOptions(capacity) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true },
+                dropped => waiting.TryRemove(dropped, out _));
             _ = Task.Run(async () =>
             {
                 await foreach (var happened in queue.Reader.ReadAllAsync().ConfigureAwait(false))
                 {
+                    // Before it is heard, so that a change made meanwhile is told of again.
+                    waiting.TryRemove(happened, out _);
                     foreach (var listener in listeners)
                     {
                         if (stopped)
@@ -387,7 +403,14 @@ public sealed partial class PluginHost(
             });
         }
 
-        public void Post(PluginEvent happened) => events?.Writer.TryWrite(happened);
+        /// <summary>Typing changes a document many times; one waiting notice of it is enough.</summary>
+        public void Post(PluginEvent happened)
+        {
+            if (happened.Kind != PluginEvents.DocumentChanged || waiting.TryAdd(happened, true))
+            {
+                events?.Writer.TryWrite(happened);
+            }
+        }
 
         public void Stop()
         {
@@ -399,6 +422,7 @@ public sealed partial class PluginHost(
             Views.Clear();
             Exporters.Clear();
             Importers.Clear();
+            Proposers.Clear();
         }
 
         private void Staging() =>

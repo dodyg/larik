@@ -18,13 +18,14 @@ internal abstract class BundledModule(string id) : ILarikPlugin
     public ValueTask DeactivateAsync() => ValueTask.CompletedTask;
 
     public static bool Knows(string id) =>
-        id is ReadingTimeModule.Id or ChecklistViewModule.Id or TextExchangeModule.Id;
+        id is ReadingTimeModule.Id or ChecklistViewModule.Id or TextExchangeModule.Id or HeadingSplitModule.Id;
 
     public static ILarikPlugin Create(string id) => id switch
     {
         ReadingTimeModule.Id => new ReadingTimeModule(),
         ChecklistViewModule.Id => new ChecklistViewModule(),
         TextExchangeModule.Id => new TextExchangeModule(),
+        HeadingSplitModule.Id => new HeadingSplitModule(),
         _ => throw new ArgumentException($"There is no bundled module {id}."),
     };
 

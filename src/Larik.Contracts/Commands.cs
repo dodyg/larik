@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Larik.Contracts;
 
 public static class ContractVersion
@@ -397,3 +399,43 @@ public sealed record SetSpellingCommand(
     DateTimeOffset Timestamp,
     long ExpectedVersion,
     SpellingSettings Settings);
+
+/// <summary>One step of an accepted set of changes. Each step sees what the ones before it did.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(AddItemChange), "addItem")]
+[JsonDerivedType(typeof(SplitDocumentChange), "splitDocument")]
+[JsonDerivedType(typeof(ReplaceTextChange), "replaceText")]
+[JsonDerivedType(typeof(RenameItemChange), "renameItem")]
+[JsonDerivedType(typeof(MoveItemChange), "moveItem")]
+[JsonDerivedType(typeof(TrashItemChange), "trashItem")]
+public abstract record ProjectChange;
+
+/// <summary>A new, empty item at the end of a folder.</summary>
+public sealed record AddItemChange(Guid NodeId, Guid ParentId, string NodeKind, string Title) : ProjectChange;
+
+/// <summary>Where a new document begins, as a UTF-16 offset in the text before it is cut.</summary>
+public sealed record SplitPart(int Offset, Guid NodeId, string Title);
+
+/// <summary>Cuts a document at rising offsets. What is before the first stays, the parts follow it as siblings.</summary>
+public sealed record SplitDocumentChange(Guid NodeId, IReadOnlyList<SplitPart> Parts) : ProjectChange;
+
+public sealed record ReplaceTextChange(Guid NodeId, string Source) : ProjectChange;
+
+public sealed record RenameItemChange(Guid NodeId, string Title) : ProjectChange;
+
+public sealed record MoveItemChange(Guid NodeId, Guid ParentId, int Position) : ProjectChange;
+
+public sealed record TrashItemChange(Guid NodeId) : ProjectChange;
+
+/// <summary>Makes every change or none, as one batch and one step of undo with this title.</summary>
+public sealed record ApplyChangesCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    string Title,
+    IReadOnlyList<ProjectChange> Changes,
+    bool ConfirmedForPublication = false);

@@ -29,6 +29,59 @@ public static class Structuring
         return Same(source, source[..offset], source[offset..]) ? Rejection.None : Rejection.MetadataWouldMove;
     }
 
+    /// <summary>
+    /// Whether every step keeps private Markdown private. New text may add none that cannot be read safely,
+    /// and existing text keeps its fields where they are.
+    /// </summary>
+    public static Rejection CheckChanges(ProjectState state, IReadOnlyList<ProjectChange> changes)
+    {
+        var texts = new Dictionary<Guid, string>();
+        var added = new HashSet<Guid>();
+        string Text(Guid id) => texts.TryGetValue(id, out var text) ? text : Engine.Source(state, id);
+        foreach (var change in changes)
+        {
+            switch (change)
+            {
+                case AddItemChange add:
+                    added.Add(add.NodeId);
+                    break;
+                case SplitDocumentChange cut:
+                    var whole = Text(cut.NodeId);
+                    int[] edges = [0, .. cut.Parts.Select(part => part.Offset), whole.Length];
+                    if (cut.Parts.Count == 0 || edges.Zip(edges.Skip(1)).Any(edge => edge.First >= edge.Second))
+                    {
+                        return Rejection.InvalidBoundary;
+                    }
+
+                    var pieces = edges.Zip(edges.Skip(1), (from, to) => whole[from..to]).ToList();
+                    if (!Same(whole, pieces))
+                    {
+                        return Rejection.MetadataWouldMove;
+                    }
+
+                    texts[cut.NodeId] = pieces[0];
+                    foreach (var (part, piece) in cut.Parts.Zip(pieces.Skip(1)))
+                    {
+                        texts[part.NodeId] = piece;
+                    }
+
+                    break;
+                case ReplaceTextChange replace:
+                    if (replace.Source.Contains('\0') || !(added.Contains(replace.NodeId)
+                            ? !LarikMarkdown.Analyze(replace.Source).Blocked
+                            : Metadata.Kept(Text(replace.NodeId), replace.Source)))
+                    {
+                        return Rejection.MetadataWouldMove;
+                    }
+
+                    texts[replace.NodeId] = replace.Source;
+                    break;
+            }
+        }
+
+        return Rejection.None;
+    }
+
     public static MergePreview PreviewMerge(ProjectState state, Guid first, Guid second)
     {
         var (head, tail) = (Engine.Source(state, first), Engine.Source(state, second));
@@ -40,15 +93,18 @@ public static class Structuring
         return new(text, directives, Same(text, head, tail) ? Rejection.None : Rejection.MetadataWouldMove);
     }
 
-    /// <summary>True when the two parts mean, apart, what they mean as one.</summary>
-    private static bool Same(string whole, string head, string tail)
+    private static bool Same(string whole, string head, string tail) => Same(whole, [head, tail]);
+
+    /// <summary>True when the parts mean, apart, what they mean as one.</summary>
+    private static bool Same(string whole, IReadOnlyList<string> parts)
     {
-        var (all, a, b) = (LarikMarkdown.Analyze(whole), LarikMarkdown.Analyze(head), LarikMarkdown.Analyze(tail));
-        return all.PublicSource == a.PublicSource + b.PublicSource
-            && all.Metadata.Count == a.Metadata.Count + b.Metadata.Count
-            && all.Header.Count == a.Header.Count && b.Header.Count == 0
+        var all = LarikMarkdown.Analyze(whole);
+        var apart = parts.Select(part => LarikMarkdown.Analyze(part)).ToList();
+        return all.PublicSource == string.Concat(apart.Select(part => part.PublicSource))
+            && all.Metadata.Count == apart.Sum(part => part.Metadata.Count)
+            && all.Header.Count == apart[0].Header.Count && apart.Skip(1).All(part => part.Header.Count == 0)
             // A directive that has no paragraph of its own would bind to the neighbour's.
-            && !a.Diagnostics.Concat(b.Diagnostics).Concat(all.Diagnostics).Any(IsBoundary);
+            && !apart.Append(all).SelectMany(part => part.Diagnostics).Any(IsBoundary);
     }
 
     private static bool IsBoundary(Diagnostic diagnostic) =>

@@ -26,28 +26,38 @@ module private Checkpointing =
 
         CheckpointSide(side.ParentId, side.Position, trashed)
 
-    let action (undone: bool) (action: HistoryAction) =
+    let rec action (undone: bool) (known: HistoryAction) : CheckpointAction =
         let (titleBefore: string | null), (titleAfter: string | null), (before: CheckpointSide | null), (after: CheckpointSide | null) =
-            match action.Change with
+            match known.Change with
             | Renamed(before, after) -> before, after, null, null
-            | Placed(before, after) -> null, null, side action.NodeId before, side action.NodeId after
-            | Restructured _
-            | Detailed _ -> null, null, null, null
+            | Placed(before, after) -> null, null, side known.NodeId before, side known.NodeId after
+            | Created after -> null, null, null, side known.NodeId after
+            | _ -> null, null, null, null
 
         let (detailsBefore: NodeDetails | null), (detailsAfter: NodeDetails | null) =
-            match action.Change with
+            match known.Change with
             | Detailed(before, after) -> before, after
             | _ -> null, null
 
         let join: CheckpointJoin | null =
-            match action.Change with
+            match known.Change with
             | Restructured join ->
                 CheckpointJoin(join.SecondId, join.JoinedAfter, join.Offset, join.Joined, join.First, join.Second)
             | _ -> null
 
+        let text: CheckpointText | null =
+            match known.Change with
+            | Rewritten(replacements, before, after) -> CheckpointText(Array.ofList replacements, before, after)
+            | _ -> null
+
+        let parts: System.Collections.Generic.IReadOnlyList<CheckpointAction> | null =
+            match known.Change with
+            | Grouped parts -> [| for part in parts -> action undone part |]
+            | _ -> null
+
         CheckpointAction(
-            action.Id, action.Name, action.NodeId, action.PreviousStamp,
-            titleBefore, titleAfter, before, after, undone, join, detailsBefore, detailsAfter)
+            known.Id, known.Name, known.NodeId, known.PreviousStamp,
+            titleBefore, titleAfter, before, after, undone, join, detailsBefore, detailsAfter, text, parts)
 
     let private restoredSide (side: CheckpointSide) =
         { ParentId = side.ParentId
@@ -70,30 +80,31 @@ module private Checkpointing =
         | null -> NodeDetails.None
         | known -> known
 
-    let restored (action: CheckpointAction) =
+    let rec restored (action: CheckpointAction) : HistoryAction =
+        let change =
+            match action.Parts, action.Text, action.Join, action.DetailsBefore, action.DetailsAfter with
+            | NonNull parts, _, _, _, _ -> Grouped [ for part in parts -> restored part ]
+            | _, NonNull text, _, _, _ -> Rewritten(List.ofSeq text.Replacements, text.Before, text.After)
+            | _, _, NonNull join, _, _ ->
+                Restructured
+                    { SecondId = join.SecondId
+                      JoinedAfter = join.JoinedAfter
+                      Offset = join.Offset
+                      Joined = join.Joined
+                      First = join.First
+                      Second = join.Second }
+            | _, _, _, NonNull before, NonNull after -> Detailed(before, after)
+            | _ ->
+                match action.Before, action.After with
+                | NonNull before, NonNull after -> Placed(restoredSide before, restoredSide after)
+                | null, NonNull after -> Created(restoredSide after)
+                | _ -> Renamed(string action.TitleBefore, string action.TitleAfter)
+
         { Id = action.ActionId
           Name = action.Name
           NodeId = action.NodeId
           PreviousStamp = action.PreviousStamp
-          Change =
-            match action.DetailsBefore, action.DetailsAfter with
-            | null, _
-            | _, null ->
-              match action.Join with
-              | null ->
-                  match action.Before, action.After with
-                  | null, _
-                  | _, null -> Renamed(string action.TitleBefore, string action.TitleAfter)
-                  | before, after -> Placed(restoredSide before, restoredSide after)
-              | join ->
-                  Restructured
-                      { SecondId = join.SecondId
-                        JoinedAfter = join.JoinedAfter
-                        Offset = join.Offset
-                        Joined = join.Joined
-                        First = join.First
-                        Second = join.Second }
-            | before, after -> Detailed(before, after) }
+          Change = change }
 
 /// .NET facade over the deterministic engine. No clock, I/O or generated identity.
 [<AbstractClass; Sealed>]
@@ -459,6 +470,18 @@ type Engine private () =
 
         decision (Decisions.decideImport state.Shared header role command)
 
+    static member Decide(state: ProjectState, command: ApplyChangesCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideChanges state.Shared header role command)
+
     static member Decide(state: ProjectState, command: AddAssetCommand, role: ActorRole) =
         let header: Decisions.Header =
             { Schema = command.SchemaVersion
@@ -545,13 +568,9 @@ type Engine private () =
                 match action.Change with
                 | Renamed(before, after) -> (if redo then before else after), node.ParentId
                 | Placed(before, after) -> node.Title, (if redo then before else after).ParentId
-                | Restructured _
-                | Detailed _ -> node.Title, node.ParentId
+                | _ -> node.Title, node.ParentId
 
-            let reason =
-                match Undo.compensation shared redo action action.Id DateTimeOffset.UnixEpoch with
-                | Ok _ -> Rejection.None
-                | Error rejection -> rejection
+            let reason = Decisions.obstacle shared redo action
 
             ActionComparison(action.Id, action.Name, action.NodeId, title, node.Title, parent, node.ParentId, reason)
 

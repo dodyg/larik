@@ -232,6 +232,7 @@ internal sealed class WorkspaceWindow : Cell
             revise.Spelling = library.Spelling;
             (reader, continuous) = (new ReaderView(desk), false);
             navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory) { Library = library };
+            desk.Actions.Keys = navigator.Keys;
             navigator.Elsewhere = command => Aid(desk, command);
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
             formats = new FormatBar(desk, navigator)
@@ -282,12 +283,13 @@ internal sealed class WorkspaceWindow : Cell
             },
             Footer(desk),
             formats!.Menu(launcher.Window),
+            desk.Actions.Dialog(),
             Kit.Dialog(desk))
         {
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = desk.Theme.Canvas,
-            OnKeyDown = key => formats!.Key(key) || Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key),
+            OnKeyDown = key => formats!.Key(key) || Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key) || desk.Actions.Key(key),
             Direction = UiText.RightToLeft(navigator!.Locale) ? Direction.RightToLeft : Direction.LeftToRight,
         };
     }

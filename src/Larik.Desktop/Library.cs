@@ -438,6 +438,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         (ReadingTimeModule.Id, "Reading time"),
         (ChecklistViewModule.Id, "Checklist view"),
         (TextExchangeModule.Id, "Text exchange"),
+        (HeadingSplitModule.Id, "Split by headings"),
     ];
 
     public bool IsOn(string moduleId) => Workspace.Modules.Active.Contains(moduleId);
