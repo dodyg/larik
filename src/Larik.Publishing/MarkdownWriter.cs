@@ -13,7 +13,8 @@ internal static class MarkdownWriter
         var output = new StringBuilder();
         for (var i = 0; i < plan.Parts.Count; i++)
         {
-            var (section, source, document) = plan.Parts[i];
+            var part = plan.Parts[i];
+            var (section, source, document) = part;
             if (plan.Linked.Contains(i + 1))
             {
                 output.Append($"<a id=\"section-{i + 1}\"></a>\n\n");
@@ -25,7 +26,7 @@ internal static class MarkdownWriter
             }
 
             // A title alone, as of a folder, adds no empty paragraph after its heading.
-            var body = Rewrite(plan, source, document).TrimEnd('\r', '\n');
+            var body = Rewrite(plan, part, source, document).TrimEnd('\r', '\n');
             if (body.Length > 0)
             {
                 output.Append(body).Append("\n\n");
@@ -44,9 +45,10 @@ internal static class MarkdownWriter
         return output.ToString().TrimEnd('\n') + "\n";
     }
 
-    private static string Rewrite(Plan plan, string source, MarkdownDocument document)
+    private static string Rewrite(Plan plan, Part part, string source, MarkdownDocument document)
     {
-        var edits = new List<(int Start, int Length, string Text)>();
+        var edits = new List<(int Start, int Length, string Text)>(
+            part.Images.DistinctBy(i => i.Start).Select(i => (i.Start, i.Length, $"{plan.AssetsFolder}/{i.Name}")));
         foreach (var node in Plan.Nodes(document))
         {
             switch (node)

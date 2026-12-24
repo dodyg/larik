@@ -70,6 +70,14 @@ internal sealed class DocxWriter
         for (var i = 0; i < _plan.Parts.Count; i++)
         {
             var (section, _, document) = _plan.Parts[i];
+            if (section.Heading is null && _plan.Linked.Contains(i + 1))
+            {
+                // A title left out still gives a place for links to land.
+                body.Append(new Paragraph(
+                    new BookmarkStart { Id = (i + 1).ToString(), Name = $"section{i + 1}" },
+                    new BookmarkEnd { Id = (i + 1).ToString() }));
+            }
+
             if (section.Heading is { } heading)
             {
                 var paragraph = Styled($"Heading{section.Level}", heading);

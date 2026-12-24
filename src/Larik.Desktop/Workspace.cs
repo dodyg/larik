@@ -272,18 +272,28 @@ internal sealed partial class Workspace : IDisposable
         return await saves.FlushAllAsync() ? Rejection.None : Rejection.StaleRevision;
     }
 
-    private PublicationRequest Publication(IReadOnlySet<Guid> excluded)
+    /// <summary>Freezes what an export would hold: order, headings and text as they are now.</summary>
+    /// <param name="retitled">Folders whose title is left out and documents whose title is added.</param>
+    public PublicationRequest Publication(IReadOnlySet<Guid> excluded, IReadOnlySet<Guid>? retitled = null)
     {
         var left = Nodes.Where(node => node.Details?.Excluded == true).Select(node => node.NodeId).Concat(excluded).ToHashSet();
         var sections = Compiling.Order(Nodes, session.State.RootId, left)
             .Select(item => new Section(
                 item.NodeId,
-                item.Kind == NodeKinds.Folder ? item.Title : null,
+                (item.Kind == NodeKinds.Folder) != (retitled?.Contains(item.NodeId) == true) ? item.Title : null,
                 Math.Min(item.Level, 6),
-                Engine.Source(session.State, item.NodeId)))
+                Engine.Source(session.State, item.NodeId),
+                item.Title))
             .Where(section => section.Heading is not null || !string.IsNullOrWhiteSpace(section.Source))
             .ToList();
-        return new(sections, ReadStyle(), References.Array(Sources.Select(s => References.Public(s.Csl))));
+        var assets = Assets.ToDictionary(a => a.AssetId);
+        return new(sections, ReadStyle(), References.Array(Sources.Select(s => References.Public(s.Csl))))
+        {
+            Images = id => assets.TryGetValue(id, out var asset) && project.ReadOriginal(asset.Digest) is { } bytes
+                ? new PublicationImage(bytes, asset.Format)
+                : null,
+            Titles = Nodes.ToDictionary(n => n.NodeId, n => n.Title),
+        };
     }
 
     private Dictionary<Guid, string> Typed() => Nodes
@@ -538,18 +548,48 @@ internal sealed partial class Workspace : IDisposable
     /// Writes the manuscript as Markdown: folder titles as headings, document titles omitted. Research
     /// and Trash are never part of it.
     /// </summary>
-    public async Task<ExportResult> ExportMarkdownAsync(string path, IReadOnlySet<Guid> excluded, bool confirmedReplace)
+    public async Task<ExportResult> ExportMarkdownAsync(
+        string path, IReadOnlySet<Guid> excluded, bool confirmedReplace,
+        IReadOnlySet<Guid>? retitled = null, PublicationRequest? frozen = null)
     {
         if (!await saves.FlushAllAsync())
         {
             return new(ExportOutcome.Failed, "Some changes are not saved, so the export would miss them.");
         }
 
-        var compiled = Publisher.CompileMarkdown(Publication(excluded));
-        return compiled.Publication is { } publication
-            ? MarkdownExport.Write(path, publication.Markdown, confirmedReplace)
-            : new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
+        var request = (frozen ?? Publication(excluded, retitled)) with { AssetsFolder = MarkdownExport.AssetsFolderOf(path) };
+        var compiled = Publisher.CompileMarkdown(request);
+        if (compiled.Publication is not { } publication)
+        {
+            return new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
+        }
+
+        var result = MarkdownExport.Write(path, publication, confirmedReplace);
+        var warnings = string.Join(" ", compiled.Diagnostics.Where(d => !d.Blocks).Select(d => d.Message).Take(5));
+        return result.Outcome == ExportOutcome.Written && warnings.Length > 0 ? result with { Reason = warnings } : result;
     }
+
+    /// <summary>Puts a missing original back. Only the very same bytes are taken.</summary>
+    public async Task<bool> RelinkImageAsync(Guid assetId, string path)
+    {
+        var asset = Assets.Single(a => a.AssetId == assetId);
+        if (new FileInfo(path).Length != asset.Length)
+        {
+            return false;
+        }
+
+        var bytes = await File.ReadAllBytesAsync(path);
+        if (StorageDigest(bytes) != asset.Digest)
+        {
+            return false;
+        }
+
+        project.RestoreOriginal(Guid.NewGuid(), bytes, asset.Format, asset.Digest);
+        return true;
+    }
+
+    private static string StorageDigest(byte[] bytes) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
 
     /// <summary>A manual backup of what is saved. Refuses while something cannot be saved.</summary>
     public async Task<string> BackupAsync(Backups backups)

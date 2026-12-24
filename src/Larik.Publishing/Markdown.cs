@@ -28,6 +28,63 @@ public static class MarkdownExport
     public static ExportResult Write(string path, string markdown, bool confirmedReplace) =>
         Write(path, markdown, confirmedReplace, File.Replace);
 
+    /// <summary>The folder beside an output that holds its images.</summary>
+    public static string AssetsFolderOf(string path) => Path.GetFileNameWithoutExtension(path) + ".assets";
+
+    /// <summary>
+    /// Writes a publication with its images. Image files are named by their content and only added, so
+    /// a previous output keeps the files it names whatever happens here.
+    /// </summary>
+    public static ExportResult Write(string path, Publication publication, bool confirmedReplace)
+    {
+        if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(ExportOutcome.Failed, "Choose a file name that ends in .md.");
+        }
+
+        if (File.Exists(path) && !confirmedReplace)
+        {
+            return new(ExportOutcome.ConfirmReplace);
+        }
+
+        try
+        {
+            if (publication.Assets.Count > 0)
+            {
+                var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, AssetsFolderOf(path));
+                Directory.CreateDirectory(folder);
+                foreach (var (name, bytes) in publication.Assets)
+                {
+                    var file = Path.Combine(folder, name);
+                    if (File.Exists(file))
+                    {
+                        if (!File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes))
+                        {
+                            return new(ExportOutcome.Failed, $"{file} holds something else.");
+                        }
+
+                        continue;
+                    }
+
+                    var temporary = $"{file}.{Guid.NewGuid():N}.tmp";
+                    using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        stream.Write(bytes);
+                        stream.Flush(flushToDisk: true);
+                    }
+
+                    File.Move(temporary, file);
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new(ExportOutcome.Failed, error.Message);
+        }
+
+        return Write(path, publication.Markdown, confirmedReplace);
+    }
+
     internal static ExportResult Write(
         string path, string markdown, bool confirmedReplace, Action<string, string, string> replace)
     {

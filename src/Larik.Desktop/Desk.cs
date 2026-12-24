@@ -58,6 +58,9 @@ internal sealed class Desk
     /// <summary>Items left out of the next export only. Items excluded in their details are always out.</summary>
     public HashSet<Guid> LeftOut { get; } = [];
 
+    /// <summary>Folders whose title the next export leaves out, and documents whose title it adds.</summary>
+    public HashSet<Guid> Retitled { get; } = [];
+
     /// <summary>What a view holds open for this project, released when it closes.</summary>
     public List<IDisposable> Owned { get; } = [];
 

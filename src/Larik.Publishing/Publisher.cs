@@ -86,7 +86,15 @@ public static class Publisher
             return null;
         }
 
-        var plan = Plan.Create(parts, diagnostics);
+        var assets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        parts = [.. parts.Select(p => p with { Images = Preflight.Images(request, p, assets, diagnostics) })];
+        if (diagnostics.Any(d => d.Blocks))
+        {
+            return null;
+        }
+
+        var plan = Plan.Create(parts, diagnostics, request.Titles);
+        plan.AssetsFolder = Uri.EscapeDataString(request.AssetsFolder);
         if (diagnostics.Any(d => d.Blocks))
         {
             return null;
@@ -110,7 +118,7 @@ public static class Publisher
         }
 
         var sidecar = "[" + string.Join(",", cited.Select(c => c.GetRawText())) + "]";
-        return new(markdown, docx, sidecar);
+        return new(markdown, docx, sidecar) { Assets = assets };
     }
 
     private static List<JsonElement> Cited(JsonElement sources, IReadOnlyList<PlannedCitation> citations)
@@ -143,7 +151,10 @@ public static class Publisher
     }
 }
 
-internal sealed record Part(Section Section, string Source, MarkdownDocument Document);
+internal sealed record Part(Section Section, string Source, MarkdownDocument Document)
+{
+    public IReadOnlyList<PlannedImage> Images { get; init; } = [];
+}
 
 internal sealed record PlannedCitation(CitationInline Inline, Citation Citation);
 
@@ -172,15 +183,17 @@ internal sealed class Plan
         return Guid.TryParse(id, out var target) && Anchors.TryGetValue(target, out var anchor) ? anchor : null;
     }
 
-    public static Plan Create(IReadOnlyList<Part> parts, List<Diagnostic> diagnostics)
+    public string AssetsFolder { get; set; } = "assets";
+
+    private readonly List<string> _excluded = [];
+
+    public static Plan Create(
+        IReadOnlyList<Part> parts, List<Diagnostic> diagnostics, IReadOnlyDictionary<Guid, string> titles)
     {
         var plan = new Plan { Parts = parts };
         for (var i = 0; i < parts.Count; i++)
         {
-            if (parts[i].Section.Heading is not null)
-            {
-                plan.Anchors.TryAdd(parts[i].Section.Id, i + 1);
-            }
+            plan.Anchors.TryAdd(parts[i].Section.Id, i + 1);
         }
 
         var references = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -205,6 +218,16 @@ internal sealed class Plan
             }
 
             plan.Walk(part.Document.Where(b => b is not FootnoteGroup));
+            foreach (var url in plan._excluded)
+            {
+                var id = url.Split('#')[0].Split('/')[^1];
+                var name = Guid.TryParse(id, out var target) && titles.TryGetValue(target, out var title) ? $"“{title}”" : "text";
+                diagnostics.Add(new(
+                    "excluded-link", 1, $"{part.Section.Title}: a link to {name} that is left out keeps only its label.",
+                    Blocks: false));
+            }
+
+            plan._excluded.Clear();
             foreach (var note in part.Document.Descendants<Footnote>().Where(n => !plan.Notes.ContainsKey(n)))
             {
                 diagnostics.Add(new("unused-footnote", note.Line + 1, "A footnote is never referenced and would be lost."));
@@ -247,8 +270,16 @@ internal sealed class Plan
                     Notes.Add(link.Footnote, Notes.Count + 1);
                     Walk(link.Footnote);
                     break;
-                case LinkInline { IsImage: false, Url: { } url } when IsInternal(url) && Target(url) is { } anchor:
-                    Linked.Add(anchor);
+                case LinkInline { IsImage: false, Url: { } url } when IsInternal(url):
+                    if (Target(url) is { } anchor)
+                    {
+                        Linked.Add(anchor);
+                    }
+                    else
+                    {
+                        _excluded.Add(url);
+                    }
+
                     break;
             }
         }

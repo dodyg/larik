@@ -70,6 +70,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private ImportView? imports;
     private ReferenceView? references;
     private DiagramPreview? diagrams;
+    private PreviewView? publication;
+
+    public PreviewView Publication => publication ??= new PreviewView(desk);
 
     public DiagramPreview Preview => diagrams ??= new DiagramPreview(
         Path.Combine(Workspace.CacheDirectory, "diagrams"), Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message));
@@ -542,6 +545,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             Imports.Section(),
             References.Section(),
             DiagramSection(),
+            Publication.Section(),
             Kit.Section(
                 "Search the project", null,
                 [
