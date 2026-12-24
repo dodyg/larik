@@ -29,7 +29,7 @@ $rid = 'win-x64'
 # Markdown and publishing with the pinned test style. Compare the digests across targets.
 & "artifacts/$rid/Larik.exe" probe-publish "artifacts/probe-publish-$rid-$(Get-Random)" tests/fixtures/third-party/chicago-author-date.csl
 # All of the above plus cancellation, counting and offscreen editor drawing, with timings.
-& "artifacts/$rid/Larik.exe" probe-all "artifacts/probe-all-$rid-$(Get-Random)" tests/fixtures/third-party/chicago-author-date.csl --expect 554dcd92811ea0fbb175fc218e1e728058138ca3923e13296426cf830629cfd6
+& "artifacts/$rid/Larik.exe" probe-all "artifacts/probe-all-$rid-$(Get-Random)" tests/fixtures/third-party/chicago-author-date.csl --expect f850c76a3d3acaf0d75c64947200964edbde895db3e4abca736a3172e32fb64a
 ~~~
 
 Tests alone: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release --no-build`. Proofs alone: `dotnet tool restore` then `dotnet dotnet-prove tests/Proofs/bin/Release/net11.0/Larik.Proofs.dll`. Add each required test and proof to `tests/required-checks.json`. Capture FsCheck seeds, minimized cases, relevant proofs and golden diffs per change. Keep verification tools out of shipping artifacts. Launch published binaries offline on clean machines without a runtime. Never substitute a managed build for native evidence. Follow [validation](larik-validation-strategy.md) for nightly and release checks.

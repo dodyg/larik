@@ -38,7 +38,7 @@ public sealed class ReplayTests
         var batches = Fixture();
         var state = Engine.Apply(Empty(batches[0]), batches[0]).State;
 
-        var applied = Engine.Apply(state, batches[1] with { SchemaVersion = 2 });
+        var applied = Engine.Apply(state, batches[1] with { SchemaVersion = ContractVersion.Current + 1 });
 
         await Assert.That(applied.Rejection).IsEqualTo(Rejection.UnsupportedSchema);
         await Assert.That(applied.State.Version).IsEqualTo(1L);

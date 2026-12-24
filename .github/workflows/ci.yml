@@ -20,7 +20,7 @@ jobs:
             rid: win-arm64
     runs-on: ${{ matrix.runner }}
     env:
-      PROBE_DIGEST: 554dcd92811ea0fbb175fc218e1e728058138ca3923e13296426cf830629cfd6
+      PROBE_DIGEST: f850c76a3d3acaf0d75c64947200964edbde895db3e4abca736a3172e32fb64a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

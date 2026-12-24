@@ -57,7 +57,7 @@ public sealed class PropertyTests
                 state.Version - step.StaleBy, Id(i), nodes[step.ParentChoice % nodes.Count],
                 step.Folder ? NodeKinds.Folder : NodeKinds.Document, $"Node {i}");
             var before = Canonical(state);
-            var decision = Engine.Decide(state, command);
+            var decision = Engine.Decide(state, command, ActorRole.Owner);
             if (!decision.Accepted)
             {
                 if (Canonical(state) != before)

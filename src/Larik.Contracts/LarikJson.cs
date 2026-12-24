@@ -6,6 +6,7 @@ namespace Larik.Contracts;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     RespectRequiredConstructorParameters = true,
     RespectNullableAnnotations = true)]
+[JsonSerializable(typeof(CreateProjectCommand))]
 [JsonSerializable(typeof(CreateNodeCommand))]
 [JsonSerializable(typeof(ReplaceBodyCommand))]
 [JsonSerializable(typeof(EventBatch))]

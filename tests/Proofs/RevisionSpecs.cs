@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using Larik.Core;
 
 namespace Larik.Proofs;
@@ -18,4 +19,8 @@ internal static class RevisionSpecs
         Prove.Assume(version >= 0);
         return Rules.nextVersion(version) > version;
     }
+
+    [Prove]
+    static bool OnlyEditorsAndOwnersMayEdit(int role) =>
+        Rules.mayEdit((ActorRole)role) == (role == (int)ActorRole.Editor || role == (int)ActorRole.Owner);
 }

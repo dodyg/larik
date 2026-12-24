@@ -35,7 +35,7 @@ internal static class CreateProbe
         string committed;
         using (var store = SqliteProjectStore.Open(database, Project))
         {
-            var session = new ProjectSession(store, Engine.Empty(Project, Root));
+            var session = new ProjectSession(store, Engine.Empty(Project, Root), ActorRole.Owner);
             CreateNodeCommand[] commands =
             [
                 Create(0, Folder, Root, NodeKinds.Folder, "Chapter é فصل 𝄞"),

@@ -17,4 +17,9 @@ public enum Rejection
     UnknownEvent,
     NotADocument,
     InvalidText,
+    NotPermitted,
+    StaleRevision,
+    DuplicateRevision,
+    ProjectExists,
+    ParentNotWritable,
 }

@@ -49,10 +49,19 @@
     "Larik.Tests.P05.ReopenTests.A_shared_memory_file_that_stays_mapped_is_reported",
     "Larik.Tests.P07.WordCountTests.Words_are_segments_with_a_letter_or_digit",
     "Larik.Tests.P07.WordCountTests.Scripts_that_need_a_dictionary_are_marked_approximate",
-    "Larik.Tests.P07.WordCountTests.Body_and_footnote_words_exclude_markup_private_text_and_generated_parts"
+    "Larik.Tests.P07.WordCountTests.Body_and_footnote_words_exclude_markup_private_text_and_generated_parts",
+    "Larik.Tests.D01.DecisionTests.A_project_gets_three_system_roots_and_bodies_carry_revisions",
+    "Larik.Tests.D01.DecisionTests.The_envelope_carries_replica_order_base_revisions_and_caller_identities",
+    "Larik.Tests.D01.DecisionTests.Roles_without_edit_rights_change_nothing",
+    "Larik.Tests.D01.DecisionTests.Only_an_owner_creates_a_project_and_only_once",
+    "Larik.Tests.D01.DecisionTests.Stale_versions_and_revisions_and_reused_identities_change_nothing",
+    "Larik.Tests.D01.DecisionTests.Exhausted_counters_change_nothing",
+    "Larik.Tests.D01.DecisionTests.A_batch_that_does_not_fit_is_refused_whole",
+    "Larik.Tests.D01.DecisionTests.Generated_commands_either_advance_by_one_or_change_nothing"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
-    "Larik.Proofs.RevisionSpecs::UnguardedRevisionAdvances(Int64)Boolean": "refuted"
+    "Larik.Proofs.RevisionSpecs::UnguardedRevisionAdvances(Int64)Boolean": "refuted",
+    "Larik.Proofs.RevisionSpecs::OnlyEditorsAndOwnersMayEdit(Int32)Boolean": "proved"
   }
 }
