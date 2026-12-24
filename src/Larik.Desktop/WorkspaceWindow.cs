@@ -40,10 +40,6 @@ internal sealed class WorkspaceWindow : Cell
     private Window? watched;
     private FormatBar? formats;
 
-    private static readonly IReadOnlySet<string> Installed =
-        SkiaSharp.SKFontManager.Default.FontFamilies.Concat(BundledFonts.Register())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
     internal WorkspaceWindow(Launcher launcher, ThemeService? themes = null)
     {
         (this.launcher, this.themes) = (launcher, themes);
@@ -371,7 +367,7 @@ internal sealed class WorkspaceWindow : Cell
     private Blob Reading(Desk desk)
     {
         var profile = themes?.Current.Reading ?? Appearance.Default.Reading;
-        return reader!.View(profile, Themes.Families(Themes.Family(profile.Font, Installed), serif: true), () =>
+        return reader!.View(profile, Themes.Families(Themes.Family(profile.Font, FontChoices.Installed), serif: true), () =>
         {
             continuous = false;
             Rebuild();
@@ -439,7 +435,7 @@ internal sealed class WorkspaceWindow : Cell
             var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
             view.OnFocus = _ => desk.Use(pane);
             view.OnPointerDown = press => formats!.Press(pane, press);
-            view.FontFamily = Themes.Families(Themes.Family(profile.Font, Installed), serif: true);
+            view.FontFamily = Themes.Families(Themes.Family(profile.Font, FontChoices.Installed), serif: true);
             (view.FontSize, view.FontWeight) = (Look.Size(profile.Size), profile.Weight);
             (view.LineHeight, view.MaxWidth) = (profile.LineHeight, Look.Size(profile.Size) * profile.Width * 0.5);
             view.Padding = new Edges(28, 32);

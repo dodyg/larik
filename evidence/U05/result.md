@@ -65,6 +65,14 @@ Fixed on the way: closing a project kept the place of the hidden second view ins
 
 Run: U01, U02, U05 (52/52), O04 and R11 tests pass. Proofs, full checks, CI: not run.
 
+## Choosing a font
+
+The writing, reading and code fonts are chosen from a list that can be searched: the fonts that ship with Larik, then those of a fixed selection that this computer has. A font typed in an earlier version stays in the list, marked when it is not installed.
+
+Goo found only about half of the listed Windows fonts by name and drew the others in a fallback without saying so. `SystemFonts.cs` now hands it the faces from Windows. A sheet of every listed font, drawn in a window, showed each as itself. Building the lists took 82 ms and about 20 MB the first time. Variable fonts are left to Goo.
+
+Run: U05 55/55, U01, U02 and R07 pass. Bold and italic faces of a Windows font were not looked at. Native publish, x64, full checks: not run.
+
 ## Not met or not verified
 
 - Placing an image and editing its description, the menu of a thread, and typing a new shortcut were not tried in the window.
