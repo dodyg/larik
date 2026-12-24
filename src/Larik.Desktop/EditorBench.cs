@@ -109,6 +109,9 @@ internal sealed class EditorBench(Window window, EditorShell shell)
         var typed = executed;
         var expected = text.Insert(middle, new string('a', typed));
 
+        var scroll = await MeasureAsync(40, i => shell.Pane.Controller.ScrollTo(0, i % 2 == 0 ? 600 : 0));
+        Row("scroll", scroll);
+
         var paste = SyntheticText.Words(Setting("LARIK_BENCH_PASTE", words >= 100_000 ? "170000" : "2000")[0], SyntheticText.Seed + 1);
         var pasted = await MeasureAsync(1, _ =>
         {

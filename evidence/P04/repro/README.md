@@ -35,4 +35,10 @@ Use the CPU and allocation columns. The frame times this small program prints ar
 
 An editor whose height comes from its content lays out and draws every line. `Goo/Rendering/Vulkan/VulkanTextFrameData.gs` (commit c6ecf68d) keeps one 128-byte record per drawn glyph, limited by the GPU's largest storage buffer, and throws past the limit instead of clipping. The observed threshold fits a 128 MiB limit (about 1.05 million glyphs); the device value was not queried.
 
+## Long single paragraph
+
+A bounded editor does not help here. `open=N line=N size=basis type=10` makes one paragraph of N characters: typing p95 is 38 ms at 10,000, 48 ms at 20,000 and 186 ms at 50,000. `open=1100000 line=1100000 size=basis` fails on load with `InvalidOperationException: Vulkan text shaping failed` in `shapeSlice`. The cause inside Goo was not traced.
+
+Larik's editors now use the `basis` sizing.
+
 Nothing has been filed upstream.

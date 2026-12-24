@@ -26,7 +26,12 @@ public sealed class EditorPane : IDisposable
             Color = theme.Body,
             CaretColor = theme.Accent,
             BackgroundColor = theme.Canvas,
+            // The size must come from the parent, never from the content. A content-sized editor lays
+            // out the whole document, and past about a million glyphs Goo's Vulkan renderer throws.
             FlexGrow = 1,
+            FlexBasis = 0,
+            MinHeight = 0,
+            MinWidth = 0,
         };
         if (styled && Buffer.Layer is { } layer)
         {

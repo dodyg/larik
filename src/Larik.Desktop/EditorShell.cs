@@ -1,5 +1,4 @@
 using Goo;
-using Goo.Widgets;
 using Larik.Editor;
 using Larik.Reactive;
 
@@ -21,6 +20,7 @@ internal sealed class EditorShell : Cell
     private LatestWork<(long Version, string Text), long>? saving;
     private EditorTheme theme = EditorTheme.Light;
     private int font;
+    private double split = 0.5;
 
     public EditorShell(string text, bool styled)
     {
@@ -114,7 +114,11 @@ internal sealed class EditorShell : Cell
                 Gap = 8,
                 Padding = 8,
             },
-            new Column(Panes == 1 ? first : new SplitPane { First = first, Second = second }) { FlexGrow = 1 })
+            EditorLayout.Body(first, Panes == 1 ? null : second, split, value =>
+            {
+                split = value;
+                Rebuild();
+            }))
         {
             Width = Length.Percent(100),
             Height = Length.Percent(100),

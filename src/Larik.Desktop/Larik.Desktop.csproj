@@ -11,6 +11,9 @@
     <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Larik.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Goo" />
     <PackageReference Include="Goo.Widgets" />
     <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />

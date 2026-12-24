@@ -10,5 +10,6 @@ Publish with `./tools/Publish-Native.ps1 -Rid win-arm64`, then run `./artifacts/
 | IME | Compose Japanese or Chinese text, cancel once, commit once | No lost or doubled characters |
 | Keyboard | Reach the buttons and both panes without a mouse | Visible focus; no trap |
 | Screen reader | With Narrator on, read the text and type | Text and caret are announced |
+| Divider | Drag it, and move it with the keyboard | Both panes resize and stay usable |
 | Theme and font | Press each button while there is unsaved typing | Text, selection and scroll position stay |
 | Scroll | Scroll the 100,000 word document by wheel and keyboard | No blank areas or visible stalls |

@@ -7,6 +7,7 @@
     <PackageReference Include="TUnit" />
     <PackageReference Include="FsCheck" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <ProjectReference Include="..\..\src\Larik.Desktop\Larik.Desktop.csproj" />
     <ProjectReference Include="..\..\src\Larik.Editor\Larik.Editor.csproj" />
     <ProjectReference Include="..\..\src\Larik.Reactive\Larik.Reactive.csproj" />
     <ProjectReference Include="..\..\src\Larik.Application\Larik.Application.csproj" />
