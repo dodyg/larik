@@ -179,7 +179,7 @@ internal sealed class Inspector(Workspace workspace, Guid documentId, string bin
 /// <summary>The inspector as a side column.</summary>
 internal static class InspectorView
 {
-    public static Blob Build(Inspector inspector, EditorTheme theme, Func<int> caret, Action changed)
+    public static Blob Build(Inspector inspector, IReadOnlyList<Blob> details, EditorTheme theme, Func<int> caret, Action changed)
     {
         Blob Press(string text, Action action, ButtonVariant variant = ButtonVariant.Outline) => Kit.Press(
             text,
@@ -190,14 +190,11 @@ internal static class InspectorView
             },
             variant);
 
-        var sections = new List<Blob>
-        {
-            Kit.Section("Title", null, Kit.Label(string.Join(", ", inspector.Effective("title").Values))),
-        };
+        var sections = details.ToList();
         if (inspector.Blocks.Count == 0)
         {
             sections.Add(Kit.Section(
-                "Metadata", "None yet. Metadata stays out of Markdown and Word exports."));
+                "Fields", "None yet. A field is private: it stays out of Markdown and Word exports."));
         }
 
         foreach (var (index, block) in inspector.Blocks.Index())
@@ -221,20 +218,22 @@ internal static class InspectorView
                 // A list is typed with commas between its values.
                 var isList = field.Key == "tags" || field.Values.Count != 1;
                 rows.Add(Kit.Muted(isList ? $"{field.Key}, separated by commas" : field.Key));
-                rows.Add(new TextEditor(box)
-                {
-                    Color = theme.Body,
-                    CaretColor = theme.Accent,
-                    BackgroundColor = theme.Canvas,
-                    Height = 32,
-                    FlexShrink = 0,
-                    Padding = new Edges(6, 8),
-                    BorderWidth = 1,
-                    BorderColor = theme.Secondary,
-                    BorderRadius = 6,
-                    AccessibilityName = field.Key,
-                });
-                rows.Add(Kit.Line(
+                rows.Add(new Row(
+                    new TextEditor(box)
+                    {
+                        Color = theme.Body,
+                        CaretColor = theme.Accent,
+                        BackgroundColor = theme.Canvas,
+                        Height = 32,
+                        FlexGrow = 1,
+                        FlexBasis = 0,
+                        MinWidth = 0,
+                        Padding = new Edges(6, 8),
+                        BorderWidth = 1,
+                        BorderColor = theme.Secondary,
+                        BorderRadius = 6,
+                        AccessibilityName = field.Key,
+                    },
                     Press("Set", () =>
                     {
                         var text = box.Document.GetText();
@@ -245,11 +244,18 @@ internal static class InspectorView
                             inspector.Commit();
                         }
                     }),
-                    Press("Remove", () => inspector.Propose(block.Line, field.Key, null), ButtonVariant.Ghost)));
+                    Kit.Picture(Icon.Trash, $"Remove {field.Key}", () =>
+                    {
+                        inspector.Propose(block.Line, field.Key, null);
+                        changed();
+                    }))
+                {
+                    Gap = 4, AlignItems = AlignItems.Center, FlexShrink = 0,
+                });
             }
 
             sections.Add(Kit.Section(
-                block.Scope == MetadataScope.Document ? "Document" : $"Paragraph, line {block.Line}", null, rows));
+                block.Scope == MetadataScope.Document ? "Fields of the document" : $"Fields of the paragraph at line {block.Line}", null, rows));
         }
 
         void AddNew() => inspector.Add(inspector.NewScope, caret(), inspector.NewKey, inspector.NewValue);
@@ -292,14 +298,14 @@ internal static class InspectorView
 
         if (inspector.Proposed is { } proposed)
         {
-            sections.Add(Kit.Section("Confirm the change", proposed.Summary, Kit.Line(
+            sections.Insert(0, Kit.Section("Confirm the change", proposed.Summary, Kit.Line(
                 Press("Confirm", () => inspector.Commit(), ButtonVariant.Primary),
                 Press("Cancel", inspector.Cancel, ButtonVariant.Ghost))));
         }
 
         if (inspector.Message.Length > 0)
         {
-            sections.Add(Kit.Section("Not changed", inspector.Message));
+            sections.Insert(0, Kit.Section("Not changed", inspector.Message));
         }
 
         return Kit.Scroll(sections);

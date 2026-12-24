@@ -72,7 +72,7 @@ internal sealed class HealthView(Desk desk)
         desk.Say($"A repaired copy is in {directory}. {left.Count} faults remain in it.");
     }
 
-    public Blob Section()
+    public IEnumerable<Blob> Items()
     {
         var items = new List<Blob>
         {
@@ -94,6 +94,6 @@ internal sealed class HealthView(Desk desk)
         }
 
         items.Add(Kit.Muted(Diagnostics.Protection));
-        return Kit.Section("Health", "Checking changes nothing. Repair never touches this project.", items);
+        return [Kit.Muted("Checking changes nothing. Repair never touches this project."), .. items];
     }
 }

@@ -9,9 +9,9 @@ internal enum Side
 {
     Metadata,
     Revise,
+    Find,
     Library,
-    Look,
-    Go,
+    Settings,
 }
 
 /// <summary>The window: the launcher, or the binder, editors and inspector of one project.</summary>
@@ -228,14 +228,20 @@ internal sealed class WorkspaceWindow : Cell
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
             (revise, side) = (new ReviseView(desk), Side.Metadata);
             library = new LibraryView(desk);
+            revise.Spelling = library.Spelling;
             (reader, continuous) = (new ReaderView(desk), false);
-            navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory);
+            navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory) { Library = library };
             navigator.Elsewhere = command => Aid(desk, command);
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
             formats = new FormatBar(desk, navigator)
             {
                 AddMetadata = paragraph =>
                 {
+                    if (desk.Document is { } open && desk.Selected != open)
+                    {
+                        desk.Select(open);
+                    }
+
                     desk.Inspector!.NewScope = paragraph ? Larik.Markdown.MetadataScope.Paragraph : Larik.Markdown.MetadataScope.Document;
                     (side, beside) = (Side.Metadata, true);
                     Rebuild();
@@ -244,7 +250,7 @@ internal sealed class WorkspaceWindow : Cell
                 Comment = () =>
                 {
                     (side, beside) = (Side.Revise, true);
-                    desk.Say("Write the comment under Review, then press Comment on selection.");
+                    revise!.StartComment();
                 },
                 Split = () => { _ = Kit.Run(desk, revise!.SplitAsync); },
             };
@@ -305,9 +311,9 @@ internal sealed class WorkspaceWindow : Cell
         }
 
         navigator.Run(command);
-        if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent")
+        if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent" or "findText")
         {
-            (side, beside) = (Side.Go, true);
+            (side, beside) = (Side.Find, true);
             Rebuild();
             desk.Workspace.Ui.Post(() => navigator.Field.Focus());
         }
@@ -362,7 +368,7 @@ internal sealed class WorkspaceWindow : Cell
     private Blob Reading(Desk desk)
     {
         var profile = themes?.Current.Reading ?? Appearance.Default.Reading;
-        return reader!.View(profile, Themes.Family(profile.Font, Installed), () =>
+        return reader!.View(profile, Themes.Families(Themes.Family(profile.Font, Installed), serif: true), () =>
         {
             continuous = false;
             Rebuild();
@@ -438,7 +444,7 @@ internal sealed class WorkspaceWindow : Cell
             var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
             view.OnFocus = _ => desk.Use(pane);
             view.OnPointerDown = press => formats!.Press(pane, press);
-            view.FontFamily = Themes.Family(profile.Font, Installed);
+            view.FontFamily = Themes.Families(Themes.Family(profile.Font, Installed), serif: true);
             (view.FontSize, view.FontWeight) = (Look.Size(profile.Size), profile.Weight);
             (view.LineHeight, view.MaxWidth) = (profile.LineHeight, Look.Size(profile.Size) * profile.Width * 0.5);
             view.Padding = new Edges(28, 32);
@@ -492,12 +498,14 @@ internal sealed class WorkspaceWindow : Cell
         {
             Side.Revise => revise!.View(),
             Side.Library => library!.View(launcher.Window),
-            Side.Look when looks is not null => looks.View(),
-            Side.Go => navigator!.View(),
-            _ => InspectorView.Build(desk.Inspector!, desk.Theme, () => desk.Pane!.Range.Start, Rebuild),
+            Side.Settings => looks?.Sections(navigator!.Settings()) ?? Kit.Scroll(navigator!.Settings()),
+            Side.Find => navigator!.View(),
+            // The fields belong to a document. A chosen folder has only its details and what it holds.
+            _ when desk.Selected != desk.Document => Kit.Scroll(revise!.Details()),
+            _ => InspectorView.Build(desk.Inspector!, revise!.Details(), desk.Theme, () => desk.Pane!.Range.Start, Rebuild),
         })
     {
-        Width = 320,
+        Width = 350,
         FlexShrink = 0,
         MinHeight = 0,
         BackgroundColor = Look.Panel,

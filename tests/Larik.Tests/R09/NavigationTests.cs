@@ -97,7 +97,7 @@ public sealed class NavigationTests
         await Assert.That(UiText.Number("id", 1234)).IsEqualTo("1.234");
         navigator.Run("commandSearch");
         navigator.Query = "فتح";
-        await Assert.That(navigator.Entries().Single().Label).Contains("Ctrl+P");
+        await Assert.That(navigator.Entries().Single().Keys).IsEqualTo("Ctrl+P");
         navigator.Run("quickOpen");
         navigator.Query = "cafe";
         await Assert.That(navigator.Entries().Count).IsEqualTo(1);

@@ -27,6 +27,7 @@ internal sealed class Desk
     public Desk(Workspace workspace, IPicker picker)
     {
         (Workspace, Picker) = (workspace, picker);
+        Folds = new(() => Changed?.Invoke());
         Selected = workspace.LastDocument;
         Refresh();
     }
@@ -71,6 +72,9 @@ internal sealed class Desk
 
     /// <summary>Folders whose title the next export leaves out, and documents whose title it adds.</summary>
     public HashSet<Guid> Retitled { get; } = [];
+
+    /// <summary>Which groups of the side column are open.</summary>
+    public Folds Folds { get; }
 
     /// <summary>What a view holds open for this project, released when it closes.</summary>
     public List<IDisposable> Owned { get; } = [];

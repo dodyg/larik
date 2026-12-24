@@ -78,6 +78,8 @@ public sealed class ThemeTests
         var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Georgia", "Segoe UI" };
         await Assert.That(Themes.Family("Source Serif 4", installed)).IsEqualTo("Georgia");
         await Assert.That(Themes.Family("Segoe UI", installed)).IsEqualTo("Segoe UI");
+        // Goo draws nothing for a letter that no named face has, so an Arabic face is always named.
+        await Assert.That(Themes.Families("Georgia", serif: true)).IsEqualTo("Georgia, Amiri, Segoe UI");
         Directory.Delete(folder, true);
     }
 

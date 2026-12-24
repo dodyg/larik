@@ -126,36 +126,39 @@ internal sealed class SpellView(Desk desk, Func<string, IWordChecker?> dictionar
         Check();
     }
 
-    public Blob Section()
+    public IEnumerable<Blob> Items()
     {
         var items = new List<Blob>
         {
-            Kit.Field(
-                language.Length > 0 ? language : desk.Workspace.Spelling.Language, value => language = value,
-                "Project language", "en-US"),
-            Kit.Line(
-                Kit.Press(desk, "Set language", async () => desk.Report(
-                    await desk.Workspace.SetSpellingAsync(desk.Workspace.Spelling with { Language = language.Trim() }))),
-                Kit.Press(desk, "Check spelling", Check)),
+            Kit.Line(Kit.Press(desk, "Check spelling", Check)),
         };
         if (Report is { } report)
         {
             items.AddRange(report.Unavailable.Select(l => Kit.Muted($"No dictionary for {l} on this computer.")));
             foreach (var word in report.Unknown.Take(50))
             {
-                items.Add(Kit.Line(Kit.Press(desk, word.Text, () => Choose(word))));
+                items.Add(Kit.Pick(word.Text, null, () => Choose(word), marked: word == chosen));
                 if (word == chosen)
                 {
                     items.Add(Kit.Line([.. suggestions.Select(s => Kit.Press(desk, s, () => Replace(s)))]));
                     items.Add(Kit.Line(
-                        Kit.Press(desk, "Ignore once", () => IgnoreOnce(word)),
-                        Kit.Press(desk, "Ignore all", () => IgnoreAll(word)),
-                        Kit.Press(desk, "Learn", () => Learn(word)),
-                        Kit.Press(desk, "Learn for project", () => LearnForProjectAsync(word))));
+                        Kit.Press(desk, "Ignore once", () => IgnoreOnce(word), Goo.Widgets.ButtonVariant.Ghost),
+                        Kit.Press(desk, "Ignore all", () => IgnoreAll(word), Goo.Widgets.ButtonVariant.Ghost),
+                        Kit.Press(desk, "Learn", () => Learn(word), Goo.Widgets.ButtonVariant.Ghost),
+                        Kit.Press(desk, "Learn for project", () => LearnForProjectAsync(word), Goo.Widgets.ButtonVariant.Ghost)));
                 }
             }
         }
 
-        return Kit.Section("Spelling", "Offline, with the Windows dictionaries.", items);
+        items.Add(Kit.Setting(
+            "Project language",
+            new Column(new Goo.Widgets.TextField(
+                language.Length > 0 ? language : desk.Workspace.Spelling.Language, value => language = value, "en-US")
+            {
+                Density = Goo.Widgets.Density.Compact, AccessibilityName = "Project language",
+            }) { Width = 90 },
+            Kit.Press(desk, "Set", async () => desk.Report(await desk.Workspace.SetSpellingAsync(
+                desk.Workspace.Spelling with { Language = language.Length > 0 ? language.Trim() : desk.Workspace.Spelling.Language })))));
+        return [Kit.Muted("Offline, with the Windows dictionaries."), .. items];
     }
 }

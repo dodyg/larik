@@ -60,7 +60,11 @@ internal sealed class ReviseView(Desk desk)
 
     public HashSet<int> Chosen { get; } = [];
 
+    /// <summary>The thread a reply is being written to.</summary>
+    public Guid? Replying { get; private set; }
+
     private Guid? detailsOf;
+    private bool resolvedShown;
 
     private Workspace Workspace => desk.Workspace;
 
@@ -171,10 +175,32 @@ internal sealed class ReviseView(Desk desk)
         var rejection = await change;
         if (rejection == Rejection.None)
         {
-            Comment = "";
+            (Comment, Replying) = ("", null);
         }
 
         desk.Report(rejection, done);
+    }
+
+    public void StartReply(Guid thread)
+    {
+        (Replying, Comment) = (Replying == thread ? null : thread, "");
+        desk.Say("");
+    }
+
+    /// <summary>Selects the text a thread is about.</summary>
+    public void GoTo(ReviewThread thread)
+    {
+        if (thread.Detached || desk.Pane is not { } pane)
+        {
+            desk.Say("The text this was about is gone. Select its new place and attach it there.");
+            return;
+        }
+
+        var length = Workspace.Current(thread.DocumentId).Length;
+        pane.Controller.Selection = new(
+            new TextPosition(Math.Min(thread.Start, length)), new TextPosition(Math.Min(thread.Start + thread.Length, length)));
+        Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+        desk.Say("");
     }
 
     /// <summary>Fills the boxes from the chosen item, once per item so that typing is kept.</summary>
@@ -207,7 +233,11 @@ internal sealed class ReviseView(Desk desk)
             return;
         }
 
-        desk.Report(Workspace.SetDetails(id, new NodeDetails(Synopsis, Status.Trim(), target, Excluded)), "Details saved.");
+        var details = new NodeDetails(Synopsis, Status.Trim(), target, Excluded);
+        if (details != (Workspace.Nodes.FirstOrDefault(n => n.NodeId == id)?.Details ?? NodeDetails.None))
+        {
+            desk.Report(Workspace.SetDetails(id, details), "Details saved.");
+        }
     }
 
     /// <summary>What the chosen folder holds, as cards.</summary>
@@ -322,84 +352,162 @@ internal sealed class ReviseView(Desk desk)
         }
     }
 
-    public Blob View()
+    /// <summary>What is noted about the chosen item, and what a chosen folder holds. A box saves when it is left.</summary>
+    public IReadOnlyList<Blob> Details()
     {
         LoadDetails();
         var sections = new List<Blob>();
-        if (detailsOf is { } id)
+        if (detailsOf is { } id && Workspace.Nodes.FirstOrDefault(n => n.NodeId == id) is { } item)
         {
-            sections.Add(Kit.Section(
-                "Details", Workspace.Nodes.FirstOrDefault(n => n.NodeId == id)?.Title,
+            sections.Add(new Column(desk.Folds.Show("Details", item.Title, true, () =>
+            [
                 new TextArea(Synopsis, text => Synopsis = text, null!) { Label = "Synopsis", MinimumRows = 2, MaximumRows = 6 },
-                Kit.Field(Status, text => Status = text, "Status", "Draft, revised, done\u2026"),
-                Kit.Field(Target, text => Target = text, "Target words"),
-                new Checkbox(
+                new Row(
+                    new Column(Kit.Field(Status, text => Status = text, "Status", "Draft, revised\u2026")) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 },
+                    new Column(Kit.Field(Target, text => Target = text, "Target words")) { Width = 110 })
+                {
+                    Gap = 8, FlexShrink = 0,
+                },
+                new ToggleSwitch(
                     !Excluded,
                     on =>
                     {
                         Excluded = !on;
-                        desk.Say("");
+                        SaveDetails();
+                        desk.Say(desk.Message);
                     },
-                    "In the manuscript"),
-                Kit.Line(Kit.Press(desk, "Save details", SaveDetails))));
+                    "In the manuscript")
+                {
+                    Density = Density.Compact,
+                },
+            ]))
+            {
+                FlexShrink = 0, OnBlur = _ => SaveDetails(),
+            });
         }
 
         if (Cards() is { Count: > 0 } cards)
         {
-            sections.Add(Kit.Section("In this folder", null, cards.Select(Card)));
+            sections.Add(desk.Folds.Show("In this folder", $"{cards.Count}", true, () => cards.Select(Card)));
+        }
+        else if (sections.Count == 0)
+        {
+            sections.Add(Kit.Section("Nothing here", "Choose a document or a folder in the binder."));
         }
 
-        sections.Add(Kit.Section(
-            "Split and merge", "F7 splits at the cursor, F8 merges with the next document.",
-            Kit.Field(NewTitle, text => NewTitle = text, "Title of the new part", "Untitled"),
-            Kit.Line(Kit.Press(desk, "Split", SplitAsync), Kit.Press(desk, "Merge with next", RequestMerge))));
-        sections.Add(Kit.Section(
-            "Review", "Threads stay private to this project. F9 comments on the selection.",
+        return sections;
+    }
+
+    public Blob View()
+    {
+        if (desk.Document is null)
+        {
+            return Kit.Section("Nothing to revise", "Open a document first.");
+        }
+
+        var open = Threads.Where(t => !t.Resolved).ToList();
+        var resolved = Threads.Where(t => t.Resolved).ToList();
+        return Kit.Scroll(
+            desk.Folds.Show("Comments", open.Count > 0 ? $"{open.Count} open" : null, true, () =>
             [
-                Kit.Field(Comment, text => Comment = text, "Comment or reply"),
-                Kit.Line(Kit.Press(desk, "Comment on selection", CommentAsync)),
-                .. Threads.Select(Thread),
-            ]));
-        sections.Add(Kit.Section(
-            "Drafts", "A named copy of this document to go back to.",
+                .. Replying is null ? Comments() : [],
+                .. open.Select(Thread),
+                .. resolved.Count == 0 ? [] : new[]
+                {
+                    Kit.Line(Kit.Press(desk, resolvedShown ? "Hide resolved" : $"Show {resolved.Count} resolved", () =>
+                    {
+                        resolvedShown = !resolvedShown;
+                        desk.Say("");
+                    }, ButtonVariant.Ghost)),
+                },
+                .. resolvedShown ? resolved.Select(Thread) : [],
+            ]),
+            desk.Folds.Show("Drafts", Drafts.Count > 0 ? $"{Drafts.Count}" : null, false, () =>
             [
+                Kit.Muted("A named copy of this document to go back to."),
                 Kit.Field(DraftName, text => DraftName = text, "Name of this draft"),
                 Kit.Line(Kit.Press(desk, "Keep as draft", NameDraftAsync)),
                 .. Drafts.Select(Draft),
+            ]),
+            desk.Folds.Show("Spelling", null, false, () => Spelling?.Items() ?? []),
+            desk.Folds.Show("Split and merge", null, false, () =>
+            [
+                Kit.Muted("F7 splits at the cursor, F8 merges with the next document."),
+                Kit.Field(NewTitle, text => NewTitle = text, "Title of the new part", "Untitled"),
+                Kit.Line(Kit.Press(desk, "Split", SplitAsync), Kit.Press(desk, "Merge with next", RequestMerge)),
             ]));
-        return Kit.Scroll(sections);
     }
+
+    /// <summary>Checks the open document.</summary>
+    public SpellView? Spelling { get; set; }
+
+    private readonly ElementHandle commentBox = new();
+
+    /// <summary>Opens the box for a comment on the selection.</summary>
+    public void StartComment()
+    {
+        Replying = null;
+        desk.Folds.Set("Comments", true);
+        Workspace.Ui.Post(() => commentBox.Focus());
+    }
+
+    private IEnumerable<Blob> Comments() =>
+    [
+        new TextArea(Comment, text => Comment = text, "Select some text, then write about it")
+        {
+            Handle = commentBox, AccessibilityName = "Comment on the selection", MinimumRows = 2, MaximumRows = 6,
+        },
+        Kit.Line(Kit.Press(desk, "Comment on selection", CommentAsync), Kit.Muted("Private to this project.")),
+    ];
 
     private Blob Card(OutlineRow card)
     {
         var rows = new List<Blob>
         {
-            Kit.Strong(card.Title),
-            Kit.Muted(string.Join(" \u00b7 ", new[] { card.Details.Status, $"{card.Total.Body:N0} words" }.Where(t => t.Length > 0))),
+            Kit.Pick(
+                card.Title,
+                string.Join(" \u00b7 ", new[] { card.Details.Status, $"{card.Total.Body:N0} words" }.Where(t => t.Length > 0)),
+                () => desk.Select(card.NodeId)),
         };
         if (card.Details.Synopsis.Length > 0)
         {
-            rows.Add(Kit.Label(card.Details.Synopsis));
+            rows.Add(new Column(Kit.Label(card.Details.Synopsis)) { Padding = new Edges(0, 8), FlexShrink = 0 });
         }
 
-        rows.Add(Kit.Line(Kit.Press(desk, "Open", () => desk.Select(card.NodeId))));
         return Kit.Card(rows);
     }
 
     private Blob Thread(ReviewThread thread)
     {
-        var state = (thread.Resolved ? "Resolved" : "Open") + (thread.AssigneeId == Guid.Empty ? "" : ", mine")
-            + (thread.Detached ? ", detached" : "");
-        return Kit.Card(
-        [
-            Kit.Muted($"{state}: \u201c{thread.Excerpt}\u201d"),
-            .. thread.Comments.Select(c => Kit.Label(c.Body)),
-            Kit.Line(
-                Kit.Press(desk, "Reply", () => ReplyAsync(thread.ThreadId)),
-                Kit.Press(desk, thread.Resolved ? "Reopen" : "Resolve", () => ResolveAsync(thread)),
-                Kit.Press(desk, thread.AssigneeId == Guid.Empty ? "Take" : "Give up", () => AssignAsync(thread), ButtonVariant.Ghost),
-                Kit.Press(desk, "Attach to selection", () => ReattachAsync(thread.ThreadId), ButtonVariant.Ghost)),
-        ]);
+        var id = thread.ThreadId;
+        Goo.Widgets.MenuItem Do(string name, Func<Task> action) => new(name, name, () => { _ = Kit.Run(desk, action); }, null!);
+        var state = string.Join(", ", new[]
+        {
+            thread.Resolved ? "Resolved" : "", thread.AssigneeId == Guid.Empty ? "" : "Mine", thread.Detached ? "Its text is gone" : "",
+        }.Where(t => t.Length > 0));
+        var rows = new List<Blob> { Kit.Pick($"\u201c{thread.Excerpt}\u201d", state, () => GoTo(thread)) };
+        rows.AddRange(thread.Comments.Select(c => new Column(Kit.Label(c.Body)) { Padding = new Edges(0, 8), FlexShrink = 0 }));
+        if (Replying == id)
+        {
+            rows.Add(new TextArea(Comment, text => Comment = text, "Write a reply")
+            {
+                AccessibilityName = "Reply", MinimumRows = 2, MaximumRows = 6,
+            });
+            rows.Add(Kit.Line(
+                Kit.Press(desk, "Add reply", () => ReplyAsync(id), ButtonVariant.Primary),
+                Kit.Press("Cancel", () => StartReply(id), ButtonVariant.Ghost)));
+            return Kit.Card(rows);
+        }
+
+        rows.Add(Kit.Line(
+            Kit.Press("Reply", () => StartReply(id)),
+            Kit.Press(desk, thread.Resolved ? "Reopen" : "Resolve", () => ResolveAsync(thread)),
+            Kit.More("More about this thread",
+            [
+                Do(thread.AssigneeId == Guid.Empty ? "Mark as mine" : "No longer mine", () => AssignAsync(thread)),
+                Do("Attach to the selection", () => ReattachAsync(id)),
+            ])));
+        return Kit.Card(rows);
     }
 
     private Blob Draft(NamedRevision draft)

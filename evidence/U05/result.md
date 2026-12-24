@@ -37,7 +37,25 @@ Live window, Release (not native), one run each, 549,740 characters with 20 dire
 
 Run: U05 41/41 and P04, P06, P07, D07, D09, D10, O03 to O11, U01 to U04, R01 to R09 and R11 tests pass. Proofs, full checks, CI: not run.
 
+## Side panel
+
+2026-12-24. The five tabs were redone at the owner's request. They are now Metadata, Revise, Find, Library and Settings.
+
+- Metadata: an item's synopsis, status and word target moved here from Revise. They save when a box is left; before, choosing another item lost what was typed. A chosen folder shows its details and what it holds.
+- Revise: comments, drafts, spelling, split and merge. A reply is written under its own thread, and a thread leads to its text.
+- Find replaces Go: one box over documents, headings, text or commands, with arrow keys, Enter and Escape. Ctrl+F is new. Search and replace moved here from Library.
+- Library: groups that open and close. A description and caption are asked for when an image is placed.
+- Settings replaces Look: themes drawn in their own colors, text, writing aids, and the language, shortcuts and history that were in Go.
+
+Found on the way and fixed: no Arabic letter was drawn anywhere in the window, the manuscript included, because Goo draws nothing for a letter that the named face lacks. The bundled Arabic faces are now named after the chosen one.
+
+Live window, Release (not native), disposable project: all tabs in a dark theme, several in a light one, Find in Arabic, Ctrl+F, Enter through matches, arrow keys, Escape, project search, and saving a status by leaving its box and by choosing another item.
+
+Run: U01 to U05 (U05 48/48), O03, O06, R01 to R09 and R11 tests pass. `R09.NavigationTests` and `U05.EditingTests` were changed: a shortcut is now apart from the name, and Find starts with documents. Proofs, full checks, CI: not run.
+
 ## Not met or not verified
+
+- Placing an image and editing its description, the menu of a thread, and typing a new shortcut were not tried in the window.
 
 - No person has used it. Cut, Copy and Paste from the menu were not run, to leave the clipboard alone.
 - The menu of an item in Trash was tested but not seen in the window. Only one dark theme was seen.

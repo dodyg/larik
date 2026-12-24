@@ -273,7 +273,7 @@ internal static class ReaderText
 
         if (style.HasFlag(ReaderStyle.Code))
         {
-            made.FontFamily = Look.Current.CodeFont;
+            made.FontFamily = Themes.Families(Look.Current.CodeFont);
         }
 
         if (style.HasFlag(ReaderStyle.Link))

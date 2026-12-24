@@ -65,7 +65,7 @@ internal static class Look
     {
         snapshot = next;
         Theme = Build(next);
-        Editor = EditorTheme.Create(next.Name, next["canvas"], next["text"], next["secondary"], next["accent"], next.CodeFont);
+        Editor = EditorTheme.Create(next.Name, next["canvas"], next["text"], next["secondary"], next["accent"], Themes.Families(next.CodeFont));
     }
 
     private static Color Role(string role) => Themes.Color(snapshot[role]);
@@ -93,7 +93,7 @@ internal static class Look
     private static Theme Build(ThemeSnapshot from)
     {
         var onAccent = Themes.Contrast(from["accent"], 0xFFFFFF) >= 4.5 ? Color.White : Color.Black;
-        var theme = new Theme { Color = Themes.Color(from["text"]), FontFamily = "IBM Plex Sans", FontSize = 13 * from.Scale };
+        var theme = new Theme { Color = Themes.Color(from["text"]), FontFamily = Themes.Families("IBM Plex Sans"), FontSize = 13 * from.Scale };
         foreach (var (name, color) in Controls(from))
         {
             theme = theme.SetColor(name, Themes.Color(color));
@@ -184,6 +184,49 @@ internal static class Kit
         };
     }
 
+    /// <summary>A result or a place: a whole row to press, so that a long name wraps instead of being cut.</summary>
+    public static Button Pick(string title, string? note, Action action, string? end = null, bool marked = false, int level = 0)
+    {
+        Blob[] words = string.IsNullOrEmpty(note) ? [Label(title)] : [Label(title), Muted(note)];
+        var text = new Column(words) { Gap = 1, FlexGrow = 1, FlexBasis = 0, MinWidth = 0 };
+        Blob[] row = string.IsNullOrEmpty(end) ? [text] : [text, Muted(end)];
+        // A button stacks what it holds, so the row inside is stretched to its width.
+        return new Button(action, new Row(row) { Gap = 8, AlignItems = AlignItems.Center })
+        {
+            AlignItems = AlignItems.Stretch,
+            Padding = new Edges(5, 8, 5, 8 + (12 * level)),
+            BorderRadius = 6,
+            FlexShrink = 0,
+            BackgroundColor = marked ? Look.Border : Color.Transparent,
+            HoverStyle = new Style { BackgroundColor = Look.Border },
+        };
+    }
+
+    /// <summary>Rows that belong together, close to each other.</summary>
+    public static Blob List(params IEnumerable<Blob> rows) => new Column([.. rows]) { Gap = 1, FlexShrink = 0 };
+
+    /// <summary>A name on the left and what sets it on the right.</summary>
+    public static Blob Setting(string name, params Blob[] controls) => new Row(
+        new Column(Label(name)) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 },
+        new Row(controls) { Gap = 6, AlignItems = AlignItems.Center, FlexShrink = 0 })
+    {
+        Gap = 8, AlignItems = AlignItems.Center, FlexShrink = 0,
+    };
+
+    /// <summary>The less used actions, behind three dots.</summary>
+    public static Blob More(string name, IReadOnlyList<Goo.Widgets.MenuItem> items) => new MenuButton
+    {
+        Trigger = new Row(Look.Draw(Icon.More))
+        {
+            Width = 28, Height = 28, AlignItems = AlignItems.Center, JustifyContent = JustifyContent.Center,
+        },
+        Items = items,
+        Variant = ButtonVariant.Ghost,
+        Density = Density.Compact,
+        Placement = PortalPlacement.BottomEnd,
+        AccessibilityName = name,
+    };
+
     public static Blob Card(params IEnumerable<Blob> items) => new Column([.. items])
     {
         Gap = 6,
@@ -261,4 +304,47 @@ internal static class Kit
         action();
         return Task.CompletedTask;
     });
+}
+
+/// <summary>The groups of a side column that open and close, each staying as the writer left it.</summary>
+internal sealed class Folds(Action changed)
+{
+    private readonly Dictionary<string, bool> open = [];
+    private readonly HashSet<string> titles = [];
+
+    /// <summary>The groups shown so far.</summary>
+    public IReadOnlyCollection<string> Titles => titles;
+
+    public bool IsOpen(string title, bool otherwise = false) => open.GetValueOrDefault(title, otherwise);
+
+    public void Set(string title, bool value)
+    {
+        open[title] = value;
+        changed();
+    }
+
+    /// <summary>What a closed group holds is not made at all.</summary>
+    public Blob Show(string title, string? note, bool otherwise, Func<IEnumerable<Blob>> items)
+    {
+        titles.Add(title);
+        var shown = IsOpen(title, otherwise);
+        Blob[] head = string.IsNullOrEmpty(note) ? [Kit.Strong(title)] : [Kit.Strong(title), Kit.Muted(note)];
+        return new Column(new Disclosure(
+            title, shown, value => Set(title, value),
+            new Column([.. shown ? items() : []]) { Gap = 8, Padding = new Edges(4, 6, 10, 6), FlexShrink = 0 })
+        {
+            Header = new Row(head) { Gap = 8, AlignItems = AlignItems.Center },
+            AccessibilityName = title,
+            Density = Density.Compact,
+            Style = new Style { BorderWidth = 0, BackgroundColor = Color.Transparent },
+            HeaderStyle = new Style { BorderWidth = 0, BackgroundColor = Color.Transparent },
+            ContentStyle = new Style { BorderWidth = 0, Padding = 0 },
+        })
+        {
+            Padding = new Edges(4, 8),
+            FlexShrink = 0,
+            BorderWidth = new Edges(0, 0, 1, 0),
+            BorderColor = Look.Border,
+        };
+    }
 }

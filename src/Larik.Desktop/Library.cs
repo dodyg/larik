@@ -104,6 +104,12 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     public string LinkText { get; set; } = "";
 
+    /// <summary>Whether words are looked for in the open document rather than across the project.</summary>
+    public bool InDocument { get; set; } = true;
+
+    /// <summary>The image or the use in the text that is being described.</summary>
+    public (Guid Asset, int? Occurrence)? Describing { get; private set; }
+
     private Workspace Workspace => desk.Workspace;
 
     public IReadOnlyList<SearchHit> Results => finding?.Results ?? [];
@@ -227,6 +233,122 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
         finding.Query(Query, Scope);
     }
+
+    /// <summary>Looks for the same words in the document or the project.</summary>
+    public void Seek(string words)
+    {
+        (Find, Query) = (words, words);
+        if (!InDocument)
+        {
+            Search();
+        }
+    }
+
+    public IReadOnlyList<Match> Matches =>
+        desk.Document is { } open && Find.Length > 0 ? Workspace.Occurrences(open, Find) : [];
+
+    /// <summary>Selects the match after the cursor, or the first one again.</summary>
+    public void Next()
+    {
+        var at = desk.Left?.Controller.Selection is { } now ? Math.Max(now.Anchor.Offset, now.Active.Offset) : 0;
+        if (InDocument && (Matches.FirstOrDefault(m => m.Start >= at) ?? Matches.FirstOrDefault()) is { } match)
+        {
+            Point(match.Start, match.Length);
+        }
+    }
+
+    /// <summary>The line around a place, cut to what a row can show.</summary>
+    public static string Line(string text, int at)
+    {
+        var from = at == 0 ? 0 : text.LastIndexOf('\n', at - 1) + 1;
+        var end = text.IndexOf('\n', at);
+        var start = Math.Max(from, at - 40);
+        var line = text[start..Math.Min(end < 0 ? text.Length : end, start + 120)].Trim();
+        return start > from ? "\u2026" + line : line;
+    }
+
+    /// <summary>What was found for the words in the box, and what to put in their place.</summary>
+    public IEnumerable<Blob> Words()
+    {
+        const string Here = "This document";
+        yield return new Column(new ToggleGroup(
+            [new ToggleOption(Here, Here, null!, false), .. Enum.GetNames<SearchScope>().Select(n => new ToggleOption(n, n, null!, false))],
+            InDocument ? Here : Scope.ToString(),
+            id =>
+            {
+                (InDocument, Scope) = id == Here ? (true, Scope) : (false, Enum.Parse<SearchScope>(id));
+                Seek(Find);
+                desk.Say("");
+            })
+        {
+            Variant = ToggleGroupVariant.Chips,
+            Density = Density.Compact,
+            AccessibilityName = "Where to look",
+            Style = new Style { FlexWrap = FlexWrap.Wrap },
+        })
+        {
+            Padding = new Edges(0, 6, 8, 6), FlexShrink = 0,
+        };
+        if (Find.Length == 0)
+        {
+            yield break;
+        }
+
+        if (!InDocument)
+        {
+            yield return Kit.List(Results.Take(50).Select(hit => Kit.Pick(hit.Path, $"{hit.Field}: {hit.Excerpt}", () => Open(hit))));
+            yield break;
+        }
+
+        var matches = Matches;
+        if (matches.Count > 0)
+        {
+            yield return new Column(
+                Kit.Field(With, text => With = text, "Replace with"),
+                Kit.Line(
+                    Kit.Press(desk, "Replace next", () => Replace(all: false)),
+                    Kit.Press(desk, "Replace all", () => Replace(all: true))))
+            {
+                Gap = 8, Padding = new Edges(0, 6, 10, 6), FlexShrink = 0,
+            };
+        }
+
+        yield return new Column(Kit.Muted(matches.Count switch
+        {
+            0 => "Nothing matches.",
+            1 => "1 place",
+            > 50 => $"{matches.Count} places, the first 50 shown",
+            _ => $"{matches.Count} places",
+        }))
+        {
+            Padding = new Edges(2, 8), FlexShrink = 0,
+        };
+        var text = Workspace.Current(desk.Document!.Value);
+        yield return Kit.List(matches.Take(50).Select(m => Kit.Pick(Line(text, m.Start), null, () => Point(m.Start, m.Length))));
+    }
+
+    /// <summary>Opens the boxes for an image to place, or for one use of it in the text.</summary>
+    public void Describe(Guid asset, int? occurrence = null)
+    {
+        var use = occurrence is { } n ? Placed.First(p => p.Occurrence == n).Placement : null;
+        (Describing, Alt, Caption) = ((asset, occurrence), use?.Alt ?? "", use?.Caption ?? "");
+        desk.Say("");
+    }
+
+    private Blob DescriptionForm(string confirm, Action done) => Kit.Card(
+        Kit.Field(Alt, text => Alt = text, "Description, for who cannot see it"),
+        Kit.Field(Caption, text => Caption = text, "Caption"),
+        Kit.Line(
+            Kit.Press(desk, confirm, () =>
+            {
+                Describing = null;
+                done();
+            }, ButtonVariant.Primary),
+            Kit.Press("Cancel", () =>
+            {
+                Describing = null;
+                desk.Say("");
+            }, ButtonVariant.Ghost)));
 
     /// <summary>Opens the very item the result was found in, at the place it was found.</summary>
     public void Open(SearchHit hit)
@@ -465,7 +587,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         }
     }
 
-    private Blob DiagramSection()
+    private IEnumerable<Blob> Diagrams()
     {
         Preview.Follow(desk.Document is { } open ? Workspace.Current(open) : "");
         var items = new List<Blob>();
@@ -489,7 +611,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             }
         }
 
-        return Kit.Section("Diagrams", "Mermaid blocks of the open document.", items);
+        return items.Count > 0 ? items : [Kit.Muted("Mermaid blocks of the open document are drawn here. It has none.")];
     }
 
     private Blob Thumbnail(AssetRecord asset)
@@ -509,120 +631,45 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     public Blob View(Window? window)
     {
-        // A result or target is a whole row to press, so that long paths wrap instead of being cut.
-        Blob Pick(string title, string? detail, Action action) => new Button(
-            action, new Column(detail is null ? [Kit.Label(title)] : [Kit.Label(title), Kit.Muted(detail)]) { Gap = 2, FlexGrow = 1, FlexBasis = 0, MinWidth = 0 })
-        {
-            Padding = new Edges(6, 8),
-            BorderRadius = 6,
-            FlexShrink = 0,
-            HoverStyle = new Style { BackgroundColor = Look.Border },
-        };
-
         var titles = Workspace.Nodes.ToDictionary(n => n.NodeId, n => n.Title);
+        var folds = desk.Folds;
+        Blob Heading(string text) => new Column(Kit.Muted(text)) { Padding = new Edges(16, 14, 2, 14), FlexShrink = 0 };
+        string? Count(int count) => count > 0 ? $"{count}" : null;
+
         var sections = new List<Blob>
         {
-            Kit.Section(
-                "Images", "Drop files here, paste, or add from a file.",
-                [
-                    Kit.Line(
-                        Kit.Press(desk, "Add from file", PickAsync),
-                        Kit.Press(desk, "Paste", () => window is null ? Task.CompletedTask : PasteAsync(window))),
-                    Kit.Field(Alt, text => Alt = text, "Description of the image"),
-                    Kit.Field(Caption, text => Caption = text, "Caption"),
-                    .. Usages().Select(used => Kit.Card(new Row(
-                        Thumbnail(used.Asset),
-                        new Column(
-                            Kit.Strong(used.Asset.Title),
-                            Kit.Muted(used.Uses.Count == 0 ? "Not used." : "Used in " + string.Join(", ", used.Uses)),
-                            Kit.Line(
-                                Kit.Press(desk, "Place", () => Insert(used.Asset)),
-                                Kit.Press(desk, "Remove", () => RequestRemove(used.Asset))))
-                        {
-                            Gap = 4,
-                            FlexGrow = 1,
-                            FlexBasis = 0,
-                            MinWidth = 0,
-                        })
+            folds.Show("Images", Count(Workspace.Assets.Count), true, () => Images(window)),
+            folds.Show("Sources", Count(Workspace.Sources.Count), false, References.Items),
+            folds.Show("Links", null, false, () =>
+            [
+                Kit.Field(
+                    LinkText,
+                    text =>
                     {
-                        Gap = 10,
-                    })),
-                    .. Placed.Select(placed => Kit.Line(
-                        Kit.Label($"Here: {placed.Placement.Alt}"),
-                        Kit.Press(desk, "Change this use", () => EditPlacement(placed.Occurrence)))),
-                ]),
-            Imports.Section(),
-            References.Section(),
-            DiagramSection(),
-            Publication.Section(),
-            Editable.Section(),
-            Spelling.Section(),
-            Health.Section(),
-            Kit.Section(
-                "Search the project", null,
-                [
-                    new TextField(
-                        Query,
-                        text =>
-                        {
-                            Query = text;
-                            Search();
-                        },
-                        "Words to find")
-                    {
-                        Leading = Look.Draw(Icon.Search),
-                        Density = Density.Compact,
-                        AccessibilityName = "Words to find",
+                        LinkText = text;
+                        desk.Say(desk.Message);
                     },
-                    new ToggleGroup(
-                        [.. Enum.GetValues<SearchScope>().Select(scope => new ToggleOption(scope.ToString(), scope.ToString(), null!, false))],
-                        Scope.ToString(),
-                        id =>
-                        {
-                            Scope = Enum.Parse<SearchScope>(id);
-                            Search();
-                            desk.Say(desk.Message);
-                        })
-                    {
-                        Variant = ToggleGroupVariant.Chips,
-                        Density = Density.Compact,
-                        AccessibilityName = "Where to search",
-                        Style = new Style { FlexWrap = FlexWrap.Wrap },
-                    },
-                    .. Results.Take(50).Select(hit => Pick(hit.Path, $"{hit.Field}: {hit.Excerpt}", () => Open(hit))),
-                ]),
-            Kit.Section(
-                "Replace in this document", null,
-                Kit.Field(Find, text => Find = text, "Find"),
-                Kit.Field(With, text => With = text, "Replace with"),
-                Kit.Line(
-                    Kit.Press(desk, "Replace next", () => Replace(all: false)),
-                    Kit.Press(desk, "Replace all", () => Replace(all: true)))),
-            Kit.Section(
-                "Links", "Type a title to link to it at the cursor.",
-                [
-                    Kit.Field(
-                        LinkText,
-                        text =>
-                        {
-                            LinkText = text;
-                            desk.Say(desk.Message);
-                        },
-                        "Link to"),
-                    .. Targets().Take(20).Select(target => Pick(target.Path, null, () => Link(target))),
-                    Kit.Muted(Backlinks.Count == 0 ? "Nothing links to this document." : "Linked from"),
-                    .. Backlinks.Select(link => Pick(titles.GetValueOrDefault(link.SourceId, "?"), null, () => Follow(link))),
-                ]),
-            Kit.Section(
-                "Modules", "Off until turned on.",
-                [
-                    .. Bundled.Select(module => (Blob)new ToggleSwitch(
-                        IsOn(module.Id), turned => { _ = Kit.Run(desk, () => ToggleAsync(module.Id)); }, module.Name)
-                    {
-                        Density = Density.Compact,
-                    }),
-                    .. ModuleControls(),
-                ]),
+                    "Link to", "Title of a document"),
+                Kit.List(Targets().Take(20).Select(target => Kit.Pick(target.Path, null, () => Link(target)))),
+                Kit.Muted(Backlinks.Count == 0 ? "Nothing links to this document." : "Linked from"),
+                Kit.List(Backlinks.Select(link => Kit.Pick(titles.GetValueOrDefault(link.SourceId, "?"), null, () => Follow(link)))),
+            ]),
+            folds.Show("Diagrams", null, false, Diagrams),
+            Heading("In and out"),
+            folds.Show("Import Markdown", null, false, Imports.Items),
+            folds.Show("Preview and Word export", null, false, Publication.Items),
+            folds.Show("Editable copy", null, false, Editable.Items),
+            Heading("Project"),
+            folds.Show("Modules", Count(Bundled.Count(m => IsOn(m.Id))) is { } on ? $"{on} on" : null, false, () =>
+            [
+                .. Bundled.Select(module => (Blob)new ToggleSwitch(
+                    IsOn(module.Id), turned => { _ = Kit.Run(desk, () => ToggleAsync(module.Id)); }, module.Name)
+                {
+                    Density = Density.Compact,
+                }),
+                .. ModuleControls(),
+            ]),
+            folds.Show("Check the project", null, false, Health.Items),
         };
 
         var column = Kit.Scroll(sections);
@@ -637,5 +684,49 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             })
         { AcceptFiles = true };
         return column;
+    }
+
+    private IEnumerable<Blob> Images(Window? window)
+    {
+        yield return Kit.Line(
+            Kit.Press(desk, "Add from file\u2026", PickAsync),
+            Kit.Press(desk, "Paste", () => window is null ? Task.CompletedTask : PasteAsync(window)),
+            Kit.Muted("or drop files here"));
+        foreach (var (asset, uses) in Usages())
+        {
+            yield return new Row(
+                Thumbnail(asset),
+                new Column(
+                    Kit.Label(asset.Title),
+                    Kit.Muted(uses.Count == 0 ? "Not used" : "Used in " + string.Join(", ", uses)))
+                {
+                    Gap = 2, FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
+                },
+                Kit.Press("Place", () => Describe(asset.AssetId)),
+                Kit.Picture(Icon.Trash, $"Remove {asset.Title}", () => RequestRemove(asset)))
+            {
+                Gap = 8, AlignItems = AlignItems.Center, FlexShrink = 0,
+            };
+            if (Describing == (asset.AssetId, null))
+            {
+                yield return DescriptionForm("Place at the cursor", () => Insert(asset));
+            }
+        }
+
+        if (Placed.Count == 0)
+        {
+            yield break;
+        }
+
+        yield return Kit.Muted("In this document");
+        foreach (var (occurrence, placement) in Placed)
+        {
+            var id = placement.AssetId!.Value;
+            yield return Kit.Pick(placement.Alt, placement.Caption, () => Describe(id, occurrence), "Edit");
+            if (Describing == (id, occurrence))
+            {
+                yield return DescriptionForm("Save", () => EditPlacement(occurrence));
+            }
+        }
     }
 }

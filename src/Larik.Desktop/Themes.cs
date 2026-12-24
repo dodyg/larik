@@ -222,6 +222,10 @@ internal static class Themes
     public static string Family(string preferred, IReadOnlySet<string> installed) =>
         new[] { preferred, "Georgia", "Segoe UI" }.FirstOrDefault(installed.Contains) ?? "Segoe UI";
 
+    /// <summary>The faces for a text, in order. Without one that has them, Arabic letters are not drawn at all.</summary>
+    public static string Families(string first, bool serif = false) =>
+        $"{first}, {(serif ? "Amiri" : "IBM Plex Sans Arabic")}, Segoe UI";
+
     public static Color Color(int value) => Goo.Color.Rgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);
 }
 
@@ -311,6 +315,10 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
 {
     private const string Sample = "The north wall still stood. \u0627\u0644\u0633\u0648\u0631 \u0627\u0644\u0634\u0645\u0627\u0644\u064a";
 
+    private bool readingText;
+
+    public Folds Folds { get; } = new(changed);
+
     private string name = "My theme";
     private readonly Dictionary<string, string> colors = [];
     private string message = "";
@@ -347,53 +355,178 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
         }
     }
 
-    public Blob View()
+    /// <summary>A theme shown in its own colors.</summary>
+    private Blob Swatch(string theme, IReadOnlyDictionary<string, int> look, Appearance current)
+    {
+        var chosen = current.Theme == theme;
+        return new Button(
+            () => Try(current with { Theme = theme }),
+            new Row(
+                new Text(theme) { Color = Themes.Color(look["text"]), FontSize = Look.Size(13), FontWeight = chosen ? 600 : 400, FlexGrow = 1 },
+                new Column { Width = 10, Height = 10, BorderRadius = 5, FlexShrink = 0, BackgroundColor = Themes.Color(look["accent"]) })
+            {
+                Gap = 6, AlignItems = AlignItems.Center,
+            })
+        {
+            AlignItems = AlignItems.Stretch,
+            Width = Length.Percent(48.5),
+            Padding = new Edges(8, 10),
+            BorderRadius = 6,
+            BorderWidth = chosen ? 2 : 1,
+            BorderColor = chosen ? Themes.Color(themes.Snapshot["accent"]) : Look.Border,
+            BackgroundColor = Themes.Color(look["canvas"]),
+            FlexShrink = 0,
+        };
+    }
+
+    private static Blob Grid(IEnumerable<Blob> items) =>
+        new Row([.. items]) { Gap = 6, FlexWrap = FlexWrap.Wrap, FlexShrink = 0 };
+
+    /// <summary>How the window looks and what else is set on this computer.</summary>
+    public Blob Sections(IEnumerable<Blob> others)
     {
         var current = themes.Current;
-        var snapshot = themes.Snapshot;
-        var choices = new List<Blob>
+        var all = Kit.Scroll(
+        [
+            Folds.Show("Theme", themes.Snapshot.Name, true, () => Choices(current)),
+            Folds.Show("Text", null, true, () => TextSettings(current)),
+            Folds.Show("Writing aids", null, false, () => Aids(current)),
+            Folds.Show("Your colors", null, false, () => Personal(current)),
+            .. others,
+        ]);
+        if (!themes.Previewing)
         {
-            Kit.Line(Kit.Press(Themes.FollowWindows, () => Try(current with { Theme = Themes.FollowWindows }))),
+            return all;
+        }
+
+        // Asked over the list, so that the answer is in sight wherever the theme was found.
+        var ask = new Row(
+            new Column(Kit.Label($"Trying {current.Theme}")) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 },
+            Kit.Press("Keep", () =>
+            {
+                themes.Keep();
+                changed();
+            }, ButtonVariant.Primary),
+            Kit.Press("Cancel", () =>
+            {
+                themes.Cancel();
+                changed();
+            }))
+        {
+            Gap = 6, Padding = new Edges(4, 14, 10, 14), AlignItems = AlignItems.Center, FlexShrink = 0,
+        };
+        return new Column(ask, all) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0 };
+    }
+
+    private IEnumerable<Blob> Choices(Appearance current)
+    {
+        if (themes.System.HighContrast)
+        {
+            yield return Kit.Muted("Windows contrast mode is on, so High Contrast is used.");
+        }
+
+        yield return new ToggleSwitch(
+            current.Theme == Themes.FollowWindows,
+            on => Try(current with { Theme = on ? Themes.FollowWindows : themes.Snapshot.Name }), Themes.FollowWindows)
+        {
+            Density = Density.Compact,
         };
         foreach (var group in Themes.Presets.GroupBy(p => p.Group))
         {
-            choices.Add(Kit.Muted(group.Key));
-            choices.Add(Kit.Line([.. group.Select(p => Kit.Press(p.Name, () => Try(current with { Theme = p.Name })))]));
+            yield return Kit.Muted(group.Key);
+            yield return Grid(group.Select(p => Swatch(p.Name, Themes.Colors(p), current)));
         }
 
         if (current.Personal.Count > 0)
         {
-            choices.Add(Kit.Muted("Yours"));
-            choices.Add(Kit.Line([.. current.Personal.Select(p => Kit.Press(p.Name, () => Try(current with { Theme = p.Name })))]));
+            yield return Kit.Muted("Yours");
+            yield return Grid(current.Personal.Select(p => Swatch(
+                p.Name, Themes.Resolve(current with { Theme = p.Name }, SystemLook.Unknown).Colors, current)));
         }
+    }
 
-        choices.Add(new Text(Sample) { Color = Themes.Color(snapshot["text"]), FontSize = 15 });
-        choices.Add(Kit.Muted($"Showing {snapshot.Name}."));
-        if (themes.System.HighContrast)
+    private IEnumerable<Blob> TextSettings(Appearance current)
+    {
+        var profile = readingText ? current.Reading : current.Writing;
+        Appearance With(Profile next) => readingText
+            ? themes.Current with { Reading = next }
+            : themes.Current with { Writing = next };
+        yield return new ToggleGroup(
+            [new("Writing", "Writing", null!, false), new("Reading", "Reading", null!, false)],
+            readingText ? "Reading" : "Writing",
+            id =>
+            {
+                readingText = id == "Reading";
+                changed();
+            })
         {
-            choices.Add(Kit.Muted("Windows contrast mode is on, so High Contrast is used."));
-        }
-
-        if (themes.Previewing)
+            Stretch = true, Density = Density.Compact, AccessibilityName = "Which text is set",
+        };
+        yield return new Text(Sample)
         {
-            choices.Add(Kit.Line(
-                Kit.Press("Keep", () =>
-                {
-                    themes.Keep();
-                    changed();
-                }, ButtonVariant.Primary),
-                Kit.Press("Cancel", () =>
-                {
-                    themes.Cancel();
-                    changed();
-                })));
+            Color = Look.Body, FontFamily = Themes.Families(profile.Font, serif: true), FontSize = profile.Size, FontWeight = profile.Weight,
+        };
+        yield return Kit.Field(profile.Font, v => themes.Save(With(profile with { Font = v })), "Font");
+        yield return Step("Size", profile.Size, 1, 12, 40, v => Keep(With(profile with { Size = v })));
+        yield return Step("Weight", profile.Weight, 100, 300, 700, v => Keep(With(profile with { Weight = (int)v })));
+        yield return Step("Line height", profile.LineHeight, 0.05, 1.2, 2.4, v => Keep(With(profile with { LineHeight = v })));
+        yield return Step("Characters a line", profile.Width, 4, 40, 100, v => Keep(With(profile with { Width = (int)v })));
+        yield return Kit.Muted("For both, and the window");
+        yield return Kit.Field(current.CodeFont, v => themes.Save(themes.Current with { CodeFont = v }), "Code font");
+        yield return Step("Interface scale", current.Scale, 0.1, 0.8, 2, v => Keep(current with { Scale = v }));
+    }
+
+    private IEnumerable<Blob> Aids(Appearance current)
+    {
+        yield return new ToggleSwitch(current.Typewriter, on => Keep(current with { Typewriter = on }), "Typewriter scrolling")
+        {
+            Description = "Keeps the line being written at one height.", Density = Density.Compact,
+        };
+        if (current.Typewriter)
+        {
+            yield return Step("Height of the line", current.CaretHeight, 0.1, 0.2, 0.8, v => Keep(current with { CaretHeight = v }));
         }
 
-        var personal = new List<Blob> { Kit.Field(name, value => name = value, "Name") };
-        personal.AddRange(Themes.Roles.Select(role => Kit.Field(
-            colors.GetValueOrDefault(role, ""), value => colors[role] = value, role, $"#{snapshot[role]:X6}")));
-        personal.Add(Kit.Line(
-            Kit.Press("Save theme", SavePersonal),
+        yield return new ToggleSwitch(current.ParagraphFocus, on => Keep(current with { ParagraphFocus = on }), "Paragraph focus")
+        {
+            Description = "Dims every other paragraph.", Density = Density.Compact,
+        };
+        if (current.ParagraphFocus)
+        {
+            yield return Step("Dimming", current.Dim, 0.1, 0.1, 0.9, v => Keep(current with { Dim = v }));
+        }
+    }
+
+    private IEnumerable<Blob> Personal(Appearance current)
+    {
+        var snapshot = themes.Snapshot;
+        yield return Kit.Muted($"Changes {snapshot.Name} into a theme of your own. An empty box keeps its color.");
+        yield return Kit.Field(name, value => name = value, "Name");
+        foreach (var role in Themes.Roles)
+        {
+            var typed = colors.GetValueOrDefault(role, "");
+            yield return Kit.Setting(
+                char.ToUpperInvariant(role[0]) + role[1..].Replace('-', ' '),
+                new Column
+                {
+                    Width = 18, Height = 18, BorderRadius = 4, BorderWidth = 1, BorderColor = Look.Border, FlexShrink = 0,
+                    BackgroundColor = Themes.Color(Themes.Parse(typed.Trim()) ?? snapshot[role]),
+                },
+                new Column(new TextField(
+                    typed,
+                    value =>
+                    {
+                        colors[role] = value;
+                        changed();
+                    },
+                    $"#{snapshot[role]:X6}")
+                {
+                    AccessibilityName = role, Density = Density.Compact,
+                }) { Width = 110 });
+        }
+
+        yield return Kit.Line(
+            Kit.Press("Save theme", SavePersonal, ButtonVariant.Primary),
             Kit.Press("Reset", () =>
             {
                 colors.Clear();
@@ -402,46 +535,22 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
                     Theme = current.Personal.FirstOrDefault(t => t.Name == current.Theme)?.Base ?? current.Theme,
                     Personal = [.. current.Personal.Where(t => t.Name != current.Theme)],
                 });
-            })));
+            }, ButtonVariant.Ghost));
         if (message.Length > 0)
         {
-            personal.Add(Kit.Muted(message));
+            yield return Kit.Muted(message);
         }
-
-        IEnumerable<Blob> Setting(string label, Profile profile, Func<Profile, Appearance> with)
-        {
-            yield return Kit.Strong(label);
-            yield return Kit.Field(profile.Font, v => themes.Save(with(profile with { Font = v })), "Font");
-            yield return Step("Size", profile.Size, 1, 12, 40, v => Keep(with(profile with { Size = v })));
-            yield return Step("Weight", profile.Weight, 100, 300, 700, v => Keep(with(profile with { Weight = (int)v })));
-            yield return Step("Line height", profile.LineHeight, 0.05, 1.2, 2.4, v => Keep(with(profile with { LineHeight = v })));
-            yield return Step("Characters a line", profile.Width, 4, 40, 100, v => Keep(with(profile with { Width = (int)v })));
-        }
-
-        return Kit.Scroll(
-            Kit.Section("Theme", "Kept on this computer only.", choices),
-            Kit.Section("Your colors", "Empty keeps the preset's color.", personal),
-            Kit.Section("Text", null,
-            [
-                .. Setting("Writing", current.Writing, p => themes.Current with { Writing = p }),
-                .. Setting("Reading", current.Reading, p => themes.Current with { Reading = p }),
-                Kit.Field(current.CodeFont, v => themes.Save(themes.Current with { CodeFont = v }), "Code font"),
-                Step("Interface scale", current.Scale, 0.1, 0.8, 2, v => Keep(current with { Scale = v })),
-            ]),
-            Kit.Section("Writing aids", null,
-                Kit.Line(Kit.Press(
-                    current.Typewriter ? "Typewriter scrolling: on (F12)" : "Typewriter scrolling: off (F12)",
-                    () => Keep(current with { Typewriter = !current.Typewriter }))),
-                Step("Caret height", current.CaretHeight, 0.1, 0.2, 0.8, v => Keep(current with { CaretHeight = v })),
-                Kit.Line(Kit.Press(
-                    current.ParagraphFocus ? "Paragraph focus: on (F4)" : "Paragraph focus: off (F4)",
-                    () => Keep(current with { ParagraphFocus = !current.ParagraphFocus }))),
-                Step("Dimming", current.Dim, 0.1, 0.1, 0.9, v => Keep(current with { Dim = v }))));
     }
 
-    private static Blob Step(string label, double value, double step, double least, double most, Action<double> set) =>
-        Kit.Line(
-            Kit.Muted(string.Create(CultureInfo.InvariantCulture, $"{label}: {value:0.##}")),
-            Kit.Press("\u2212", () => set(Math.Round(Math.Max(least, value - step), 2))),
-            Kit.Press("+", () => set(Math.Round(Math.Min(most, value + step), 2))));
+    private static Blob Step(string label, double value, double step, double least, double most, Action<double> set) => Kit.Setting(
+        label,
+        new Tooltip("Less", new IconButton(Kit.Label("\u2212"), $"Less: {label}", () => set(Math.Round(Math.Max(least, value - step), 2)))
+        {
+            Density = Density.Compact, Disabled = value <= least,
+        }),
+        new Column(new Text(value.ToString("0.##", CultureInfo.InvariantCulture)) { Color = Look.Body, TextAlign = TextAlign.Center }) { Width = 34 },
+        new Tooltip("More", new IconButton(Kit.Label("+"), $"More: {label}", () => set(Math.Round(Math.Min(most, value + step), 2)))
+        {
+            Density = Density.Compact, Disabled = value >= most,
+        }));
 }

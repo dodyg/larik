@@ -168,6 +168,7 @@ public sealed class EditingTests
         await Assert.That(navigator.Keys["heading2"].ToString()).IsEqualTo("Ctrl+2");
         await Assert.That(Chord.Parse("Ctrl+2")).IsEqualTo(navigator.Keys["heading2"]);
         window.Type("word");
+        navigator.Run("commandSearch");
         navigator.Query = "bold";
         navigator.Entries().Single().Run();
         await Assert.That(Text(window)).IsEqualTo("**word**");
