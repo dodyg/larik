@@ -171,7 +171,8 @@
     "Larik.Tests.D13.MappingTests.Private_parts_and_header_claims_never_reach_the_site",
     "Larik.Tests.D13.MappingTests.A_live_or_changed_item_is_not_written_and_a_repeated_request_writes_once",
     "Larik.Tests.D13.MappingTests.An_item_without_one_certain_body_is_not_mapped",
-    "Larik.Tests.D13.MappingTests.Saving_replaying_restoring_and_requesting_review_write_nothing_remote"
+    "Larik.Tests.D13.MappingTests.Saving_replaying_restoring_and_requesting_review_write_nothing_remote",
+    "Larik.Tests.D14.OfflineRunTests.Typing_is_killed_then_reopened_exported_and_restored_with_nothing_lost_beyond_five_seconds"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

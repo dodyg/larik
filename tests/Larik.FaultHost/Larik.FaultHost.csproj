@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Larik.Desktop\Larik.Desktop.csproj" />
     <ProjectReference Include="..\..\src\Larik.Storage\Larik.Storage.csproj" />
   </ItemGroup>
 </Project>

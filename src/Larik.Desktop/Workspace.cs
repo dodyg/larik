@@ -68,6 +68,9 @@ internal sealed class Workspace : IDisposable
 
     public event Action<string>? Notice;
 
+    /// <summary>A save of the given generation of a document was committed.</summary>
+    public event Action<Guid, long>? Saved;
+
     public IReadOnlyList<NodeSnapshot> Nodes => Engine.Snapshot(session.State).Nodes;
 
     public Guid? LastDocument => preferences.LastDocument;
@@ -296,6 +299,8 @@ internal sealed class Workspace : IDisposable
         {
             newest.Buffer.Acknowledge(newest.Version);
         }
+
+        Saved?.Invoke(documentId, generation);
     }
 
     /// <summary>Keyed by where the project is, so a restored copy gets its own replica identity.</summary>

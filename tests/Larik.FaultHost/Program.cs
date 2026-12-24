@@ -67,6 +67,9 @@ switch (mode)
             }
         });
         break;
+    case "type":
+        Typing.Run(directory);
+        break;
     case "hold":
         using (Project.Open(directory))
         {
