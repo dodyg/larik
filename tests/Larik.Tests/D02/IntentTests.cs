@@ -225,18 +225,30 @@ public sealed class IntentTests
         await ProjectFixture.Kill(host);
         // What a replacement that stopped halfway leaves: the old database renamed, none in place.
         // The last clean close checkpoints the log into the database and removes it, as the swap does.
-        using (var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "project.sqlite")};Pooling=False"))
+        // The killed process's handles can outlive it for a moment, so both steps retry briefly.
+        for (var attempt = 0; ; attempt++)
         {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
-            command.ExecuteNonQuery();
+            try
+            {
+                using (var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "project.sqlite")};Pooling=False"))
+                {
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+                    command.ExecuteNonQuery();
+                }
+
+                File.Move(Path.Combine(directory, "project.sqlite"), Path.Combine(directory, "project.sqlite.v1.bak"));
+                break;
+            }
+            catch (Exception error) when ((error is IOException or SqliteException) && attempt < 80)
+            {
+                await Task.Delay(25);
+            }
         }
 
         var log = new FileInfo(Path.Combine(directory, "project.sqlite-wal"));
         await Assert.That(log.Exists ? log.Length : 0L).IsEqualTo(0L);
-        File.Move(Path.Combine(directory, "project.sqlite"), Path.Combine(directory, "project.sqlite.v1.bak"));
-
         using (Project.Open(directory))
         {
         }

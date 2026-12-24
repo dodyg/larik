@@ -64,8 +64,14 @@ public static partial class ProjectArchive
     }
 
     /// <summary>Checks every entry name, then every byte, before the destination appears.</summary>
-    public static void Restore(string archivePath, string destination, Action<string>? reached = null)
+    public static void Restore(
+        string archivePath, string destination, Action<string>? reached = null, LocationFacts? location = null)
     {
+        if (ProjectLocation.Check(destination, location ?? ProjectLocation.Machine()).Unsupported is { } reason)
+        {
+            throw new UnsupportedProjectException(reason);
+        }
+
         if (Directory.Exists(destination))
         {
             throw new IOException("The destination already exists.");

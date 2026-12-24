@@ -39,8 +39,10 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
     /// <summary>Rebuilds state from committed batches. Stops at the first batch that cannot apply.</summary>
     public static (Rejection Rejection, ProjectState State) Replay(IProjectStore store, Guid projectId, Guid rootId)
     {
-        var state = Engine.Empty(projectId, rootId);
-        foreach (var batch in store.ReadBatches())
+        var batches = store.ReadBatches();
+        // A project made from the template starts with no roots; earlier ones have the single root.
+        var state = batches is [{ Events: [ProjectCreated, ..] }, ..] ? Engine.New(projectId) : Engine.Empty(projectId, rootId);
+        foreach (var batch in batches)
         {
             var applied = Engine.Apply(state, batch);
             if (!applied.Accepted)

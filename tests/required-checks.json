@@ -69,7 +69,18 @@
     "Larik.Tests.D02.IntentTests.A_verified_copy_that_changed_is_preserved",
     "Larik.Tests.D02.IntentTests.A_database_lost_during_the_swap_comes_back_from_the_complete_copy",
     "Larik.Tests.D02.IntentTests.An_intent_that_points_outside_the_project_touches_nothing",
-    "Larik.Tests.D02.IntentTests.A_killed_restore_can_be_run_again"
+    "Larik.Tests.D02.IntentTests.A_killed_restore_can_be_run_again",
+    "Larik.Tests.D03.OpenTests.A_new_project_has_three_roots_in_the_source_view_and_replays",
+    "Larik.Tests.D03.OpenTests.Creating_a_project_needs_the_owner",
+    "Larik.Tests.D03.OpenTests.Unknown_optional_data_survives_open_upgrade_archive_and_restore",
+    "Larik.Tests.D03.OpenTests.A_manifest_that_cannot_be_trusted_is_refused_without_writing",
+    "Larik.Tests.D03.OpenTests.A_newer_project_is_readable_through_the_source_view_only",
+    "Larik.Tests.D03.OpenTests.A_read_only_view_includes_commits_still_in_the_log",
+    "Larik.Tests.D03.OpenTests.Unsupported_locations_are_refused_and_doubtful_ones_warned",
+    "Larik.Tests.D03.OpenTests.An_unsupported_location_blocks_writing_and_allows_a_read_only_view",
+    "Larik.Tests.D03.OpenTests.The_version_1_fixture_upgrades_with_its_source_unchanged",
+    "Larik.Tests.D03.OpenTests.A_copy_that_differs_is_never_swapped_in",
+    "Larik.Tests.D03.OpenTests.A_blocked_swap_rolls_back_and_can_be_retried"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

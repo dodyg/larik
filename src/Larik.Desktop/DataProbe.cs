@@ -55,6 +55,20 @@ internal static class DataProbe
         Check(copy.Receipt(operation) == 2, "restored receipt");
         var (rejection, state) = ProjectSession.Replay(copy, projectId, rootId);
         Check(rejection == Rejection.None && Larik.Core.Engine.Source(state, documentId) == Source, "replayed source");
+        var template = Path.Combine(root, "template.larik");
+        var command = new CreateProjectCommand(
+            ContractVersion.Current, Guid.NewGuid(), Guid.NewGuid(), actor, actor, DateTimeOffset.UtcNow, 0,
+            "Probe", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        using (var created = Project.Create(template, command, ActorRole.Owner))
+        {
+            Check(ProjectSession.Replay(created, command.ProjectId, command.ManuscriptId).State.Version == 1, "template replay");
+        }
+
+        using (var view = Project.OpenReadOnly(template))
+        {
+            Check(view.ReadSource().Count == 3, "read-only source view");
+        }
+
         Console.WriteLine("data probe passed");
         return 0;
     }

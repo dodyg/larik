@@ -405,23 +405,38 @@ public sealed partial class Project
         BackupDatabase(copy);
         reached?.Invoke("upgrade:staged");
 
-        using (var migration = Connect(copy, SqliteOpenMode.ReadWrite))
+        try
         {
-            Run(migration, "BEGIN; ALTER TABLE nodes ADD COLUMN synopsis TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2; COMMIT;");
-            Run(migration, "INSERT INTO receipts VALUES ($id, 'upgrade', '')", ("$id", intentId.ToString("D")));
-        }
-
-        using (var verify = Connect(copy, SqliteOpenMode.ReadOnly))
-        {
-            if (Scalar<string>(verify, "PRAGMA quick_check") != "ok" || Scalar<long>(verify, "PRAGMA user_version") != CurrentSchema)
+            using (var migration = Connect(copy, SqliteOpenMode.ReadWrite))
             {
-                throw new InvalidDataException("The migrated copy failed verification.");
+                Run(migration, "BEGIN; ALTER TABLE nodes ADD COLUMN synopsis TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2; COMMIT;");
+                Run(migration, "INSERT INTO receipts VALUES ($id, 'upgrade', '')", ("$id", intentId.ToString("D")));
             }
+
+            reached?.Invoke("upgrade:migrated");
+            Verify(copy);
+            log.Write(new Intent(intentId, "upgrade", Phase.Verified, [file with { Sha256 = StorageFiles.DigestFile(copy) }]));
+            reached?.Invoke("upgrade:verified");
+            Swap(copy);
+        }
+        catch
+        {
+            // Roll back: the live database was not replaced, so the copy and its intent can go.
+            if (SchemaVersion < CurrentSchema)
+            {
+                StorageFiles.Discard(copy);
+                log.Remove(intentId);
+            }
+
+            throw;
         }
 
-        log.Write(new Intent(intentId, "upgrade", Phase.Verified, [file with { Sha256 = StorageFiles.DigestFile(copy) }]));
-        reached?.Invoke("upgrade:verified");
+        reached?.Invoke("upgrade:swapped");
+        log.Remove(intentId);
+    }
 
+    private void Swap(string copy)
+    {
         // Closing after a full checkpoint lets SQLite remove its own sidecars before the swap.
         Run(store.Connection, "PRAGMA wal_checkpoint(TRUNCATE)");
         store.Dispose();
@@ -439,9 +454,6 @@ public sealed partial class Project
         {
             store = SqliteProjectStore.Open(DatabasePath, ProjectId);
         }
-
-        reached?.Invoke("upgrade:swapped");
-        log.Remove(intentId);
     }
 
     /// <summary>
