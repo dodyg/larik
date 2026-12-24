@@ -211,3 +211,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • O11 • [evidence](evidence/O11/result.md) • not signed off. Modules: reading time, view, exporter and importer. O11 7/7 and related tests pass. No custom syntax extension.
 - 2026-12-24 • U01 • [evidence](evidence/U01/result.md) • not signed off. Binder tree and project launcher. U01 4/4 and related tests pass. Not operated by a person.
 - 2026-12-24 • U02 • [evidence](evidence/U02/result.md) • not signed off. Commands and save state in the window. U02 4/4 and related tests pass. Not operated by a person.
+- 2026-12-24 • U03 • [evidence](evidence/U03/result.md) • not signed off. Revision controls in the window. U03 4/4 and related tests pass. Keyboard-only use not tried.

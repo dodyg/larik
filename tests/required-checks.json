@@ -253,7 +253,11 @@
     "Larik.Tests.U02.CommandTests.Undo_and_redo_reverse_the_newest_structural_action_or_say_there_is_none",
     "Larik.Tests.U02.CommandTests.Export_leaves_out_what_was_chosen_and_asks_before_replacing",
     "Larik.Tests.U02.CommandTests.A_backup_restores_into_a_new_folder_and_opens",
-    "Larik.Tests.U02.CommandTests.A_failed_save_is_shown_copied_out_and_retried"
+    "Larik.Tests.U02.CommandTests.A_failed_save_is_shown_copied_out_and_retried",
+    "Larik.Tests.U03.ReviseTests.Split_and_merge_keep_every_character",
+    "Larik.Tests.U03.ReviseTests.Threads_are_worked_through_and_never_exported",
+    "Larik.Tests.U03.ReviseTests.Details_and_cards_follow_the_chosen_item",
+    "Larik.Tests.U03.ReviseTests.A_draft_is_read_compared_applied_and_restored"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

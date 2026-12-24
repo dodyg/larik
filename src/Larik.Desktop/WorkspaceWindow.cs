@@ -3,6 +3,13 @@ using Larik.Editor;
 
 namespace Larik.Desktop;
 
+/// <summary>What the column beside the editors shows.</summary>
+internal enum Side
+{
+    Metadata,
+    Revise,
+}
+
 /// <summary>The window: the launcher, or the binder, editors and inspector of one project.</summary>
 internal sealed class WorkspaceWindow : Cell
 {
@@ -10,6 +17,8 @@ internal sealed class WorkspaceWindow : Cell
     private Desk? shown;
     private BinderPanel? binder;
     private CommandBar? commands;
+    private ReviseView? revise;
+    private Side side;
     private double split = 0.5;
     private bool outlining;
 
@@ -83,6 +92,7 @@ internal sealed class WorkspaceWindow : Cell
         if (!ReferenceEquals(shown, desk))
         {
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
+            (revise, side) = (new ReviseView(desk), Side.Metadata);
             desk.Workspace.SaveStateChanged += Rebuild;
         }
 
@@ -102,7 +112,7 @@ internal sealed class WorkspaceWindow : Cell
                     split = value;
                     Rebuild();
                 }),
-                InspectorView.Build(desk.Inspector!, theme, Rebuild))
+                side == Side.Revise ? revise!.View() : InspectorView.Build(desk.Inspector!, theme, Rebuild))
             {
                 FlexGrow = 1,
                 MinHeight = 0,
@@ -115,6 +125,11 @@ internal sealed class WorkspaceWindow : Cell
                     Rebuild();
                 }),
                 Kit.Press(desk, timing ? "Hide reading time" : "Reading time", () => ToggleReadingTime(desk, timing)),
+                Kit.Press(desk, side == Side.Revise ? "Metadata" : "Revise", () =>
+                {
+                    side = side == Side.Revise ? Side.Metadata : Side.Revise;
+                    Rebuild();
+                }),
                 Kit.Press(desk, "Close project", launcher.CloseAsync)),
             commands!.View(),
             new Row(binder!.View(), new Column(center) { FlexGrow = 1, MinWidth = 0, MinHeight = 0 })
@@ -128,7 +143,7 @@ internal sealed class WorkspaceWindow : Cell
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = theme.Canvas,
-            OnKeyDown = commands.Key,
+            OnKeyDown = key => commands.Key(key) || revise!.Key(key),
         };
     }
 
