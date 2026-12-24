@@ -53,6 +53,10 @@ Live window, Release (not native), disposable project: all tabs in a dark theme,
 
 Run: U01 to U05 (U05 48/48), O03, O06, R01 to R09 and R11 tests pass. `R09.NavigationTests` and `U05.EditingTests` were changed: a shortcut is now apart from the name, and Find starts with documents. Proofs, full checks, CI: not run.
 
+## Logo
+
+2026-12-24. `Desktop/Logo/larik.svg` is the drawing: four lines of verse, the last one long, that make an L. It was drawn for this project and uses no outside artwork. `larik.ico` holds nine sizes from 16 to 256, with the lines on whole pixels up to 48. It is the icon of the program file and the window, and the logo is in the title bar and on the start page.
+
 ## Not met or not verified
 
 - Placing an image and editing its description, the menu of a thread, and typing a new shortcut were not tried in the window.

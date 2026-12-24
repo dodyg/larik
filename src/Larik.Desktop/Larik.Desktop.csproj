@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>Larik</AssemblyName>
+    <ApplicationIcon>Logo\larik.ico</ApplicationIcon>
     <PublishAot>true</PublishAot>
     <!-- The generated code for the Windows spell checker needs it. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -31,6 +32,8 @@
     <ProjectReference Include="..\Larik.Storage\Larik.Storage.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Logo\larik.svg" LogicalName="larik.svg" />
+    <EmbeddedResource Include="Logo\larik.ico" LogicalName="larik.ico" />
     <Content Include="Fonts\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

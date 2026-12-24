@@ -93,6 +93,7 @@ internal sealed class WorkspaceWindow : Cell
         var window = new Window
         {
             Title = "Larik",
+            Icon = Logo.Icon(),
             Size = Preferred,
             MinSize = new LayoutSize(900, 560),
             InitiallyVisible = false,
@@ -207,7 +208,7 @@ internal sealed class WorkspaceWindow : Cell
 
     /// <summary>The title bar with its minimize, maximize and close buttons, over everything else.</summary>
     private Blob Framed() => new Column(
-        new WindowChrome { Title = "Larik", Style = new Style { BackgroundColor = Look.Panel, FlexShrink = 0 } },
+        new WindowChrome { Title = "Larik", Leading = Logo.Draw(18), Style = new Style { BackgroundColor = Look.Panel, FlexShrink = 0 } },
         new Column(Content()) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0 })
     {
         Width = Length.Percent(100),

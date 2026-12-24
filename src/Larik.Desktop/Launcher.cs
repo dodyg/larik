@@ -158,7 +158,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
         var rows = new List<Blob>
         {
-            Kit.Strong("Larik", 28),
+            new Row(Logo.Draw(40), Kit.Strong("Larik", 28)) { Gap = 12, AlignItems = AlignItems.Center },
             Kit.Strong("New project", 15),
             new TextField(Name, text => Name = text, "Project name") { Label = "Name" },
             new ToggleGroup(

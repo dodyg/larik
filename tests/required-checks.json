@@ -291,6 +291,7 @@
     "Larik.Tests.U05.PanelTests.A_reply_is_written_under_its_own_thread_and_a_thread_leads_to_its_text",
     "Larik.Tests.U05.PanelTests.Every_tab_is_built_with_each_section_open_with_and_without_a_document",
     "Larik.Tests.U05.PanelTests.A_group_stays_as_the_writer_left_it",
+    "Larik.Tests.U05.LogoTests.The_icon_holds_a_picture_of_each_size_windows_asks_for",
     "Larik.Tests.R01.ImportTests.The_preview_shows_order_and_problems_and_cancel_changes_nothing",
     "Larik.Tests.R01.ImportTests.Same_names_keep_their_paths_and_a_shared_image_survives_the_source",
     "Larik.Tests.R01.ImportTests.An_outside_image_is_read_only_with_consent_and_reimport_never_overwrites",
