@@ -305,7 +305,8 @@
     "Larik.Tests.R07.ThemeTests.Every_surface_a_control_draws_on_keeps_its_text_readable_in_every_theme",
     "Larik.Tests.R09.NavigationTests.Documents_opened_any_way_become_tabs_and_pinned_ones_stay_first",
     "Larik.Tests.R10.HealthTests.A_healthy_project_passes_the_app_check_and_the_independent_verifier",
-    "Larik.Tests.R10.HealthTests.Faults_are_named_and_repair_makes_a_new_copy_without_inventing_an_original"
+    "Larik.Tests.R10.HealthTests.Faults_are_named_and_repair_makes_a_new_copy_without_inventing_an_original",
+    "Larik.Tests.R10.HealthTests.A_damaged_checkpoint_and_a_gap_in_the_log_are_named_and_only_the_checkpoint_is_repairable"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

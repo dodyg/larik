@@ -4,7 +4,7 @@ Date: 2026-12-24. Branch feat/r01-publication. Windows 11 ARM64. R10 stays unche
 
 Built: `Storage/Health.cs` checks the open project (database integrity, journal continuity, checkpoint digests, replay against the current tables, originals) and repairs only into a new folder beside it: damaged checkpoints are left out, tables are rewritten from the log, and missing or damaged originals stay missing. `tools/Verifier` reads a closed project or restored backup with no Larik code, from a private copy of the database, through `LarikSourceV1`, and checks versions, journal, references and digests. `tools/Verifier/FORMAT.md` publishes the format and points to the schema and the frozen version 1 fixture. The Library column has Health: check, rebuild previews, repair into a copy.
 
-Run: R10 2/2 (healthy project passes both checks, rebuilding previews makes no new version, verifier digest equals the exact source; a tampered row and a deleted original are named, the copy is repaired, the original project is unchanged) and related D03, D05, D08, O07, U01 tests. Proofs, full checks, CI, native publish: not run for R10.
+Run: R10 3/3 (healthy project passes both checks, rebuilding previews makes no new version, verifier digest equals the exact source; a tampered row and a deleted original are named, the copy is repaired, the original project is unchanged; a bad checkpoint is repaired and a missing commit stays reported) and related D03, D05, D08, O07, U01 tests. Proofs, full checks, CI, native publish: not run for R10.
 
 Limits:
 
@@ -13,4 +13,4 @@ Limits:
 - The verifier checks checkpoints' digests, not their meaning.
 - The verifier is run from source and is not packaged.
 - "Rebuild previews" clears previews and diagrams. The search index keeps its own rebuild.
-- Faults were injected by deleting a file and editing a row; journal gaps and damaged checkpoints have no test case.
+- Faults were injected by deleting a file, editing a row, adding a bad checkpoint and deleting a commit, not by real disk damage.
