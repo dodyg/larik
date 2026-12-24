@@ -28,6 +28,7 @@ public sealed class BufferWorkspace : IDisposable
         }
 
         old.Layer?.Dispose();
+            old.Dimming?.Dispose();
         buffers[documentId] = new EditorBuffer(text);
         if (old.CanUndo || old.CanRedo)
         {
@@ -70,6 +71,8 @@ public sealed class BufferWorkspace : IDisposable
         }
 
         buffer.Layer?.Dispose();
+            buffer.Dimming?.Dispose();
+            buffer.Dimming = null;
         buffer.Layer = null;
         return true;
     }
@@ -89,6 +92,8 @@ public sealed class BufferWorkspace : IDisposable
             }
 
             buffer.Layer?.Dispose();
+            buffer.Dimming?.Dispose();
+            buffer.Dimming = null;
             buffer.Layer = null;
         }
 

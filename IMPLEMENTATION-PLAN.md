@@ -213,3 +213,15 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • U02 • [evidence](evidence/U02/result.md) • not signed off. Commands and save state in the window. U02 4/4 and related tests pass. Not operated by a person.
 - 2026-12-24 • U03 • [evidence](evidence/U03/result.md) • not signed off. Revision controls in the window. U03 4/4 and related tests pass. Keyboard-only use not tried.
 - 2026-12-24 • U04 • [evidence](evidence/U04/result.md) • not signed off. Library, search, links and modules in the window. U04 4/4 and related tests pass. Drop and paste not tried in a real window.
+- 2026-12-24 • R01 • [evidence](evidence/R01/result.md) • not signed off. Staged Markdown import as one commit. R01 4/4 and related tests pass. Not operated by a person.
+- 2026-12-24 • R02 • [evidence](evidence/R02/result.md) • not signed off. Offline CSL-JSON sources and citation insertion. R02 4/4 and related tests pass. No style is bundled: owner decision.
+- 2026-12-24 • R03 • [evidence](evidence/R03/result.md) • not signed off. Offline Mermaid preview in the Library column. R03 4/4 and related tests pass. No renderer time limit; not seen on screen.
+- 2026-12-24 • R04 • [evidence](evidence/R04/result.md) • not signed off. Frozen preview, chosen headings, image preflight and companion folder. R04 4/4 and related tests pass. Word images wait for R05.
+- 2026-12-24 • R05 • [evidence](evidence/R05/result.md) • not signed off. Word export with images, captions and diagrams; opened in Word 16. R05 3/3 and related tests pass. Not visually reviewed.
+- 2026-12-24 • R06 • [evidence](evidence/R06/result.md) • not signed off. Editable bundle export and reimport with new identities. R06 3/3 and related tests pass.
+- 2026-12-24 • R07 • [evidence](evidence/R07/result.md) • not signed off. Sixteen presets, Follow Windows, personal themes, profiles, focus and typewriter. R07 6/6. No bundled fonts (owner approval needed).
+- 2026-12-24 • R08 • [evidence](evidence/R08/result.md) • not signed off. Continuous reader and prose spelling with Windows dictionaries. R08 4/4 and related tests pass. No bundled dictionaries.
+- 2026-12-24 • R09 • [evidence](evidence/R09/result.md) • not signed off. Navigation, shortcuts, tabs and navigation locale. R09 4/4 and related tests pass. RTL, screen reader, IME and reflow not exercised.
+- 2026-12-24 • R10 • [evidence](evidence/R10/result.md) • not signed off. Health check, repair into a new copy and independent verifier. R10 3/3 and related tests pass.
+- 2026-12-24 • R11 • [evidence](evidence/R11/result.md) • not signed off. Sleep handling, one window per project, signed updates and rollback, installer scripts, history controls. R11 3/3 pass. No signing certificate or publisher key.
+- 2026-12-24 • R12 • [evidence](evidence/R12/result.md) • not signed off. Scenario tests, invariant register and a release gate. Release blocked: 99 items, including scenario 6, clean targets, fixtures, soak and accessibility runs.

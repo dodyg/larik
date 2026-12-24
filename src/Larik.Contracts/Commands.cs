@@ -341,3 +341,59 @@ public sealed record ReplaceKeepingCommand(
     Guid BaseRevisionId,
     Guid SnapshotId,
     string Name);
+
+/// <summary>A folder or document an import adds. Folders have no source; an empty document none either.</summary>
+public sealed record ImportedNode(
+    Guid NodeId, Guid ParentId, string NodeKind, string Title, string Source, Guid RevisionId,
+    NodeDetails? Details = null);
+
+/// <summary>Adds everything an accepted import holds in one batch, or nothing. Parents come before children.</summary>
+public sealed record ImportCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    IReadOnlyList<ImportedNode> Nodes,
+    IReadOnlyList<AssetRecord> Assets,
+    IReadOnlyList<BibliographySource>? Sources = null);
+
+/// <summary>A bibliography source: a stable identity, the key text cites it by and its CSL-JSON object,
+/// kept as written so that fields Larik does not know survive.</summary>
+public sealed record BibliographySource(Guid SourceId, string Key, string Csl, Guid NoteId = default);
+
+/// <summary>Adds or changes sources in one batch.</summary>
+public sealed record SaveSourcesCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    IReadOnlyList<BibliographySource> Sources);
+
+public sealed record RemoveSourceCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid SourceId);
+
+/// <summary>The project's writing language and its own words, which travel with the project.</summary>
+public sealed record SpellingSettings(string Language, IReadOnlyList<string> Words);
+
+public sealed record SetSpellingCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    SpellingSettings Settings);

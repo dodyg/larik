@@ -33,12 +33,60 @@ public sealed class EditorPane : IDisposable
             MinHeight = 0,
             MinWidth = 0,
         };
+        var layers = new List<TextPresentationLayer>();
         if (styled && Buffer.Layer is { } layer)
         {
-            view.Layers = [layer];
+            layers.Add(layer);
+        }
+
+        if (Buffer.Dimming is { } dimming)
+        {
+            layers.Add(dimming);
+        }
+
+        if (layers.Count > 0)
+        {
+            view.Layers = [.. layers];
         }
 
         return view;
+    }
+
+    /// <summary>Where the mounted view is, for scrolling to the caret.</summary>
+    public ElementHandle Handle { get; } = new();
+
+    /// <summary>Called before each editor command, so work that follows the caret can be posted.</summary>
+    public void OnCommand(Action command) => Controller.OnCommand = _ =>
+    {
+        command();
+        return false;
+    };
+
+    /// <summary>Scrolls so the caret line sits at <paramref name="height"/> of the view, where the mounted view can tell.</summary>
+    public void CenterCaret(double height)
+    {
+        if (Handle.IsMounted
+            && Handle.GetTextCaretRect(Controller.Selection.Active, TextCoordinateSpace.Element) is { } caret)
+        {
+            var target = Typewriter.Target(Controller.ScrollTargetY, caret.Y, caret.Height, Handle.BorderBox.Height, height);
+            Controller.ScrollTo(Controller.ScrollTargetX, target);
+        }
+    }
+
+    /// <summary>Draws the paragraphs away from the caret in <paramref name="faded"/>, or none when null.</summary>
+    public void DimOthers(Color? faded)
+    {
+        if (faded is not { } color)
+        {
+            Buffer.Dimming?.Dispose();
+            Buffer.Dimming = null;
+            return;
+        }
+
+        Buffer.Dimming ??= new TextPresentationLayer(Buffer.Document);
+        var spans = Paragraphs.Others(Buffer.Text, Controller.Selection.Active.Offset);
+        var style = new Style { Color = color };
+        Buffer.Dimming.ReplaceStyles([.. spans.Select((s, i) => new TextStyleRange($"d{i}", s.Start, s.Length, style))]);
     }
 
     public void Dispose()

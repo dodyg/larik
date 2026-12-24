@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>Larik</AssemblyName>
     <PublishAot>true</PublishAot>
+    <!-- The generated code for the Windows spell checker needs it. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <!-- Report every trim and AOT warning instead of one per assembly. -->
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
@@ -27,5 +29,8 @@
     <ProjectReference Include="..\Larik.Reactive\Larik.Reactive.csproj" />
     <ProjectReference Include="..\Larik.Search\Larik.Search.csproj" />
     <ProjectReference Include="..\Larik.Storage\Larik.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Fonts\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

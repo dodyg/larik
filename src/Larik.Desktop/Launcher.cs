@@ -192,7 +192,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             Gap = 12,
             Padding = 32,
             Width = 460,
-            BackgroundColor = Color.White,
+            BackgroundColor = Look.Canvas,
             BorderWidth = 1,
             BorderColor = Look.Border,
             BorderRadius = 10,

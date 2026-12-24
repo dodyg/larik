@@ -695,7 +695,10 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
             | :? AssetFolderAdded
             | :? AssetAdded
             | :? AssetDescribed
-            | :? AssetRemoved when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
+            | :? AssetRemoved
+            | :? SourceSaved
+            | :? SourceRemoved
+            | :? SpellingSet when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
             | :? ThreadOpened
             | :? ThreadReplied
             | :? ThreadResolved
@@ -727,3 +730,75 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
                                 next.ReplicaSequences.Add(batch.ReplicaId, batch.ReplicaSequence)
                             else
                                 next.ReplicaSequences })
+
+/// Everything an import adds, as one batch: the same events the single commands make, so that replay
+/// needs nothing new. The batch is applied here, so it is accepted whole or not at all.
+let decideImport (shared: Shared) (header: Header) (role: ActorRole) (command: ImportCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        let events = ResizeArray<ProjectEvent>()
+        let bases = ResizeArray<Guid>()
+        let added = Collections.Generic.Dictionary<Guid, int>()
+
+        for asset in command.Assets do
+            events.Add(AssetAdded asset)
+
+        match command.Sources with
+        | null -> ()
+        | sources ->
+            for source in sources do
+                events.Add(SourceSaved source)
+
+        for node in command.Nodes do
+            let before =
+                match added.TryGetValue node.ParentId with
+                | true, count -> count
+                | _ -> 0
+
+            added[node.ParentId] <- before + 1
+            let position = Tree.childCount shared node.ParentId + before
+            events.Add(NodeCreated(node.NodeId, node.ParentId, position, node.NodeKind, node.Title))
+
+            if not (String.IsNullOrEmpty node.Source) then
+                events.Add(BodyReplaced(node.NodeId, node.Source, node.RevisionId))
+                bases.Add Guid.Empty
+
+            match node.Details with
+            | null -> ()
+            | details when details = NodeDetails.None -> ()
+            | details -> events.Add(NodeDetailsChanged(node.NodeId, details, NodeDetails.None))
+
+        let batch =
+            EventBatch(
+                ContractVersion.Current,
+                header.OperationId,
+                header.ProjectId,
+                header.ActorId,
+                header.ReplicaId,
+                header.Timestamp,
+                shared.Version,
+                Rules.nextVersion shared.Version,
+                events.ToArray(),
+                Rules.nextVersion (replicaSequence shared header.ReplicaId),
+                bases.ToArray()
+            )
+
+        apply shared batch |> Result.map (fun _ -> batch)
+    | rejection -> Error rejection
+
+/// Adds or changes sources, all of them or none.
+let decideSaveSources (shared: Shared) (header: Header) (role: ActorRole) (command: SaveSourcesCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        let events = [| for source in command.Sources -> SourceSaved source :> ProjectEvent |]
+
+        accept shared header (SourceRemoved Guid.Empty) [||]
+        |> Result.map (withEvents events)
+        |> Result.bind (fun batch -> apply shared batch |> Result.map (fun _ -> batch))
+    | rejection -> Error rejection
+
+let decideRemoveSource (shared: Shared) (header: Header) (role: ActorRole) (command: RemoveSourceCommand) =
+    cataloguing shared header role (SourceRemoved command.SourceId)
+
+let decideSpelling (shared: Shared) (header: Header) (role: ActorRole) (command: SetSpellingCommand) =
+    cataloguing shared header role (SpellingSet command.Settings)

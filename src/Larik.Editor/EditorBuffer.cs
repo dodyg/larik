@@ -27,6 +27,9 @@ public sealed class EditorBuffer
 
     internal int Panes { get; set; }
 
+    /// <summary>Dims every paragraph but the one at the caret. Created when first asked for.</summary>
+    internal TextPresentationLayer? Dimming { get; set; }
+
     public string Text => Document.GetText();
 
     public long Version => Document.Version;

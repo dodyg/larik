@@ -1,0 +1,327 @@
+{
+  "targets": [
+    "win-x64",
+    "win-arm64"
+  ],
+  "novelP95Milliseconds": {
+    "open": 3000,
+    "switch": 250,
+    "search": 1000,
+    "keyToVisibleDuringSave": 50
+  },
+  "regressionInvestigationPercent": 10,
+  "runs": [
+    {
+      "id": "scenario-1-novel",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-2-research-paper",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-3-failure-recovery",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-4-offline",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-5-illustrated",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-6-missing-extension",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-7-private-note",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "nightly-fault-matrix",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-short-story",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-novel",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-epic",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-encyclopedia",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-research",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-illustrated",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-single-document",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-multilingual",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "soak-eight-hours",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "energy",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "storage-growth",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "theme-screenshots",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "keyboard-only",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "screen-reader",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "ime",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scaling-200",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "trials-30-cold-30-warm",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "clean-install-update-rollback-uninstall",
+      "target": "win-x64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-1-novel",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-2-research-paper",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-3-failure-recovery",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-4-offline",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-5-illustrated",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-6-missing-extension",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scenario-7-private-note",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "nightly-fault-matrix",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-short-story",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-novel",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-epic",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-encyclopedia",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-research",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-illustrated",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-single-document",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "fixture-multilingual",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "soak-eight-hours",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "energy",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "storage-growth",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "theme-screenshots",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "keyboard-only",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "screen-reader",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "ime",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "scaling-200",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "trials-30-cold-30-warm",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    },
+    {
+      "id": "clean-install-update-rollback-uninstall",
+      "target": "win-arm64",
+      "status": "not-run",
+      "evidence": null
+    }
+  ]
+}

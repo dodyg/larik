@@ -67,6 +67,28 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private readonly Dictionary<string, ImageSource?> thumbnails = [];
     private SearchIndex? index;
     private Finding? finding;
+    private ImportView? imports;
+    private ReferenceView? references;
+    private DiagramPreview? diagrams;
+    private PreviewView? publication;
+    private EditableView? editable;
+    private SpellView? spelling;
+    private HealthView? health;
+
+    public HealthView Health => health ??= new HealthView(desk);
+
+    public SpellView Spelling => spelling ??= new SpellView(desk, WindowsSpelling.For);
+
+    public EditableView Editable => editable ??= new EditableView(desk);
+
+    public PreviewView Publication => publication ??= new PreviewView(desk);
+
+    public DiagramPreview Preview => diagrams ??= new DiagramPreview(
+        Path.Combine(Workspace.CacheDirectory, "diagrams"), Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message));
+
+    public ReferenceView References => references ??= new ReferenceView(desk);
+
+    public ImportView Imports => imports ??= new ImportView(desk);
 
     public string Alt { get; set; } = "";
 
@@ -406,13 +428,14 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     public void Dispose()
     {
         finding?.Dispose();
+        diagrams?.Dispose();
         index?.Dispose();
         foreach (var image in thumbnails.Values)
         {
             image?.Dispose();
         }
 
-        (finding, index) = (null, null);
+        (finding, index, diagrams) = (null, null, null);
         thumbnails.Clear();
     }
 
@@ -440,6 +463,33 @@ internal sealed class LibraryView(Desk desk) : IDisposable
                 yield return Kit.Card(Kit.Label(text.Length > 20_000 ? text[..20_000] + "\n(cut short)" : text));
             }
         }
+    }
+
+    private Blob DiagramSection()
+    {
+        Preview.Follow(desk.Document is { } open ? Workspace.Current(open) : "");
+        var items = new List<Blob>();
+        foreach (var (block, result) in Preview.Current)
+        {
+            if (result is null)
+            {
+                items.Add(Kit.Muted($"Line {block.Line}: drawing…"));
+            }
+            else if (result.Drawing.Error is { } error)
+            {
+                items.Add(Kit.Muted($"Line {result.ErrorLine}: {error}"));
+            }
+            else
+            {
+                var width = Math.Min(result.Drawing.Width / 2, 260);
+                items.Add(new Image(Preview.Image(result), ContentFit.Contain)
+                {
+                    Width = width, Height = width * result.Drawing.Height / result.Drawing.Width, FlexShrink = 0,
+                });
+            }
+        }
+
+        return Kit.Section("Diagrams", "Mermaid blocks of the open document.", items);
     }
 
     private Blob Thumbnail(AssetRecord asset)
@@ -501,6 +551,13 @@ internal sealed class LibraryView(Desk desk) : IDisposable
                         Kit.Label($"Here: {placed.Placement.Alt}"),
                         Kit.Press(desk, "Change this use", () => EditPlacement(placed.Occurrence)))),
                 ]),
+            Imports.Section(),
+            References.Section(),
+            DiagramSection(),
+            Publication.Section(),
+            Editable.Section(),
+            Spelling.Section(),
+            Health.Section(),
             Kit.Section(
                 "Search the project", null,
                 [

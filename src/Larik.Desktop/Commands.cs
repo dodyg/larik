@@ -108,7 +108,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
 
     private async Task ExportAsync(string path, bool confirmedReplace)
     {
-        var result = await Workspace.ExportMarkdownAsync(path, desk.LeftOut, confirmedReplace);
+        var result = await Workspace.ExportMarkdownAsync(path, desk.LeftOut, confirmedReplace, desk.Retitled);
         if (result.Outcome == ExportOutcome.ConfirmReplace)
         {
             desk.Ask(new(
@@ -118,7 +118,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
             return;
         }
 
-        desk.Say(result.Outcome == ExportOutcome.Written ? $"Exported to {path}." : $"Not exported: {result.Reason}");
+        desk.Say(result.Outcome == ExportOutcome.Written ? $"Exported to {path}. {result.Reason}" : $"Not exported: {result.Reason}");
     }
 
     public async Task BackupAsync()

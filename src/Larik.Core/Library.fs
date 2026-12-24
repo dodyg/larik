@@ -105,4 +105,51 @@ let apply (shared: Shared) (event: ProjectEvent) : Result<Shared, Rejection> =
             Ok
                 { shared with
                     Assets = shared.Assets.Remove removed.AssetId }
+    | :? SourceSaved as saved ->
+        let source = saved.Source
+
+        if source.SourceId = Guid.Empty then
+            Error Rejection.EmptyIdentity
+        elif
+            not (short source.Key)
+            || String.IsNullOrWhiteSpace source.Key
+            || isNull (box source.Csl)
+            || source.Csl.Length > 65536
+            || not (isWellFormed source.Csl)
+            || not (source.Csl.TrimStart().StartsWith '{')
+        then
+            Error Rejection.InvalidText
+        // Keys that differ only in case would be taken for one another.
+        elif
+            shared.Sources.Values
+            |> Seq.exists (fun other ->
+                other.SourceId <> source.SourceId
+                && String.Equals(other.Key, source.Key, StringComparison.OrdinalIgnoreCase))
+        then
+            Error Rejection.DuplicateSource
+        else
+            Ok
+                { shared with
+                    Sources = shared.Sources.Add(source.SourceId, source) }
+    | :? SourceRemoved as removed ->
+        if not (shared.Sources.ContainsKey removed.SourceId) then
+            Error Rejection.UnknownSource
+        else
+            Ok
+                { shared with
+                    Sources = shared.Sources.Remove removed.SourceId }
+    | :? SpellingSet as set ->
+        let settings = set.Settings
+
+        if
+            isNull (box settings)
+            || not (short settings.Language)
+            || String.IsNullOrWhiteSpace settings.Language
+            || isNull (box settings.Words)
+            || settings.Words.Count > 10000
+            || not (settings.Words |> Seq.forall (fun word -> short word && word.Length <= 100))
+        then
+            Error Rejection.InvalidText
+        else
+            Ok { shared with Spelling = Some settings }
     | _ -> Error Rejection.UnknownEvent
