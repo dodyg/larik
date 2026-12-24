@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using VYaml.Parser;
 
 namespace Larik.Markdown;
@@ -7,7 +8,7 @@ namespace Larik.Markdown;
 /// The permitted YAML subset: one mapping of unique string keys to scalars or lists of scalars,
 /// without anchors, aliases or tags, within fixed limits.
 /// </summary>
-internal static class RestrictedYaml
+internal static partial class RestrictedYaml
 {
     private const int MaxBytes = 16 * 1024;
     private const int MaxKeys = 64;
@@ -21,6 +22,12 @@ internal static class RestrictedYaml
         if (bytes.Length > MaxBytes)
         {
             problem = "Metadata is too large.";
+            return null;
+        }
+
+        if (yaml.Split('\n', '\r').Any(line => !IsSafe(line)))
+        {
+            problem = "Only keys with plain values or one-line lists of plain values are allowed.";
             return null;
         }
 
@@ -104,4 +111,79 @@ internal static class RestrictedYaml
             return null;
         }
     }
+
+    /// <summary>
+    /// Refuses, before the YAML library sees them, the constructs outside the subset. VYaml's parser
+    /// never returns from some unclosed flow collections, so this is also what bounds its time.
+    /// </summary>
+    private static bool IsSafe(string line)
+    {
+        if (line.StartsWith("---", StringComparison.Ordinal) || line.StartsWith("...", StringComparison.Ordinal)
+            || line.StartsWith('%'))
+        {
+            return false;
+        }
+
+        // The library skips marks like these, which would hide where a node starts.
+        if (line.Any(c => (char.IsControl(c) && c != '\t') || c is '\uFEFF' or '\u2028' or '\u2029'))
+        {
+            return false;
+        }
+
+        var at = Skip(line, 0);
+        while (at + 1 < line.Length && line[at] is '-' or '?' or ':' && line[at + 1] is ' ' or '\t')
+        {
+            at = Skip(line, at + 1);
+        }
+
+        // Each pass looks at the start of one node: a key, then its value.
+        while (at < line.Length)
+        {
+            switch (line[at])
+            {
+                case '#':
+                    return true;
+                case '{' or '}' or ']' or '&' or '*' or '!':
+                    return false;
+                case '[':
+                    return FlatList().IsMatch(line.AsSpan(at));
+                case '"' or '\'':
+                    var quoted = Quoted().Match(line, at);
+                    at = quoted.Success ? at + quoted.Length : line.Length;
+                    break;
+            }
+
+            var next = Separator().Match(line, at);
+            var end = next.Success ? next.Index : line.Length;
+
+            // Braces are allowed only in quotes: nothing in the subset needs a flow mapping.
+            if (line.AsSpan(at, end - at).IndexOfAny('{', '}') >= 0)
+            {
+                return false;
+            }
+
+            at = next.Success ? Skip(line, next.Index + next.Length) : line.Length;
+        }
+
+        return true;
+    }
+
+    private static int Skip(string line, int at)
+    {
+        while (at < line.Length && line[at] is ' ' or '\t')
+        {
+            at++;
+        }
+
+        return at;
+    }
+
+    [GeneratedRegex(@"\G(?:""(?:[^""\\]|\\.)*""|'(?:[^']|'')*')")]
+    private static partial Regex Quoted();
+
+    [GeneratedRegex(@":[ \t]|(?<=[""']):")]
+    private static partial Regex Separator();
+
+    [GeneratedRegex(@"\A\[(?:""(?:[^""\\]|\\.)*""|'(?:[^']|'')*'|[^\[\]{}""'&*!#])*\][ \t]*(?:#.*)?\z")]
+    private static partial Regex FlatList();
 }

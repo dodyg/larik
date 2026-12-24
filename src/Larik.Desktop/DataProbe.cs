@@ -55,6 +55,16 @@ internal static class DataProbe
         Check(copy.Receipt(operation) == 2, "restored receipt");
         var (rejection, state) = ProjectSession.Replay(copy, projectId, rootId);
         Check(rejection == Rejection.None && Larik.Core.Engine.Source(state, documentId) == Source, "replayed source");
+
+        // A small change is stored as a replacement; replay must reach it from a checkpoint.
+        var edited = new ProjectSession(copy, state, ActorRole.Owner);
+        Check(copy.Checkpoint(), "checkpoint");
+        Require(edited.Execute(new ReplaceBodyCommand(
+            ContractVersion.Current, Guid.NewGuid(), projectId, actor, actor, DateTimeOffset.UtcNow, 2, documentId,
+            Source + "one more line\n", Guid.NewGuid(), Larik.Core.Engine.Revision(state, documentId))));
+        Check(copy.ReadBatches()[^1].Events[0] is BodyEdited, "stored replacement");
+        var (resumed, latest) = ProjectSession.Replay(copy, projectId, rootId);
+        Check(resumed == Rejection.None && Larik.Core.Engine.Source(latest, documentId) == Source + "one more line\n", "replay from checkpoint");
         var template = Path.Combine(root, "template.larik");
         var command = new CreateProjectCommand(
             ContractVersion.Current, Guid.NewGuid(), Guid.NewGuid(), actor, actor, DateTimeOffset.UtcNow, 0,

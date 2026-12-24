@@ -11,4 +11,5 @@ namespace Larik.Contracts;
 [JsonSerializable(typeof(ReplaceBodyCommand))]
 [JsonSerializable(typeof(EventBatch))]
 [JsonSerializable(typeof(ProjectSnapshot))]
+[JsonSerializable(typeof(CheckpointState))]
 public sealed partial class LarikJson : JsonSerializerContext;

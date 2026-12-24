@@ -1,0 +1,343 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Goo;
+using Larik.Application;
+using Larik.Contracts;
+using Larik.Core;
+using Larik.Editor;
+using Larik.Publishing;
+using Larik.Reactive;
+using Larik.Storage;
+
+namespace Larik.Desktop;
+
+public enum ProjectTemplate
+{
+    Blank,
+    Novel,
+    ResearchPaper,
+}
+
+/// <summary>What a workspace needs from the machine. Preferences stay on this device.</summary>
+internal sealed record WorkspaceServices(
+    IUiDispatcher Ui, TimeProvider Time, string PreferencesDirectory, Guid ActorId, Action<string>? Reached = null);
+
+internal sealed record Preferences(Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets);
+
+[JsonSerializable(typeof(Preferences))]
+internal sealed partial class PreferencesJson : JsonSerializerContext;
+
+/// <summary>
+/// One open project: its binder, two panes, typing buffers and saving. UI thread only.
+/// </summary>
+internal sealed class Workspace : IDisposable
+{
+    private readonly string directory;
+    private readonly WorkspaceServices services;
+    private readonly Project project;
+    private readonly ProjectSession session;
+    private readonly SaveCoordinator saves;
+    private readonly BufferWorkspace buffers = new();
+    private readonly EditorPane?[] panes = new EditorPane?[2];
+    private readonly Guid?[] shown = new Guid?[2];
+    private readonly HashSet<EditorBuffer> watched = [];
+    /// <summary>Save generations outlive buffers, so a replaced buffer cannot fall behind what was saved.</summary>
+    private readonly Dictionary<Guid, long> generations = [];
+    private readonly Dictionary<Guid, (long Generation, EditorBuffer Buffer, long Version)> latest = [];
+    private Preferences preferences;
+    private bool closed;
+
+    private Workspace(string directory, WorkspaceServices services, Project project)
+    {
+        (this.directory, this.services, this.project) = (directory, services, project);
+        var (rejection, state) = ProjectSession.Replay(project, project.ProjectId, project.RootId);
+        if (rejection != Rejection.None)
+        {
+            throw new InvalidDataException($"The project does not replay: {rejection}.");
+        }
+
+        session = new ProjectSession(project, state, ActorRole.Owner);
+        preferences = LoadPreferences();
+        var identity = new SaveIdentity(services.ActorId, preferences.ReplicaId, Guid.NewGuid, services.Time);
+        saves = new SaveCoordinator(
+            new SessionSaveSink(session, identity), new Timers(services.Time, services.Ui), services.Ui,
+            Acknowledge);
+        buffers.Invalidated += (_, reason) => Notice?.Invoke(reason);
+    }
+
+    public event Action<string>? Notice;
+
+    /// <summary>A save of the given generation of a document was committed.</summary>
+    public event Action<Guid, long>? Saved;
+
+    public IReadOnlyList<NodeSnapshot> Nodes => Engine.Snapshot(session.State).Nodes;
+
+    public Guid? LastDocument => preferences.LastDocument;
+
+    public static Workspace Create(string directory, ProjectTemplate template, string name, WorkspaceServices services)
+    {
+        var manuscript = Guid.NewGuid();
+        var research = Guid.NewGuid();
+        var command = new CreateProjectCommand(
+            ContractVersion.Current, Guid.NewGuid(), Guid.NewGuid(), services.ActorId, services.ActorId,
+            services.Time.GetUtcNow(), 0, name, manuscript, research, Guid.NewGuid());
+        Project.Create(directory, command, ActorRole.Owner, services.Reached).Dispose();
+        var workspace = Open(directory, services);
+        switch (template)
+        {
+            case ProjectTemplate.Novel:
+                var chapter = workspace.Add(manuscript, NodeKinds.Folder, "Chapter 1");
+                workspace.Add(chapter, NodeKinds.Document, "Scene 1");
+                break;
+            case ProjectTemplate.ResearchPaper:
+                foreach (var title in new[] { "Introduction", "Method", "Results", "Discussion" })
+                {
+                    workspace.Add(manuscript, NodeKinds.Document, title);
+                }
+
+                workspace.Add(research, NodeKinds.Document, "Notes");
+                break;
+        }
+
+        return workspace;
+    }
+
+    /// <summary>Throws <see cref="ProjectLockedException"/> while another writer has the project.</summary>
+    public static Workspace Open(string directory, WorkspaceServices services)
+    {
+        var project = Project.Open(directory, services.Reached);
+        try
+        {
+            return new Workspace(directory, services, project);
+        }
+        catch
+        {
+            project.Dispose();
+            throw;
+        }
+    }
+
+    public Guid CreateDocument(string title) => Add(session.State.RootId, NodeKinds.Document, title);
+
+    /// <summary>Shows a document in pane 0 or 1, saving what the pane leaves behind.</summary>
+    public EditorPane Show(int pane, Guid documentId)
+    {
+        if (panes[pane] is { } current && shown[pane] is { } leaving)
+        {
+            if (leaving == documentId)
+            {
+                preferences = preferences with { LastDocument = documentId };
+                return current;
+            }
+
+            preferences.Carets[leaving] = current.Controller.Selection.Active.Offset;
+            buffers.Close(current);
+            saves.Flush(leaving);
+            buffers.TryEvict(Key(leaving));
+        }
+
+        var opened = buffers.OpenPane(Key(documentId), Engine.Source(session.State, documentId));
+        Watch(documentId, opened.Buffer);
+        var caret = new TextPosition(Math.Clamp(preferences.Carets.GetValueOrDefault(documentId), 0, opened.Buffer.Text.Length));
+        opened.Controller.Selection = new TextSelection(caret, caret);
+        (panes[pane], shown[pane]) = (opened, documentId);
+        preferences = preferences with { LastDocument = documentId };
+        return opened;
+    }
+
+    /// <summary>Takes in text from outside, which ends typing undo for the document.</summary>
+    public void Replace(Guid documentId, string text)
+    {
+        for (var pane = 0; pane < panes.Length; pane++)
+        {
+            if (shown[pane] == documentId)
+            {
+                (panes[pane], shown[pane]) = (null, null);
+            }
+        }
+
+        buffers.Replace(Key(documentId), text);
+        if (buffers.Find(Key(documentId)) is { } buffer)
+        {
+            Watch(documentId, buffer);
+            latest.Remove(documentId);
+            saves.Edited(documentId, Next(documentId), () => buffer.Text);
+        }
+        else
+        {
+            saves.Edited(documentId, Next(documentId), () => text);
+        }
+
+        saves.Flush(documentId);
+    }
+
+    public SaveStatus Status(Guid documentId) => saves.Status(documentId);
+
+    public string Stored(Guid documentId) => project.ReadSources().GetValueOrDefault(documentId, "");
+
+    public Task<bool> FlushAsync() => saves.FlushAllAsync();
+
+    /// <summary>
+    /// Writes the manuscript as Markdown: folder titles as headings, document titles omitted. Research
+    /// and Trash are never part of it.
+    /// </summary>
+    public async Task<ExportResult> ExportMarkdownAsync(string path, IReadOnlySet<Guid> excluded, bool confirmedReplace)
+    {
+        if (!await saves.FlushAllAsync())
+        {
+            return new(ExportOutcome.Failed, "Some changes are not saved, so the export would miss them.");
+        }
+
+        var sections = Compiling.Order(Nodes, session.State.RootId, excluded)
+            .Select(item => new Section(
+                item.NodeId,
+                item.Kind == NodeKinds.Folder ? item.Title : null,
+                Math.Min(item.Level, 6),
+                Engine.Source(session.State, item.NodeId)))
+            .Where(section => section.Heading is not null || !string.IsNullOrWhiteSpace(section.Source))
+            .ToList();
+        var compiled = Publisher.CompileMarkdown(new PublicationRequest(sections, Style: "", Sources: "[]"));
+        return compiled.Publication is { } publication
+            ? MarkdownExport.Write(path, publication.Markdown, confirmedReplace)
+            : new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
+    }
+
+    /// <summary>A manual backup of what is saved. Refuses while something cannot be saved.</summary>
+    public async Task<string> BackupAsync(Backups backups)
+    {
+        if (!await saves.FlushAllAsync())
+        {
+            throw new IOException("Some changes are not saved, so a backup would miss them.");
+        }
+
+        return backups.Manual(project);
+    }
+
+    /// <summary>Writes every unsaved text into a folder, for when the project cannot take it.</summary>
+    public void SaveCopy(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        foreach (var (document, text) in saves.Unsaved())
+        {
+            using var stream = new FileStream(Path.Combine(folder, $"{document:N}.md"), FileMode.CreateNew);
+            stream.Write(Encoding.UTF8.GetBytes(text));
+        }
+    }
+
+    /// <summary>False, with everything still open, when something could not be saved.</summary>
+    public async Task<bool> CloseAsync()
+    {
+        if (closed)
+        {
+            return true;
+        }
+
+        if (!await saves.FlushAllAsync())
+        {
+            Notice?.Invoke("Some changes are not saved. Retry, or save a copy before closing.");
+            return false;
+        }
+
+        for (var pane = 0; pane < panes.Length; pane++)
+        {
+            if (panes[pane] is { } open && shown[pane] is { } document)
+            {
+                preferences.Carets[document] = open.Controller.Selection.Active.Offset;
+            }
+        }
+
+        SavePreferences();
+        Dispose();
+        return true;
+    }
+
+    /// <summary>Releases the project without saving. <see cref="CloseAsync"/> is the way to close.</summary>
+    public void Dispose()
+    {
+        if (closed)
+        {
+            return;
+        }
+
+        closed = true;
+        saves.Dispose();
+        buffers.Dispose();
+        project.Dispose();
+    }
+
+    private static string Key(Guid documentId) => documentId.ToString("N");
+
+    private Guid Add(Guid parent, string kind, string title)
+    {
+        var node = Guid.NewGuid();
+        var rejection = session.Execute(new CreateNodeCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, node, parent, kind, title));
+        return rejection == Rejection.None ? node : throw new InvalidOperationException($"Not created: {rejection}.");
+    }
+
+    private void Watch(Guid documentId, EditorBuffer buffer)
+    {
+        if (watched.Add(buffer))
+        {
+            buffer.Changed += () =>
+            {
+                var generation = Next(documentId);
+                latest[documentId] = (generation, buffer, buffer.Version);
+                saves.Edited(documentId, generation, () => buffer.Text);
+            };
+        }
+    }
+
+    private long Next(Guid documentId) => generations[documentId] = generations.GetValueOrDefault(documentId) + 1;
+
+    /// <summary>Marks the buffer clean only when the commit covered its newest edit.</summary>
+    private void Acknowledge(Guid documentId, long generation)
+    {
+        if (latest.TryGetValue(documentId, out var newest) && newest.Generation <= generation)
+        {
+            newest.Buffer.Acknowledge(newest.Version);
+        }
+
+        Saved?.Invoke(documentId, generation);
+    }
+
+    /// <summary>Keyed by where the project is, so a restored copy gets its own replica identity.</summary>
+    private string PreferencesPath => Path.Combine(
+        services.PreferencesDirectory,
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(Path.GetFullPath(directory).ToUpperInvariant()))) + ".json");
+
+    private Preferences LoadPreferences()
+    {
+        try
+        {
+            if (File.Exists(PreferencesPath))
+            {
+                var stored = JsonSerializer.Deserialize(File.ReadAllBytes(PreferencesPath), PreferencesJson.Default.Preferences)
+                    ?? throw new JsonException();
+                if (stored.CopyId == project.CopyId)
+                {
+                    return stored;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Preferences are only convenience. Damaged ones are replaced.
+        }
+
+        preferences = new Preferences(project.CopyId, Guid.NewGuid(), null, []);
+        SavePreferences();
+        return preferences;
+    }
+
+    private void SavePreferences()
+    {
+        Directory.CreateDirectory(services.PreferencesDirectory);
+        var temporary = PreferencesPath + ".tmp";
+        File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(preferences, PreferencesJson.Default.Preferences));
+        File.Move(temporary, PreferencesPath, overwrite: true);
+    }
+}

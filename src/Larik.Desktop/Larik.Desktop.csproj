@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Larik.Tests" />
+    <InternalsVisibleTo Include="Larik.FaultHost" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Goo" />

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Larik.Markdown\Larik.Markdown.csproj" />
+  </ItemGroup>
+</Project>

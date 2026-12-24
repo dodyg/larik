@@ -119,6 +119,14 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
         return reader.ReadToEnd();
     }
 
+    public IReadOnlyList<byte[]> ReadPayloads(long afterSequence)
+    {
+        lock (gate)
+        {
+            return store.ReadPayloads(afterSequence);
+        }
+    }
+
     public IReadOnlyList<EventBatch> ReadBatches()
     {
         lock (gate)

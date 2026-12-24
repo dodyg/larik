@@ -17,18 +17,52 @@ public static partial class LarikMarkdown
 
     public static MarkdownDocument Parse(string source) => Markdig.Markdown.Parse(source, Pipeline);
 
+    /// <summary>Reads stored bytes. Text that is not UTF-8 publishes nothing.</summary>
+    public static MarkdownAnalysis Analyze(ReadOnlySpan<byte> utf8)
+    {
+        if (System.Text.Unicode.Utf8.IsValid(utf8))
+        {
+            return Analyze(System.Text.Encoding.UTF8.GetString(utf8));
+        }
+
+        return new MarkdownAnalysis(
+            new Dictionary<string, IReadOnlyList<string>>(), [], "", [],
+            [new("invalid-encoding", 1, "The text is not UTF-8.")], new SourceMap("", []));
+    }
+
     public static MarkdownAnalysis Analyze(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var diagnostics = new List<Diagnostic>();
-        var lines = Lines(source);
+        // Marks at the front would hide a header or a directive on the first line.
+        var marks = source.Length - source.TrimStart('\uFEFF').Length;
+        var lines = Lines(source[marks..]);
         var removed = new bool[lines.Count];
         var header = ReadHeader(lines, removed, diagnostics);
         var directives = ReadDirectives(lines, removed, diagnostics);
-        var publicSource = string.Concat(lines.Where((_, i) => !removed[i]));
+        var (publicSource, map) = Publish(source, marks, lines, removed);
         var citations = new List<Citation>();
         CheckSyntax(publicSource, citations, diagnostics);
-        return new MarkdownAnalysis(header, directives, publicSource, citations, diagnostics);
+        return new MarkdownAnalysis(header, directives, publicSource, citations, diagnostics, map);
+    }
+
+    /// <summary>The kept lines, and where each run of them came from.</summary>
+    private static (string, SourceMap) Publish(string source, int offset, List<string> lines, bool[] removed)
+    {
+        var text = new System.Text.StringBuilder();
+        var segments = new List<(int Public, int Source)>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!removed[i])
+            {
+                segments.Add((text.Length, offset));
+                text.Append(lines[i]);
+            }
+
+            offset += lines[i].Length;
+        }
+
+        return (text.ToString(), new SourceMap(source, segments));
     }
 
     private static MarkdownPipeline Build()
@@ -72,8 +106,8 @@ public static partial class LarikMarkdown
         List<string> lines, bool[] removed, List<Diagnostic> diagnostics)
     {
         var none = new Dictionary<string, IReadOnlyList<string>>();
-        var first = lines.FindIndex(l => !string.IsNullOrWhiteSpace(l.TrimStart('\uFEFF')));
-        if (first < 0 || Text(lines[first]).TrimStart('\uFEFF').TrimEnd() != "---")
+        var first = lines.FindIndex(l => !string.IsNullOrWhiteSpace(l));
+        if (first < 0 || Text(lines[first]).TrimEnd() != "---")
         {
             return none;
         }
@@ -90,7 +124,7 @@ public static partial class LarikMarkdown
             return none;
         }
 
-        if (first != 0 || Text(lines[0]).TrimStart('\uFEFF') != "---")
+        if (first != 0 || Text(lines[0]) != "---")
         {
             diagnostics.Add(new("ambiguous-header", first + 1, "This looks like a header that does not start the document exactly."));
             return none;
@@ -111,13 +145,36 @@ public static partial class LarikMarkdown
         }
 
         Array.Fill(removed, true, 0, close + 1);
+        CheckFields(fields, diagnostics);
         return fields;
+    }
+
+    /// <summary>The fields Larik reads. Others are kept as they are and stay private.</summary>
+    private static void CheckFields(IReadOnlyDictionary<string, IReadOnlyList<string>> fields, List<Diagnostic> diagnostics)
+    {
+        foreach (var (key, values) in fields)
+        {
+            var problem = key switch
+            {
+                "title" or "language" when values.Count != 1 => "takes one value",
+                "tags" when values.Count == 1 && values[0].Length > 0 => "takes a list",
+                "word-target" when values.Count != 1 || !int.TryParse(
+                    values[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
+                    => "takes a whole number that is not negative",
+                _ => null,
+            };
+            if (problem is not null)
+            {
+                diagnostics.Add(new("invalid-field", 1, $"The header field '{key}' {problem}.", Blocks: false));
+            }
+        }
     }
 
     private static List<ParagraphMetadata> ReadDirectives(List<string> lines, bool[] removed, List<Diagnostic> diagnostics)
     {
         var found = new List<(int Open, int Close, IReadOnlyDictionary<string, IReadOnlyList<string>> Fields)>();
         var from = 0;
+        CheckUnclosedCode([.. lines.Select((l, i) => removed[i] ? l[Text(l).Length..] : l)], diagnostics);
         while (true)
         {
             // Parse again after each directive, so that its YAML cannot open or close a code block.
@@ -179,6 +236,23 @@ public static partial class LarikMarkdown
         }
     }
 
+    /// <summary>
+    /// A fence that is never closed swallows the rest of the document. A directive in there was most
+    /// likely meant to be private, so nothing is certain about where the code ends.
+    /// </summary>
+    private static void CheckUnclosedCode(List<string> visible, List<Diagnostic> diagnostics)
+    {
+        var source = string.Concat(visible);
+        foreach (var block in Parse(source).Descendants<FencedCodeBlock>().Where(b => b.ClosingFencedCharCount == 0))
+        {
+            if (SwallowedDirective().IsMatch(block.Lines.ToString()))
+            {
+                diagnostics.Add(new(
+                    "directive-in-unclosed-code", block.Line + 1, "A code fence that is never closed holds a private directive."));
+            }
+        }
+    }
+
     private static bool[] CodeLines(string source, int count)
     {
         var code = new bool[count];
@@ -187,7 +261,7 @@ public static partial class LarikMarkdown
             var last = block.Line;
             for (var i = block.Span.Start; i <= block.Span.End && i < source.Length; i++)
             {
-                last += source[i] == '\n' ? 1 : 0;
+                last += source[i] == '\n' || (source[i] == '\r' && (i + 1 == source.Length || source[i + 1] != '\n')) ? 1 : 0;
             }
 
             for (var line = block.Line; line <= last && line < count; line++)
@@ -202,6 +276,22 @@ public static partial class LarikMarkdown
     private static void CheckSyntax(string source, List<Citation> citations, List<Diagnostic> diagnostics)
     {
         var document = Parse(source);
+        foreach (var link in document.Descendants<LinkInline>())
+        {
+            if (link.FirstChild is LiteralInline label && label.Content.ToString().StartsWith('@'))
+            {
+                diagnostics.Add(Collision(link.Line));
+            }
+        }
+
+        foreach (var definition in document.Descendants<LinkReferenceDefinition>())
+        {
+            if (definition.Label?.StartsWith('@') == true)
+            {
+                diagnostics.Add(Collision(definition.Line));
+            }
+        }
+
         foreach (var citation in document.Descendants<CitationInline>())
         {
             citations.Add(new(citation.Items, citation.Span.Start, citation.Span.Length));
@@ -228,10 +318,16 @@ public static partial class LarikMarkdown
         }
     }
 
+    private static Diagnostic Collision(int line) =>
+        new("citation-link-collision", line + 1, "This reads both as a citation and as a link.", Blocks: false);
+
+    [GeneratedRegex(@"(?m)(^|\r)[\s>\uFEFF]*(?:[-+*]\s+|\d+[.)]\s+)?:::")]
+    private static partial Regex SwallowedDirective();
+
     [GeneratedRegex(@"^[\p{L}\p{N}_""'][^:]*:(\s|$)")]
     private static partial Regex HeaderKey();
 
-    [GeneratedRegex(@"^[\s>]*(?:[-+*]\s+|\d+[.)]\s+)?:::")]
+    [GeneratedRegex(@"^[\s>\uFEFF]*(?:[-+*]\s+|\d+[.)]\s+)?:::")]
     private static partial Regex DirectiveMarker();
 
     [GeneratedRegex(@"\[[^\]]*(?<![\p{L}\p{N}])@[\p{L}\p{N}_]")]

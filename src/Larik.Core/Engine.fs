@@ -30,7 +30,7 @@ type Engine private () =
               Version = 0L
               Schema = 1
               Nodes = Map.empty
-              Operations = Set.empty
+              Operations = Map.empty
               ReplicaSequences = Map.empty
               Bodies = Map.empty
               Revisions = Map.empty
@@ -99,6 +99,60 @@ type Engine private () =
         match Decisions.apply state.Shared batch with
         | Ok next -> Application(Rejection.None, ProjectState next)
         | Error rejection -> Application(rejection, state)
+
+    /// The result of the replacements on source, or null when one does not fit.
+    static member TryEdit(source: string, replacements: System.Collections.Generic.IReadOnlyList<TextReplacement>) : string | null =
+        match Replacements.tryApply source replacements with
+        | Some result -> result
+        | None -> null
+
+    static member TextDigest(text: string) = Replacements.textDigest text
+
+    /// Everything in the state, in a fixed order.
+    static member Export(state: ProjectState) =
+        let shared = state.Shared
+
+        CheckpointState(
+            shared.Schema,
+            shared.ProjectId,
+            shared.RootId,
+            Array.ofList shared.Roots,
+            shared.TrashId,
+            shared.Name,
+            shared.Version,
+            [| for node in shared.Nodes.Values -> CheckpointNode(node.Id, node.ParentId, node.Position, node.Kind, node.Title) |],
+            [| for KeyValue(id, sha) in shared.Operations -> CheckpointOperation(id, sha) |],
+            [| for KeyValue(id, sequence) in shared.ReplicaSequences -> CheckpointReplica(id, sequence) |],
+            [| for KeyValue(id, source) in shared.Bodies -> CheckpointBody(id, source) |],
+            [| for KeyValue(id, revision) in shared.Revisions -> CheckpointRevision(id, revision) |],
+            Set.toArray shared.UsedRevisions
+        )
+
+    /// The state a checkpoint holds. The caller has verified the checkpoint's digest.
+    static member Restore(checkpoint: CheckpointState) =
+        ProjectState(
+            { ProjectId = checkpoint.ProjectId
+              RootId = checkpoint.RootId
+              Roots = List.ofSeq checkpoint.Roots
+              TrashId = checkpoint.TrashId
+              Name = checkpoint.Name
+              Version = checkpoint.Version
+              Schema = checkpoint.SchemaVersion
+              Nodes =
+                Map.ofSeq
+                    [ for node in checkpoint.Nodes ->
+                          node.NodeId,
+                          { Id = node.NodeId
+                            ParentId = node.ParentId
+                            Position = node.Position
+                            Kind = node.Kind
+                            Title = node.Title } ]
+              Operations = Map.ofSeq [ for operation in checkpoint.Operations -> operation.OperationId, operation.Sha256 ]
+              ReplicaSequences = Map.ofSeq [ for replica in checkpoint.Replicas -> replica.ReplicaId, replica.Sequence ]
+              Bodies = Map.ofSeq [ for body in checkpoint.Bodies -> body.NodeId, body.Source ]
+              Revisions = Map.ofSeq [ for revision in checkpoint.Revisions -> revision.NodeId, revision.RevisionId ]
+              UsedRevisions = Set.ofSeq checkpoint.UsedRevisions }
+        )
 
     static member Snapshot(state: ProjectState) =
         let shared = state.Shared

@@ -118,7 +118,7 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
     public IReadOnlyList<EventBatch> ReadBatches()
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT payload FROM operations WHERE project_id = $project ORDER BY sequence";
+        command.CommandText = "SELECT payload FROM operations WHERE project_id = $project AND length(payload) > 0 ORDER BY sequence";
         command.Parameters.AddWithValue("$project", projectId.ToString("D"));
         using var reader = command.ExecuteReader();
         var batches = new List<EventBatch>();
@@ -130,6 +130,24 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
         }
 
         return batches;
+    }
+
+    public CheckpointState? ReadCheckpoint() => null;
+
+    public IReadOnlyList<byte[]> ReadPayloads(long afterSequence)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT payload FROM operations WHERE project_id = $project AND sequence > $after ORDER BY sequence";
+        command.Parameters.AddWithValue("$project", projectId.ToString("D"));
+        command.Parameters.AddWithValue("$after", afterSequence);
+        using var reader = command.ExecuteReader();
+        var payloads = new List<byte[]>();
+        while (reader.Read())
+        {
+            payloads.Add(reader.GetFieldValue<byte[]>(0));
+        }
+
+        return payloads;
     }
 
     internal SqliteConnection Connection => connection;

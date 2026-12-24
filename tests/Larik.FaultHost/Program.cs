@@ -32,6 +32,19 @@ switch (mode)
             }
         });
         break;
+    case "checkpoint":
+        using (var project = Project.Open(directory, phase =>
+        {
+            if (phase == args[2])
+            {
+                Stop();
+            }
+        }))
+        {
+            project.Checkpoint();
+        }
+
+        break;
     case "remove":
         using (var project = Project.Open(directory, phase =>
         {
@@ -53,6 +66,9 @@ switch (mode)
                 Stop();
             }
         });
+        break;
+    case "type":
+        Typing.Run(directory);
         break;
     case "hold":
         using (Project.Open(directory))

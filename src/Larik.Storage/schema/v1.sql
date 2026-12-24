@@ -21,6 +21,11 @@ CREATE TABLE assets (digest TEXT PRIMARY KEY, extension TEXT NOT NULL) STRICT;
 CREATE TABLE removals (digest TEXT PRIMARY KEY, extension TEXT NOT NULL) STRICT;
 CREATE TABLE receipts (intent_id TEXT PRIMARY KEY, type TEXT NOT NULL, digest TEXT NOT NULL) STRICT;
 CREATE TABLE search_pending (node_id TEXT PRIMARY KEY, generation INTEGER NOT NULL) STRICT;
+CREATE TABLE checkpoints (sequence INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, state BLOB NOT NULL) STRICT;
+-- Document bodies of the checkpoints, stored once however many checkpoints hold them.
+CREATE TABLE bodies (sha256 TEXT PRIMARY KEY, body BLOB NOT NULL) STRICT;
+-- Digests that any committed revision named, so that originals are not reclaimed from under history.
+CREATE TABLE history_refs (digest TEXT PRIMARY KEY) STRICT;
 -- The stable view for independent recovery. Folders have a null body. A system root has the zero parent.
 CREATE VIEW LarikSourceV1 AS SELECT node_id, parent_id, position, title, markdown FROM nodes;
 PRAGMA user_version = 1;

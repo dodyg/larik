@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\Larik.Plugin.Hosting\Larik.Plugin.Hosting.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
     <ProjectReference Include="..\Larik.Core\Larik.Core.fsproj" />

@@ -23,7 +23,8 @@ type internal Shared =
         /// Schema of the newest applied batch, so that an older one cannot follow a newer one.
         Schema: int
         Nodes: Map<Guid, Node>
-        Operations: Set<Guid>
+        /// Every applied operation with the digest of its batch.
+        Operations: Map<Guid, string>
         ReplicaSequences: Map<Guid, int64>
         Bodies: Map<Guid, string>
         /// Current revision of each body that has one.

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Larik.Contracts\Larik.Contracts.csproj" />
+  </ItemGroup>
+</Project>

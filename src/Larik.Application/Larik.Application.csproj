@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Larik.Contracts\Larik.Contracts.csproj" />
     <ProjectReference Include="..\Larik.Core\Larik.Core.fsproj" />
+    <ProjectReference Include="..\Larik.Integrations.Abstractions\Larik.Integrations.Abstractions.csproj" />
   </ItemGroup>
 </Project>

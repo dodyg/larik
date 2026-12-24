@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Larik.Application;
 using Larik.Contracts;
+using Larik.Core;
 using Microsoft.Data.Sqlite;
 
 namespace Larik.Storage;
@@ -144,6 +145,7 @@ public sealed partial class Project : ICommitSource
             if (rejection == Rejection.None)
             {
                 reached?.Invoke("commit:after");
+                CheckpointWhenDue();
             }
 
             return rejection;
@@ -210,7 +212,52 @@ public sealed partial class Project : ICommitSource
             "INSERT INTO search_pending VALUES ($id, $generation) ON CONFLICT(node_id) DO UPDATE SET generation = $generation",
             ("$id", node.ToString("D")), ("$generation", batch.Sequence));
 
+        // Body changes and their revisions are numbered in event order, to match the base revisions.
         var bodies = 0;
+        Rejection Revise(Guid nodeId, Guid revisionId, string source)
+        {
+            var node = ("$id", (object)nodeId.ToString("D"));
+            if (Write("UPDATE nodes SET markdown = $markdown, generation = $generation WHERE node_id = $id AND kind = 'document'",
+                    ("$markdown", source), ("$generation", batch.Sequence), node) != 1)
+            {
+                return Rejection.NotADocument;
+            }
+
+            foreach (System.Text.RegularExpressions.Match match in Digests().Matches(source))
+            {
+                Write("INSERT OR IGNORE INTO history_refs VALUES ($digest)", ("$digest", match.Value));
+            }
+
+            // Version 1 events carry no revision.
+            if (revisionId != Guid.Empty)
+            {
+                var revision = ("$revision", (object)revisionId.ToString("D"));
+                if (Exists("SELECT 1 FROM revisions WHERE revision_id = $revision", revision))
+                {
+                    return Rejection.DuplicateRevision;
+                }
+
+                var current = CurrentRevision(connection, transaction, nodeId);
+                if (batch.BaseRevisionIds is not { } bases || bodies >= bases.Count || bases[bodies] != current)
+                {
+                    return Rejection.StaleRevision;
+                }
+
+                Write("INSERT INTO revisions VALUES ($revision, $id, $base, $sequence)",
+                    revision, node, ("$base", current.ToString("D")), ("$sequence", batch.Sequence));
+                bodies++;
+            }
+
+            Pending(nodeId);
+            return Rejection.None;
+        }
+
+        string? Body(Guid nodeId)
+        {
+            using var command = Prepare("SELECT COALESCE(markdown, '') FROM nodes WHERE node_id = $id", [("$id", nodeId.ToString("D"))]);
+            return command.ExecuteScalar() as string;
+        }
+
         foreach (var change in batch.Events)
         {
             switch (change)
@@ -240,34 +287,28 @@ public sealed partial class Project : ICommitSource
                     Pending(created.NodeId);
                     break;
                 case BodyReplaced replaced:
-                    var node = ("$id", (object)replaced.NodeId.ToString("D"));
-                    if (Write("UPDATE nodes SET markdown = $markdown, generation = $generation WHERE node_id = $id AND kind = 'document'",
-                            ("$markdown", replaced.Source), ("$generation", batch.Sequence), node) != 1)
+                    if (Revise(replaced.NodeId, replaced.RevisionId, replaced.Source) is var full and not Rejection.None)
+                    {
+                        return full;
+                    }
+
+                    break;
+                case BodyEdited edited:
+                    if (Body(edited.NodeId) is not { } current)
                     {
                         return Rejection.NotADocument;
                     }
 
-                    // Version 1 events carry no revision.
-                    if (replaced.RevisionId != Guid.Empty)
+                    if (Engine.TryEdit(current, edited.Replacements) is not { } result || Engine.TextDigest(result) != edited.Sha256)
                     {
-                        var revision = ("$revision", (object)replaced.RevisionId.ToString("D"));
-                        if (Exists("SELECT 1 FROM revisions WHERE revision_id = $revision", revision))
-                        {
-                            return Rejection.DuplicateRevision;
-                        }
-
-                        var current = CurrentRevision(connection, transaction, replaced.NodeId);
-                        if (batch.BaseRevisionIds is not { } bases || bodies >= bases.Count || bases[bodies] != current)
-                        {
-                            return Rejection.StaleRevision;
-                        }
-
-                        Write("INSERT INTO revisions VALUES ($revision, $id, $base, $sequence)",
-                            revision, node, ("$base", current.ToString("D")), ("$sequence", batch.Sequence));
-                        bodies++;
+                        return Rejection.StaleRevision;
                     }
 
-                    Pending(replaced.NodeId);
+                    if (Revise(edited.NodeId, edited.RevisionId, result) is var changed and not Rejection.None)
+                    {
+                        return changed;
+                    }
+
                     break;
                 default:
                     throw new InvalidDataException("An event has no storage projection.");
@@ -278,6 +319,10 @@ public sealed partial class Project : ICommitSource
             ("$generation", batch.Sequence.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return Rejection.None;
     }
+
+    /// <summary>A delimited SHA-256 in hexadecimal, as an asset reference holds.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex("(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")]
+    private static partial System.Text.RegularExpressions.Regex Digests();
 
     private static Guid CurrentRevision(SqliteConnection connection, SqliteTransaction? transaction, Guid nodeId)
     {

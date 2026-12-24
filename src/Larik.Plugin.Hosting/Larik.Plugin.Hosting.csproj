@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Larik.Plugin.Abstractions\Larik.Plugin.Abstractions.csproj" />
+  </ItemGroup>
+</Project>
