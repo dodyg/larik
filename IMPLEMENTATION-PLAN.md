@@ -224,3 +224,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • R09 • [evidence](evidence/R09/result.md) • not signed off. Navigation, shortcuts, tabs and navigation locale. R09 4/4 and related tests pass. RTL, screen reader, IME and reflow not exercised.
 - 2026-12-24 • R10 • [evidence](evidence/R10/result.md) • not signed off. Health check, repair into a new copy and independent verifier. R10 3/3 and related tests pass.
 - 2026-12-24 • R11 • [evidence](evidence/R11/result.md) • not signed off. Sleep handling, one window per project, signed updates and rollback, installer scripts, history controls. R11 3/3 pass. No signing certificate or publisher key.
+- 2026-12-24 • R12 • [evidence](evidence/R12/result.md) • not signed off. Scenario tests, invariant register and a release gate. Release blocked: 99 items, including scenario 6, clean targets, fixtures, soak and accessibility runs.
