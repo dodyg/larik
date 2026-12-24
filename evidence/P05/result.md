@@ -30,7 +30,7 @@ Published Native AOT `probe-data` (commit, upgrade, index, rebuild, archive, res
 
 ## Found while testing
 
-After a writer is killed, Windows sometimes still reports `writer.lock` as in use for a moment (2 to 7 failing cases per run before the change). `Open` now retries for up to 2 seconds before refusing. What holds the file was not identified.
+After a writer is killed, Windows sometimes still reports `writer.lock` as in use for a moment: two kill cases failed in a run before the change. (An earlier run with seven failures started the helper through `dotnet`, which left a live process; the tests now start its executable and kill the process tree.) `Open` now retries for up to 2 seconds before refusing. What holds the file was not identified.
 
 ## Limits
 
