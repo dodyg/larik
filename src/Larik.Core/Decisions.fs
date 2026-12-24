@@ -4,27 +4,7 @@ module internal Larik.Core.Decisions
 open System
 open Larik.Contracts
 
-let private isFolder (state: ProjectState) (id: Guid) =
-    id = state.RootId || state.Nodes[id].Kind = NodeKinds.Folder
-
-let private childCount (state: ProjectState) (parent: Guid) =
-    state.Nodes.Values |> Seq.filter (fun node -> node.ParentId = parent) |> Seq.length
-
-let private checkNewNode (state: ProjectState) (nodeId: Guid) (parentId: Guid) (kind: string) =
-    if nodeId = Guid.Empty then
-        Rejection.EmptyIdentity
-    elif nodeId = state.RootId || state.Nodes.ContainsKey nodeId then
-        Rejection.DuplicateNode
-    elif parentId <> state.RootId && not (state.Nodes.ContainsKey parentId) then
-        Rejection.UnknownParent
-    elif not (isFolder state parentId) then
-        Rejection.ParentNotFolder
-    elif kind <> NodeKinds.Folder && kind <> NodeKinds.Document then
-        Rejection.UnknownKind
-    else
-        Rejection.None
-
-/// Every surrogate must be paired, otherwise UTF-8 storage would silently change the source.
+/// Every surrogate must be paired, otherwise UTF-8 storage would silently change the text.
 let private isWellFormed (text: string) =
     let rec scan index =
         if index >= text.Length then true
@@ -34,107 +14,175 @@ let private isWellFormed (text: string) =
 
     not (isNull (box text)) && scan 0
 
-let private checkBody (state: ProjectState) (nodeId: Guid) (source: string) =
-    match state.Nodes.TryFind nodeId with
+let private isTaken (shared: Shared) (id: Guid) =
+    List.contains id shared.Roots || shared.Nodes.ContainsKey id
+
+let private childCount (shared: Shared) (parent: Guid) =
+    shared.Nodes.Values |> Seq.filter (fun node -> node.ParentId = parent) |> Seq.length
+
+let rec private isInTrash (shared: Shared) (id: Guid) =
+    id <> Guid.Empty
+    && (id = shared.TrashId
+        || match shared.Nodes.TryFind id with
+           | Some node -> isInTrash shared node.ParentId
+           | None -> false)
+
+let private checkNewNode (shared: Shared) (nodeId: Guid) (parentId: Guid) (kind: string) (title: string) =
+    let parent = shared.Nodes.TryFind parentId
+
+    if nodeId = Guid.Empty then
+        Rejection.EmptyIdentity
+    elif isTaken shared nodeId then
+        Rejection.DuplicateNode
+    elif not (isTaken shared parentId) then
+        Rejection.UnknownParent
+    elif parent |> Option.exists (fun node -> node.Kind <> NodeKinds.Folder) then
+        Rejection.ParentNotFolder
+    elif isInTrash shared parentId then
+        Rejection.ParentNotWritable
+    elif kind <> NodeKinds.Folder && kind <> NodeKinds.Document then
+        Rejection.UnknownKind
+    elif not (isWellFormed title) then
+        Rejection.InvalidText
+    else
+        Rejection.None
+
+let private checkBody (shared: Shared) (nodeId: Guid) (source: string) =
+    match shared.Nodes.TryFind nodeId with
     | Some node when node.Kind = NodeKinds.Document ->
         if isWellFormed source then Rejection.None else Rejection.InvalidText
     | _ -> Rejection.NotADocument
 
-/// Checks shared by every command.
-let private admit (state: ProjectState) schema projectId operationId actorId replicaId expectedVersion =
-    if schema <> ContractVersion.Current then
-        Rejection.UnsupportedSchema
-    elif projectId <> state.ProjectId then
-        Rejection.WrongProject
-    elif operationId = Guid.Empty || actorId = Guid.Empty || replicaId = Guid.Empty then
+let private checkProject (shared: Shared) (name: string) (manuscript: Guid) (research: Guid) (trash: Guid) =
+    if not shared.Roots.IsEmpty || shared.Version <> 0L then
+        Rejection.ProjectExists
+    elif manuscript = Guid.Empty || research = Guid.Empty || trash = Guid.Empty then
         Rejection.EmptyIdentity
-    elif state.Operations.Contains operationId then
+    elif manuscript = research || manuscript = trash || research = trash then
+        Rejection.DuplicateNode
+    elif not (isWellFormed name) || String.IsNullOrWhiteSpace name then
+        Rejection.InvalidText
+    else
+        Rejection.None
+
+let private currentRevision (shared: Shared) (nodeId: Guid) =
+    shared.Revisions |> Map.tryFind nodeId |> Option.defaultValue Guid.Empty
+
+let private checkRevision (shared: Shared) (revision: Guid) =
+    if revision = Guid.Empty then Rejection.EmptyIdentity
+    elif shared.UsedRevisions.Contains revision then Rejection.DuplicateRevision
+    else Rejection.None
+
+let private replicaSequence (shared: Shared) (replica: Guid) =
+    shared.ReplicaSequences |> Map.tryFind replica |> Option.defaultValue 0L
+
+/// The fields that every command carries.
+[<Struct>]
+type Header =
+    { Schema: int
+      ProjectId: Guid
+      OperationId: Guid
+      ActorId: Guid
+      ReplicaId: Guid
+      Timestamp: DateTimeOffset
+      ExpectedVersion: int64 }
+
+let private admit (shared: Shared) (header: Header) (permitted: bool) =
+    if header.Schema <> ContractVersion.Current then
+        Rejection.UnsupportedSchema
+    elif header.ProjectId <> shared.ProjectId then
+        Rejection.WrongProject
+    elif header.OperationId = Guid.Empty || header.ActorId = Guid.Empty || header.ReplicaId = Guid.Empty then
+        Rejection.EmptyIdentity
+    elif not permitted then
+        Rejection.NotPermitted
+    elif shared.Operations.Contains header.OperationId then
         Rejection.DuplicateOperation
-    elif expectedVersion <> state.Version then
+    elif header.ExpectedVersion <> shared.Version then
         Rejection.StaleVersion
-    elif not (Rules.canAdvance state.Version) then
+    elif
+        not (Rules.canAdvance shared.Version)
+        || not (Rules.canAdvance (replicaSequence shared header.ReplicaId))
+    then
         Rejection.CounterExhausted
     else
         Rejection.None
 
-let decideBody (state: ProjectState) (command: ReplaceBodyCommand) : Result<EventBatch, Rejection> =
-    let admitted =
-        admit
-            state
-            command.SchemaVersion
-            command.ProjectId
-            command.OperationId
-            command.ActorId
-            command.ReplicaId
-            command.ExpectedVersion
+let private accept (shared: Shared) (header: Header) (change: ProjectEvent) (bases: Guid array) =
+    Ok(
+        EventBatch(
+            ContractVersion.Current,
+            header.OperationId,
+            header.ProjectId,
+            header.ActorId,
+            header.ReplicaId,
+            header.Timestamp,
+            shared.Version,
+            Rules.nextVersion shared.Version,
+            [| change |],
+            Rules.nextVersion (replicaSequence shared header.ReplicaId),
+            bases
+        )
+    )
 
-    match admitted with
+let decideProject (shared: Shared) (header: Header) (role: ActorRole) (command: CreateProjectCommand) =
+    match admit shared header (role = ActorRole.Owner) with
     | Rejection.None ->
-        match checkBody state command.NodeId command.Source with
+        match checkProject shared command.Name command.ManuscriptId command.ResearchId command.TrashId with
         | Rejection.None ->
-            let replaced: ProjectEvent = BodyReplaced(command.NodeId, command.Source)
-
-            Ok(
-                EventBatch(
-                    ContractVersion.Current,
-                    command.OperationId,
-                    command.ProjectId,
-                    command.ActorId,
-                    command.ReplicaId,
-                    command.Timestamp,
-                    state.Version,
-                    Rules.nextVersion state.Version,
-                    [| replaced |]
-                )
-            )
+            let created = ProjectCreated(command.Name, command.ManuscriptId, command.ResearchId, command.TrashId)
+            accept shared header created [||]
         | rejection -> Error rejection
     | rejection -> Error rejection
 
-let decide (state: ProjectState) (command: CreateNodeCommand) : Result<EventBatch, Rejection> =
-    let admitted =
-        admit
-            state
-            command.SchemaVersion
-            command.ProjectId
-            command.OperationId
-            command.ActorId
-            command.ReplicaId
-            command.ExpectedVersion
-
-    if admitted <> Rejection.None then
-        Error admitted
-    else
-        match checkNewNode state command.NodeId command.ParentId command.Kind with
+let decideNode (shared: Shared) (header: Header) (role: ActorRole) (command: CreateNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match checkNewNode shared command.NodeId command.ParentId command.Kind command.Title with
         | Rejection.None ->
-            let created: ProjectEvent =
-                NodeCreated(
-                    command.NodeId,
-                    command.ParentId,
-                    childCount state command.ParentId,
-                    command.Kind,
-                    command.Title
-                )
+            let position = childCount shared command.ParentId
 
+            let created =
+                NodeCreated(command.NodeId, command.ParentId, position, command.Kind, command.Title)
+
+            accept shared header created [||]
+        | rejection -> Error rejection
+    | rejection -> Error rejection
+
+let decideBody (shared: Shared) (header: Header) (role: ActorRole) (command: ReplaceBodyCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        let current = currentRevision shared command.NodeId
+
+        match checkBody shared command.NodeId command.Source, checkRevision shared command.RevisionId with
+        | Rejection.None, Rejection.None when command.BaseRevisionId = current ->
+            let replaced = BodyReplaced(command.NodeId, command.Source, command.RevisionId)
+            accept shared header replaced [| current |]
+        | Rejection.None, Rejection.None -> Error Rejection.StaleRevision
+        | Rejection.None, rejection -> Error rejection
+        | rejection, _ -> Error rejection
+    | rejection -> Error rejection
+
+/// Applies one event. `bases` holds the base revisions not yet consumed; version 1 has none.
+let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: ProjectEvent) =
+    match event with
+    | :? ProjectCreated as created when schema > 1 ->
+        match
+            checkProject shared created.Name created.ManuscriptId created.ResearchId created.TrashId
+        with
+        | Rejection.None ->
             Ok(
-                EventBatch(
-                    ContractVersion.Current,
-                    command.OperationId,
-                    command.ProjectId,
-                    command.ActorId,
-                    command.ReplicaId,
-                    command.Timestamp,
-                    state.Version,
-                    Rules.nextVersion state.Version,
-                    [| created |]
-                )
+                { shared with
+                    RootId = created.ManuscriptId
+                    Roots = [ created.ManuscriptId; created.ResearchId; created.TrashId ]
+                    TrashId = created.TrashId
+                    Name = created.Name },
+                bases
             )
         | rejection -> Error rejection
-
-let private evolve (state: ProjectState) (event: ProjectEvent) : Result<ProjectState, Rejection> =
-    match event with
     | :? NodeCreated as created ->
-        match checkNewNode state created.NodeId created.ParentId created.NodeKind with
-        | Rejection.None when created.Position = childCount state created.ParentId ->
+        match checkNewNode shared created.NodeId created.ParentId created.NodeKind created.Title with
+        | Rejection.None when created.Position = childCount shared created.ParentId ->
             let node =
                 { Id = created.NodeId
                   ParentId = created.ParentId
@@ -143,52 +191,73 @@ let private evolve (state: ProjectState) (event: ProjectEvent) : Result<ProjectS
                   Title = created.Title }
 
             Ok(
-                ProjectState(
-                    state.ProjectId,
-                    state.RootId,
-                    state.Version,
-                    state.Nodes.Add(node.Id, node),
-                    state.Operations,
-                    state.Bodies
-                )
+                { shared with
+                    Nodes = shared.Nodes.Add(node.Id, node) },
+                bases
             )
         | Rejection.None -> Error Rejection.SequenceGap
         | rejection -> Error rejection
-    | :? BodyReplaced as replaced ->
-        match checkBody state replaced.NodeId replaced.Source with
+    | :? BodyReplaced as replaced when schema = 1 ->
+        match checkBody shared replaced.NodeId replaced.Source with
         | Rejection.None ->
             Ok(
-                ProjectState(
-                    state.ProjectId,
-                    state.RootId,
-                    state.Version,
-                    state.Nodes,
-                    state.Operations,
-                    state.Bodies.Add(replaced.NodeId, replaced.Source)
-                )
+                { shared with
+                    Bodies = shared.Bodies.Add(replaced.NodeId, replaced.Source) },
+                bases
             )
         | rejection -> Error rejection
+    | :? BodyReplaced as replaced ->
+        match checkBody shared replaced.NodeId replaced.Source, checkRevision shared replaced.RevisionId, bases with
+        | Rejection.None, Rejection.None, expected :: rest when expected = currentRevision shared replaced.NodeId ->
+            Ok(
+                { shared with
+                    Bodies = shared.Bodies.Add(replaced.NodeId, replaced.Source)
+                    Revisions = shared.Revisions.Add(replaced.NodeId, replaced.RevisionId)
+                    UsedRevisions = shared.UsedRevisions.Add replaced.RevisionId },
+                rest
+            )
+        | Rejection.None, Rejection.None, _ -> Error Rejection.StaleRevision
+        | Rejection.None, rejection, _ -> Error rejection
+        | rejection, _, _ -> Error rejection
     | _ -> Error Rejection.UnknownEvent
 
-/// Applies a whole batch or nothing. Never runs command handlers.
-let apply (state: ProjectState) (batch: EventBatch) : Result<ProjectState, Rejection> =
-    if batch.SchemaVersion <> ContractVersion.Current then
+/// Applies a whole batch or nothing. Never runs command handlers or checks permissions.
+let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
+    let schema = batch.SchemaVersion
+
+    if schema < 1 || schema > ContractVersion.Current || schema < shared.Schema then
         Error Rejection.UnsupportedSchema
-    elif batch.ProjectId <> state.ProjectId then
+    elif batch.ProjectId <> shared.ProjectId then
         Error Rejection.WrongProject
-    elif state.Operations.Contains batch.OperationId then
+    elif shared.Operations.Contains batch.OperationId then
         Error Rejection.DuplicateOperation
-    elif batch.BaseVersion <> state.Version || batch.Sequence - 1L <> state.Version then
+    elif batch.BaseVersion <> shared.Version || batch.Sequence - 1L <> shared.Version then
         Error Rejection.SequenceGap
+    elif schema > 1 && batch.ReplicaSequence - 1L <> replicaSequence shared batch.ReplicaId then
+        Error Rejection.SequenceGap
+    elif Seq.isEmpty batch.Events then
+        Error Rejection.UnknownEvent
     else
+        let bases =
+            match batch.BaseRevisionIds with
+            | null -> []
+            | ids -> List.ofSeq ids
+
         batch.Events
-        |> Seq.fold (fun result event -> Result.bind (fun current -> evolve current event) result) (Ok state)
-        |> Result.map (fun next ->
-            ProjectState(
-                next.ProjectId,
-                next.RootId,
-                batch.Sequence,
-                next.Nodes,
-                next.Operations.Add batch.OperationId,
-                next.Bodies
-            ))
+        |> Seq.fold
+            (fun result event -> Result.bind (fun current -> evolve schema current event) result)
+            (Ok(shared, bases))
+        |> Result.bind (fun (next, unused) ->
+            if not unused.IsEmpty then
+                Error Rejection.StaleRevision
+            else
+                Ok
+                    { next with
+                        Version = batch.Sequence
+                        Schema = schema
+                        Operations = next.Operations.Add batch.OperationId
+                        ReplicaSequences =
+                            if schema > 1 then
+                                next.ReplicaSequences.Add(batch.ReplicaId, batch.ReplicaSequence)
+                            else
+                                next.ReplicaSequences })

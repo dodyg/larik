@@ -19,6 +19,7 @@ public static class Scenario
     private static readonly Guid Replica = new("5a1d0000-0000-4000-8000-000000000005");
     private static readonly Guid ImportIntent = new("5a1d0000-0000-4000-8000-000000000006");
     private static readonly Guid UpgradeIntent = new("5a1d0000-0000-4000-8000-000000000007");
+    private static readonly Guid Revision = new("5a1d0000-0000-4000-8000-000000000008");
     private static readonly DateTimeOffset Time = new(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
 
     // CRLF, trailing spaces, unclosed markup, Arabic, a combining mark and a non-BMP character.
@@ -37,7 +38,7 @@ public static class Scenario
 
         using var project = Project.Open(directory, reached);
         var state = Replayed(project);
-        var session = new ProjectSession(project, state);
+        var session = new ProjectSession(project, state, ActorRole.Owner);
         if (project.Receipt(Operation(1)) is null)
         {
             Require(session.Execute(new CreateNodeCommand(
@@ -49,12 +50,17 @@ public static class Scenario
         {
             Require(session.Execute(new ReplaceBodyCommand(
                 ContractVersion.Current, Operation(2), ProjectId, Actor, Replica, Time,
-                session.State.Version, DocumentId, Source)));
+                session.State.Version, DocumentId, Source, Revision, Guid.Empty)));
         }
 
         project.ImportOriginal(ImportIntent, Original, "txt");
         project.Upgrade(UpgradeIntent);
     }
+
+    /// <summary>A further body change on top of the current state.</summary>
+    public static ReplaceBodyCommand Replace(ProjectState state, Guid revision, string source) => new(
+        ContractVersion.Current, Guid.NewGuid(), ProjectId, Actor, Replica, Time, state.Version, DocumentId, source,
+        revision, Engine.Revision(state, DocumentId));
 
     public static ProjectState Replayed(Project project)
     {

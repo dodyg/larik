@@ -12,9 +12,6 @@ internal sealed record Manifest(
     int MarkdownVersion,
     IReadOnlyList<string> RequiredFeatures);
 
-/// <summary>A durable note of a multi-step file change, written before the files change.</summary>
-internal sealed record Intent(Guid Id, string Type, string Phase, string? Digest);
-
 internal sealed record InventoryEntry(string Path, long Size, string Sha256);
 
 internal sealed record Inventory(IReadOnlyList<InventoryEntry> Files);
@@ -36,6 +33,15 @@ internal static class StorageFiles
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexStringLower(SHA256.HashData(stream));
+    }
+
+    /// <summary>Deletes a file if it is there. A missing folder is not an error.</summary>
+    public static void Discard(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>Writes beside the target, flushes to disk, then renames over it.</summary>

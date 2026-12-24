@@ -9,21 +9,46 @@ type internal Node =
       Kind: string
       Title: string }
 
-/// Shared project state. Opaque outside the engine. The root is a folder that is not in Nodes.
+type internal Shared =
+    {
+        ProjectId: Guid
+        /// The manuscript root, or the only root of a version 1 project.
+        RootId: Guid
+        /// System roots in display order. They are folders that are not in Nodes.
+        Roots: Guid list
+        /// Empty when the project has no Trash root.
+        TrashId: Guid
+        Name: string
+        Version: int64
+        /// Schema of the newest applied batch, so that an older one cannot follow a newer one.
+        Schema: int
+        Nodes: Map<Guid, Node>
+        Operations: Set<Guid>
+        ReplicaSequences: Map<Guid, int64>
+        Bodies: Map<Guid, string>
+        /// Current revision of each body that has one.
+        Revisions: Map<Guid, Guid>
+        UsedRevisions: Set<Guid>
+    }
+
+/// Shared project state. Opaque outside the engine.
 [<Sealed>]
-type ProjectState
-    internal
-    (
-        projectId: Guid,
-        rootId: Guid,
-        version: int64,
-        nodes: Map<Guid, Node>,
-        operations: Set<Guid>,
-        bodies: Map<Guid, string>
-    ) =
-    member _.ProjectId = projectId
-    member _.RootId = rootId
-    member _.Version = version
-    member internal _.Nodes = nodes
-    member internal _.Operations = operations
-    member internal _.Bodies = bodies
+type ProjectState internal (shared: Shared) =
+    member _.ProjectId = shared.ProjectId
+    member _.RootId = shared.RootId
+    member _.Version = shared.Version
+    member internal _.Shared = shared
+
+/// Builds states that commands cannot reach in a test's lifetime.
+module internal Testing =
+    let atVersion (state: ProjectState) (version: int64) =
+        ProjectState({ state.Shared with Version = version })
+
+    let atReplicaSequence (state: ProjectState) (replica: Guid) (sequence: int64) =
+        ProjectState(
+            { state.Shared with
+                ReplicaSequences = state.Shared.ReplicaSequences.Add(replica, sequence) }
+        )
+
+[<assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Larik.Tests")>]
+do ()

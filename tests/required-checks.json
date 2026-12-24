@@ -46,10 +46,34 @@
     "Larik.Tests.P06.PublishingTests.A_diagram_renders_offline_to_an_image_with_visible_content",
     "Larik.Tests.P06.PublishingTests.Hostile_or_oversized_images_are_refused",
     "Larik.Tests.P05.ReopenTests.A_shared_memory_file_still_mapped_for_a_moment_does_not_stop_reopening",
-    "Larik.Tests.P05.ReopenTests.A_shared_memory_file_that_stays_mapped_is_reported"
+    "Larik.Tests.P05.ReopenTests.A_shared_memory_file_that_stays_mapped_is_reported",
+    "Larik.Tests.P07.WordCountTests.Words_are_segments_with_a_letter_or_digit",
+    "Larik.Tests.P07.WordCountTests.Scripts_that_need_a_dictionary_are_marked_approximate",
+    "Larik.Tests.P07.WordCountTests.Body_and_footnote_words_exclude_markup_private_text_and_generated_parts",
+    "Larik.Tests.D01.DecisionTests.A_project_gets_three_system_roots_and_bodies_carry_revisions",
+    "Larik.Tests.D01.DecisionTests.The_envelope_carries_replica_order_base_revisions_and_caller_identities",
+    "Larik.Tests.D01.DecisionTests.Roles_without_edit_rights_change_nothing",
+    "Larik.Tests.D01.DecisionTests.Only_an_owner_creates_a_project_and_only_once",
+    "Larik.Tests.D01.DecisionTests.Stale_versions_and_revisions_and_reused_identities_change_nothing",
+    "Larik.Tests.D01.DecisionTests.Exhausted_counters_change_nothing",
+    "Larik.Tests.D01.DecisionTests.A_batch_that_does_not_fit_is_refused_whole",
+    "Larik.Tests.D01.DecisionTests.Generated_commands_either_advance_by_one_or_change_nothing",
+    "Larik.Tests.D02.IntentTests.Every_crash_point_recovers_to_the_control_and_leaves_no_temporaries",
+    "Larik.Tests.D02.IntentTests.The_intent_is_on_disk_with_relative_paths_and_digest_before_any_file_changes",
+    "Larik.Tests.D02.IntentTests.A_receipt_answers_a_retry_and_refuses_a_different_one",
+    "Larik.Tests.D02.IntentTests.Removal_is_logical_first_and_the_file_waits_for_pins_and_references",
+    "Larik.Tests.D02.IntentTests.A_file_still_named_by_history_is_kept",
+    "Larik.Tests.D02.IntentTests.An_archive_carries_every_retained_original",
+    "Larik.Tests.D02.IntentTests.A_kill_after_logical_removal_keeps_the_record_and_finishes_later",
+    "Larik.Tests.D02.IntentTests.A_destination_beside_a_staged_copy_keeps_both",
+    "Larik.Tests.D02.IntentTests.A_verified_copy_that_changed_is_preserved",
+    "Larik.Tests.D02.IntentTests.A_database_lost_during_the_swap_comes_back_from_the_complete_copy",
+    "Larik.Tests.D02.IntentTests.An_intent_that_points_outside_the_project_touches_nothing",
+    "Larik.Tests.D02.IntentTests.A_killed_restore_can_be_run_again"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
-    "Larik.Proofs.RevisionSpecs::UnguardedRevisionAdvances(Int64)Boolean": "refuted"
+    "Larik.Proofs.RevisionSpecs::UnguardedRevisionAdvances(Int64)Boolean": "refuted",
+    "Larik.Proofs.RevisionSpecs::OnlyEditorsAndOwnersMayEdit(Int32)Boolean": "proved"
   }
 }

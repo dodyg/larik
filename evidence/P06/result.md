@@ -59,4 +59,4 @@ In the diagram, 50 of 82,368 pixels differ between targets, by one colour level.
 - Writing to disk has no replace confirmation or atomic swap.
 - Word counts, metadata patching and backlinks are not built. Only `en-US` terms were exercised.
 - The styled Arabic defect seen in the editor under P04 was not looked at.
-- Not run on CI. x64 Windows 11 native evidence is missing.
+- CI passed on both runners in [PR 5](https://github.com/dodyg/larik/pull/5). Its x64 runner is Windows Server, and x64 Windows 11 native evidence is missing.

@@ -32,13 +32,13 @@ internal static class DataProbe
         Project.Create(directory, projectId, rootId).Dispose();
         using (var project = Project.Open(directory))
         {
-            var session = new ProjectSession(project, ProjectSession.Replay(project, projectId, rootId).State);
+            var session = new ProjectSession(project, ProjectSession.Replay(project, projectId, rootId).State, ActorRole.Owner);
             var now = DateTimeOffset.UtcNow;
             Require(session.Execute(new CreateNodeCommand(
                 ContractVersion.Current, Guid.NewGuid(), projectId, actor, actor, now, 0,
                 documentId, rootId, NodeKinds.Document, "Scene")));
             Require(session.Execute(new ReplaceBodyCommand(
-                ContractVersion.Current, operation, projectId, actor, actor, now, 1, documentId, Source)));
+                ContractVersion.Current, operation, projectId, actor, actor, now, 1, documentId, Source, Guid.NewGuid(), Guid.Empty)));
             project.ImportOriginal(Guid.NewGuid(), Encoding.UTF8.GetBytes("synthetic original\n"), "txt");
             project.Upgrade(Guid.NewGuid());
             using var index = new ProjectIndex(Path.Combine(root, "index"));

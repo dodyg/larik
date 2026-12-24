@@ -36,7 +36,7 @@ public sealed class CreateSliceTests
 
         using (var store = SqliteProjectStore.Open(database, Project))
         {
-            var session = new ProjectSession(store, Engine.Empty(Project, Root));
+            var session = new ProjectSession(store, Engine.Empty(Project, Root), ActorRole.Owner);
             foreach (var command in new[] { Create(0, Folder, Root), Create(1, Scene, Folder, NodeKinds.Document) })
             {
                 var json = JsonSerializer.Serialize(command, LarikJson.Default.CreateNodeCommand);
@@ -64,7 +64,7 @@ public sealed class CreateSliceTests
     {
         using var temp = new TempDirectory();
         using var store = SqliteProjectStore.Open(temp.File("project.sqlite"), Project);
-        var session = new ProjectSession(store, Engine.Empty(Project, Root));
+        var session = new ProjectSession(store, Engine.Empty(Project, Root), ActorRole.Owner);
         session.Execute(Create(0, Folder, Root));
         var before = Canonical(session.State);
 
@@ -80,8 +80,8 @@ public sealed class CreateSliceTests
         var database = temp.File("project.sqlite");
         using var firstStore = SqliteProjectStore.Open(database, Project);
         using var secondStore = SqliteProjectStore.Open(database, Project);
-        var first = new ProjectSession(firstStore, Engine.Empty(Project, Root));
-        var second = new ProjectSession(secondStore, Engine.Empty(Project, Root));
+        var first = new ProjectSession(firstStore, Engine.Empty(Project, Root), ActorRole.Owner);
+        var second = new ProjectSession(secondStore, Engine.Empty(Project, Root), ActorRole.Owner);
 
         await Assert.That(first.Execute(Create(0, Folder, Root))).IsEqualTo(Rejection.None);
         await Assert.That(second.Execute(Create(0, Scene, Root))).IsEqualTo(Rejection.StaleVersion);
@@ -102,7 +102,7 @@ public sealed class CreateSliceTests
     {
         using var temp = new TempDirectory();
         using var store = SqliteProjectStore.Open(temp.File("project.sqlite"), Project);
-        var session = new ProjectSession(store, Engine.Empty(Project, Root));
+        var session = new ProjectSession(store, Engine.Empty(Project, Root), ActorRole.Owner);
         session.Execute(Create(0, Scene, Root, NodeKinds.Document));
         var before = Canonical(session.State);
         var valid = Create(1, Folder, Root);
@@ -128,7 +128,7 @@ public sealed class CreateSliceTests
     public async Task Apply_stops_at_a_sequence_gap()
     {
         var empty = Engine.Empty(Project, Root);
-        var batch = Engine.Decide(empty, Create(0, Folder, Root)).Batch;
+        var batch = Engine.Decide(empty, Create(0, Folder, Root), ActorRole.Owner).Batch;
 
         var result = Engine.Apply(empty, batch with { BaseVersion = 1, Sequence = 2 });
 
@@ -139,7 +139,7 @@ public sealed class CreateSliceTests
     [Test]
     public async Task Unknown_event_kind_is_not_deserialized()
     {
-        var batch = Engine.Decide(Engine.Empty(Project, Root), Create(0, Folder, Root));
+        var batch = Engine.Decide(Engine.Empty(Project, Root), Create(0, Folder, Root), ActorRole.Owner);
         var json = batch.Accepted
             ? JsonSerializer.Serialize(batch.Batch, LarikJson.Default.EventBatch).Replace("nodeCreated", "nodeExploded")
             : "";
