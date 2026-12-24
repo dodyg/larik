@@ -11,18 +11,60 @@ internal sealed record ProposedChange(MetadataPatch Patch, string Summary);
 /// <summary>The metadata of one open document: what is there, and changes to it in two steps.</summary>
 internal sealed class Inspector(Workspace workspace, Guid documentId, string binderTitle)
 {
+    /// <summary>The title in the binder, which applies while the header has none.</summary>
+    public string BinderTitle { get; set; } = binderTitle;
+
+    /// <summary>What is typed into the form for a new field.</summary>
+    public string NewKey { get; set; } = "";
+
+    public string NewValue { get; set; } = "";
+
+    public MetadataScope NewScope { get; set; }
+
+    public ElementHandle NewKeyBox { get; } = new();
+
     public ProposedChange? Proposed { get; private set; }
 
     public string Message { get; private set; } = "";
 
-    /// <summary>Text typed into the field boxes, kept while the view is rebuilt.</summary>
-    public Dictionary<(int Line, string Key), TextEditorController> Boxes { get; } = [];
+    /// <summary>The field boxes, each with the value it was made from.</summary>
+    private readonly Dictionary<(int Block, string Key), (string Value, TextEditorController Box)> boxes = [];
 
-    private MetadataDefaults Defaults => new(binderTitle);
+    /// <summary>
+    /// The box of a field. What is typed into it is kept while the view is rebuilt, and dropped when the
+    /// value in the text changes.
+    /// </summary>
+    public TextEditorController Box(int block, MetadataField field)
+    {
+        var value = string.Join(", ", field.Values);
+        if (!boxes.TryGetValue((block, field.Key), out var made) || made.Value != value)
+        {
+            boxes[(block, field.Key)] = made = (value, new TextEditorController(value));
+        }
 
-    public IReadOnlyList<MetadataBlock> Blocks => Metadata.Read(workspace.Current(documentId));
+        return made.Box;
+    }
 
-    public EffectiveValue Effective(string key) => Metadata.Effective(workspace.Current(documentId), key, Defaults);
+    private MetadataDefaults Defaults => new(BinderTitle);
+
+    private (string Text, IReadOnlyList<MetadataBlock> Blocks)? read;
+
+    /// <summary>The metadata of the current text, read again only when the text has changed.</summary>
+    public IReadOnlyList<MetadataBlock> Blocks
+    {
+        get
+        {
+            var text = workspace.Current(documentId);
+            if (read is not { } last || last.Text != text)
+            {
+                read = last = (text, Metadata.Read(text));
+            }
+
+            return last.Blocks;
+        }
+    }
+
+    public EffectiveValue Effective(string key) => Metadata.Effective(Blocks, key, Defaults);
 
     /// <summary>Prepares a change, or with null values a removal, and says what it will do.</summary>
     public bool Propose(int line, string key, IReadOnlyList<string>? values)
@@ -40,6 +82,63 @@ internal sealed class Inspector(Workspace workspace, Guid documentId, string bin
         return true;
     }
 
+    /// <summary>Field names that mean something to Larik and are not there yet.</summary>
+    public IReadOnlyList<string> Suggested(MetadataScope scope) =>
+    [
+        .. (scope == MetadataScope.Document ? ["title", "language", "tags", "word-target"] : (string[])["language", "note", "status"])
+            .Where(key => scope == MetadataScope.Paragraph
+                || Blocks.All(b => b.Scope != scope || b.Fields.All(f => f.Key != key))),
+    ];
+
+    /// <summary>Adds a field to the header, or to the paragraph at <paramref name="caret"/>, as one undo step.</summary>
+    public bool Add(MetadataScope scope, int caret, string key, string value)
+    {
+        (key, value) = (key.Trim(), value.Trim());
+        Proposed = null;
+        bool Refuse(string why)
+        {
+            Message = why;
+            return false;
+        }
+
+        if (key.Length == 0 || value.Length == 0)
+        {
+            return Refuse("Write a name and a value.");
+        }
+
+        if (key == "word-target" && !value.All(char.IsAsciiDigit))
+        {
+            return Refuse("A word target is a whole number.");
+        }
+
+        IReadOnlyList<string> values = key == "tags"
+            ? value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            : [value];
+        var source = workspace.Current(documentId);
+        var header = Blocks.FirstOrDefault(b => b.Scope == MetadataScope.Document);
+        if (scope == MetadataScope.Document && header?.Fields.Any(f => f.Key == key) == true)
+        {
+            return Refuse($"The document has {key} already. Change it above.");
+        }
+
+        var edit = scope == MetadataScope.Document
+            ? Metadata.Change(source, header?.Line ?? 0, key, values)
+            : Metadata.AddToParagraph(source, caret, key, values);
+        if (edit.Patch is not { } patch)
+        {
+            return Refuse(edit.Problem ?? "");
+        }
+
+        Proposed = new(patch, $"Add {key}.");
+        if (!Commit())
+        {
+            return false;
+        }
+
+        (NewKey, NewValue) = ("", "");
+        return true;
+    }
+
     public bool Commit()
     {
         if (Proposed is not { } proposed)
@@ -52,7 +151,7 @@ internal sealed class Inspector(Workspace workspace, Guid documentId, string bin
         Message = applied ? "" : "The text changed in the meantime. Try again.";
         if (applied)
         {
-            Boxes.Clear();
+            boxes.Clear();
         }
 
         return applied;
@@ -80,7 +179,7 @@ internal sealed class Inspector(Workspace workspace, Guid documentId, string bin
 /// <summary>The inspector as a side column.</summary>
 internal static class InspectorView
 {
-    public static Blob Build(Inspector inspector, EditorTheme theme, Action changed)
+    public static Blob Build(Inspector inspector, EditorTheme theme, Func<int> caret, Action changed)
     {
         Blob Press(string text, Action action, ButtonVariant variant = ButtonVariant.Outline) => Kit.Press(
             text,
@@ -98,10 +197,10 @@ internal static class InspectorView
         if (inspector.Blocks.Count == 0)
         {
             sections.Add(Kit.Section(
-                "Metadata", "This document has none. Fields written in its header or beside a paragraph appear here."));
+                "Metadata", "None yet. Metadata stays out of Markdown and Word exports."));
         }
 
-        foreach (var block in inspector.Blocks)
+        foreach (var (index, block) in inspector.Blocks.Index())
         {
             var rows = new List<Blob>();
             if (block.Problem is { } problem)
@@ -117,11 +216,7 @@ internal static class InspectorView
                     continue;
                 }
 
-                var id = (block.Line, field.Key);
-                if (!inspector.Boxes.TryGetValue(id, out var box))
-                {
-                    inspector.Boxes[id] = box = new TextEditorController(string.Join(", ", field.Values));
-                }
+                var box = inspector.Box(index, field);
 
                 // A list is typed with commas between its values.
                 var isList = field.Key == "tags" || field.Values.Count != 1;
@@ -156,6 +251,44 @@ internal static class InspectorView
             sections.Add(Kit.Section(
                 block.Scope == MetadataScope.Document ? "Document" : $"Paragraph, line {block.Line}", null, rows));
         }
+
+        void AddNew() => inspector.Add(inspector.NewScope, caret(), inspector.NewKey, inspector.NewValue);
+        sections.Add(Kit.Section(
+            "Add a field", null,
+            new ToggleGroup(
+                [
+                    new ToggleOption("Document", "Document", null!, false),
+                    new ToggleOption("Paragraph", "Paragraph at cursor", null!, false),
+                ],
+                inspector.NewScope.ToString(),
+                id =>
+                {
+                    inspector.NewScope = Enum.Parse<MetadataScope>(id);
+                    changed();
+                })
+            {
+                Stretch = true,
+                Density = Density.Compact,
+                AccessibilityName = "What the field belongs to",
+            },
+            Kit.Line([.. inspector.Suggested(inspector.NewScope).Select(key => Press(key, () => inspector.NewKey = key, ButtonVariant.Ghost))]),
+            new TextField(inspector.NewKey, text => inspector.NewKey = text, "Choose above or type a name")
+            {
+                Label = "Name",
+                Density = Density.Compact,
+                Handle = inspector.NewKeyBox,
+            },
+            new TextField(inspector.NewValue, text => inspector.NewValue = text, inspector.NewKey == "tags" ? "sea, salt" : null!)
+            {
+                Label = inspector.NewKey == "tags" ? "Value, separated by commas" : "Value",
+                Density = Density.Compact,
+                OnSubmit = _ =>
+                {
+                    AddNew();
+                    changed();
+                },
+            },
+            Kit.Line(Press("Add field", AddNew, ButtonVariant.Primary))));
 
         if (inspector.Proposed is { } proposed)
         {

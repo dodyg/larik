@@ -22,6 +22,12 @@ internal enum Icon
     Trash,
     Up,
     Down,
+    Code,
+    Link,
+    Bullets,
+    Numbers,
+    Quote,
+    Tag,
 }
 
 /// <summary>Colours, spacing and icons shared by the whole window.</summary>
@@ -71,6 +77,7 @@ internal static class Look
     public static IReadOnlyDictionary<string, int> Controls(ThemeSnapshot from) => new Dictionary<string, int>
     {
         ["canvas"] = from["canvas"], ["panel"] = from["panel"], ["raised"] = from["canvas"],
+        ["overlay"] = from["canvas"], ["field"] = from["canvas"],
         ["sunken"] = from["sunken"], ["text"] = from["text"], ["muted-text"] = from["secondary"],
         ["disabled-text"] = from["secondary"], ["border"] = from["border"],
         // Control edges need more contrast than dividers do.
@@ -119,6 +126,12 @@ internal static class Look
         Icon.Book => "M12 6 C10 4 6 4 3 5 V19 C6 18 10 18 12 20 C14 18 18 18 21 19 V5 C18 4 14 4 12 6 V20",
         Icon.Search => "M10 4 A6 6 0 1 0 10 16 A6 6 0 1 0 10 4 M15 15 L20 20",
         Icon.Trash => "M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 20 H17 L18 7 M10 11 V16 M14 11 V16",
+        Icon.Code => "M8 7 L3 12 L8 17 M16 7 L21 12 L16 17",
+        Icon.Link => "M10 14 A4 4 0 0 0 15.7 14 L19 10.7 A4 4 0 0 0 13.3 5 L12 6.3 M14 10 A4 4 0 0 0 8.3 10 L5 13.3 A4 4 0 0 0 10.7 19 L12 17.7",
+        Icon.Bullets => "M9 6 H20 M9 12 H20 M9 18 H20 M4 6 H4.01 M4 12 H4.01 M4 18 H4.01",
+        Icon.Numbers => "M10 6 H20 M10 12 H20 M10 18 H20 M3 5 L5 4 V9 M3 15 A1.5 1.5 0 0 1 6 15 C6 16.5 3 18 3 20 H6",
+        Icon.Quote => "M4 5 V19 M9 7 H20 M9 12 H20 M9 17 H16",
+        Icon.Tag => "M3 4 H12 L21 13 L13 21 L3 12 Z M7.5 8 H7.51",
         Icon.Up => "M6 15 L12 9 L18 15",
         _ => "M6 9 L12 15 L18 9",
     };
@@ -185,6 +198,40 @@ internal static class Kit
     /// <summary>The scrolling content of a side column.</summary>
     public static Column Scroll(params IEnumerable<Blob> items) =>
         new([.. items]) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0, OverflowY = Overflow.Scroll };
+
+    private const double MenuHeight = 620;
+
+    /// <summary>Where a menu opens so that it fits: a menu does not move away from the window's edge by itself.</summary>
+    public static Point Within(Point at, IReadOnlyList<Goo.Widgets.MenuItem> items, LayoutSize window)
+    {
+        var height = Math.Min(MenuHeight, items.Sum(i => i.Separator ? 12 : Look.Size(34)) + 16);
+        return new(
+            Math.Max(0, Math.Min(at.X, window.Width - Look.Size(280) - 8)),
+            Math.Max(0, Math.Min(at.Y, window.Height - height - 8)));
+    }
+
+    /// <summary>A menu at a place in the window, open while there is a place.</summary>
+    public static Blob ContextMenu(
+        Point? at, IReadOnlyList<Goo.Widgets.MenuItem> items, string name, Window? window, Action closed) => at is { } point
+        ? new Menu
+        {
+            Open = true,
+            WindowPoint = window is null ? point : Within(point, items, window.Size),
+            Items = items,
+            AccessibilityName = name,
+            Style = new Style { Width = Look.Size(280), MaxHeight = MenuHeight },
+            OnOpenChange = open =>
+            {
+                if (!open)
+                {
+                    closed();
+                }
+            },
+        }
+        : new Column();
+
+    public static bool AsksForMenu(KeyEvent key) =>
+        key.Key == Goo.Key.Menu || (key.Key == Goo.Key.F10 && key.Modifiers.HasShift);
 
     public static Blob Dialog(Desk desk) => desk.Question is { } question
         ? new Goo.Widgets.Dialog(true, question.Title, Label(question.Body), _ => { })

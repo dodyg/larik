@@ -16,14 +16,16 @@ internal readonly record struct Chord(Goo.Key Key, bool Ctrl, bool Shift, bool A
     {
         var parts = text.Split('+', StringSplitOptions.TrimEntries);
         var modifiers = parts[..^1].Select(p => p.ToUpperInvariant()).ToHashSet();
-        var name = parts[^1];
+        // A digit is written as itself.
+        var name = parts[^1] is [>= '0' and <= '9'] digit ? $"Number{digit}" : parts[^1];
         return modifiers.IsSubsetOf(["CTRL", "SHIFT", "ALT"]) && !int.TryParse(name, out _)
             && Enum.TryParse<Goo.Key>(name, ignoreCase: true, out var key) && key != Goo.Key.Unknown
             ? new(key, modifiers.Contains("CTRL"), modifiers.Contains("SHIFT"), modifiers.Contains("ALT"))
             : null;
     }
 
-    public override string ToString() => (Ctrl ? "Ctrl+" : "") + (Alt ? "Alt+" : "") + (Shift ? "Shift+" : "") + Key;
+    public override string ToString() => (Ctrl ? "Ctrl+" : "") + (Alt ? "Alt+" : "") + (Shift ? "Shift+" : "")
+        + (Key is >= Goo.Key.Number0 and <= Goo.Key.Number9 ? ((int)(Key - Goo.Key.Number0)).ToString(System.Globalization.CultureInfo.InvariantCulture) : Key);
 }
 
 /// <summary>
@@ -37,6 +39,9 @@ internal sealed class Keymap
         ("quickOpen", "Ctrl+P"), ("commandSearch", "Ctrl+Shift+P"), ("gotoLine", "Ctrl+G"), ("headings", "Ctrl+H"),
         ("bookmark", "Ctrl+D"), ("back", "Ctrl+Alt+Left"), ("forward", "Ctrl+Alt+Right"), ("lastEdit", "Ctrl+E"),
         ("recent", "Ctrl+R"), ("pin", "Ctrl+Shift+D"), ("focusMode", "F11"), ("typewriter", "F12"), ("paragraphFocus", "F4"),
+        ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"),
+        ("heading1", "Ctrl+1"), ("heading2", "Ctrl+2"), ("heading3", "Ctrl+3"),
+        ("bullets", "Ctrl+Shift+8"), ("numbers", "Ctrl+Shift+7"), ("quote", "Ctrl+Shift+9"),
     ];
 
     private static readonly Dictionary<string, string> Reserved = new()
@@ -335,6 +340,13 @@ internal sealed class Navigator
                 ToggleBookmark();
                 break;
             default:
+                if (Formats.Find(command) is { } format)
+                {
+                    desk.Format(format);
+                    Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+                    break;
+                }
+
                 return Elsewhere(command);
         }
 

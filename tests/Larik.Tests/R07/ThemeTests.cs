@@ -130,7 +130,7 @@ public sealed class ThemeTests
         foreach (var preset in Themes.Presets)
         {
             var colors = Look.Controls(Themes.Resolve(Appearance.Default with { Theme = preset.Name }, SystemLook.Unknown));
-            foreach (var surface in new[] { "canvas", "raised", "sunken", "panel", "hover", "pressed", "active", "selection" })
+            foreach (var surface in new[] { "canvas", "raised", "overlay", "field", "sunken", "panel", "hover", "pressed", "active", "selection" })
             {
                 await Assert.That(Themes.Contrast(colors["text"], colors[surface])).IsGreaterThanOrEqualTo(4.5)
                     .Because($"{preset.Name}: text on {surface}");

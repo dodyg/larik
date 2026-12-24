@@ -88,11 +88,16 @@ public sealed class CommandTests
         await bar.SaveCopyAsync();
         await Assert.That(window.Desk.Message).StartsWith("Everything is saved");
 
+        window.Workspace.Rename(window.Node("Scene 1"), "Arrival");
         window.DiskFull = true;
         window.Type("Not on disk.");
         await window.Workspace.FlushAsync();
         await Assert.That(bar.SaveState).StartsWith("Not saved:");
+
+        // A change to the project waits for the save, and typing can be taken back and put back meanwhile.
+        await Assert.That(await window.Workspace.UndoAsync(window.Workspace.Undoable[0].ActionId)).IsEqualTo(Rejection.StaleRevision);
         await bar.UndoAsync();
+        await bar.RedoAsync();
 
         var copies = Directory.CreateDirectory(Path.Combine(window.Root, "copies")).FullName;
         window.Choices.Answers.Enqueue(copies);

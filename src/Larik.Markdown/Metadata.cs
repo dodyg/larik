@@ -54,9 +54,12 @@ public static partial class Metadata
     public static IReadOnlyList<MetadataBlock> Read(string source) => [.. Locate(source).Select(found => found.Block)];
 
     /// <summary>The value in force. Only a paragraph's language overrides the document's.</summary>
-    public static EffectiveValue Effective(string source, string key, MetadataDefaults defaults, int? paragraphLine = null)
+    public static EffectiveValue Effective(string source, string key, MetadataDefaults defaults, int? paragraphLine = null) =>
+        Effective(Read(source), key, defaults, paragraphLine);
+
+    public static EffectiveValue Effective(
+        IReadOnlyList<MetadataBlock> blocks, string key, MetadataDefaults defaults, int? paragraphLine = null)
     {
-        var blocks = Read(source);
         if (paragraphLine is { } line && key == "language"
             && blocks.FirstOrDefault(b => b.Scope == MetadataScope.Paragraph && b.Line == line) is { } paragraph
             && paragraph.Fields.FirstOrDefault(f => f.Key == key) is { } local)
@@ -163,13 +166,86 @@ public static partial class Metadata
             quoted => Token(values, listed, quoted ? quote ?? '"' : quote));
     }
 
+    /// <summary>Whether an edit of the text left every private field as it was, and bound as it was.</summary>
+    public static bool Kept(string before, string after)
+    {
+        static IEnumerable<(MetadataScope, string)> Fields(string source, MarkdownAnalysis found) => Locate(source, found).Select(l => l.Block)
+            .Select(b => (b.Scope, Describe(b.Fields.ToDictionary(f => f.Key, f => f.Values))));
+        var (was, now) = (LarikMarkdown.Private(before), LarikMarkdown.Private(after));
+        return NothingNew(was, now) && Fields(before, was).SequenceEqual(Fields(after, now));
+    }
+
+    /// <summary>
+    /// Adds a field to the ordinary paragraph at a place in the source, in the directive it has or in a new one.
+    /// </summary>
+    public static MetadataEdit AddToParagraph(string source, int offset, string key, IReadOnlyList<string> values)
+    {
+        if (!PlainKey().IsMatch(key))
+        {
+            return Refuse("A field name has only letters, digits, hyphens and underscores.");
+        }
+
+        if (values.Count == 0 || values.Any(v => v.Any(char.IsControl)))
+        {
+            return Refuse("A value is one line of text.");
+        }
+
+        var before = LarikMarkdown.Analyze(source);
+        var lines = LarikMarkdown.Lines(source);
+        var target = LarikMarkdown.Parse(before.PublicSource).OfType<Markdig.Syntax.ParagraphBlock>()
+            .Where(p => !p.Span.IsEmpty)
+            .Select(p => (Start: before.Map.ToSource(p.Span.Start), End: before.Map.ToSource(p.Span.End) + 1))
+            .FirstOrDefault(p => p.Start <= offset && offset <= p.End, (Start: -1, End: -1));
+        if (target.Start < 0)
+        {
+            return Refuse("Put the cursor in an ordinary paragraph first. Headings, lists and quotes cannot have fields.");
+        }
+
+        var line = 0;
+        var start = 0;
+        while (start + lines[line].Length <= target.Start)
+        {
+            start += lines[line++].Length;
+        }
+
+        var above = line - 1;
+        while (above >= 0 && string.IsNullOrWhiteSpace(lines[above]))
+        {
+            above--;
+        }
+
+        if (Locate(source).FirstOrDefault(b => b.Block.Scope == MetadataScope.Paragraph && b.Close == above) is { } bound)
+        {
+            return Change(source, bound.Block.Line, key, values);
+        }
+
+        var newline = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        foreach (var quoted in (bool[])[false, true])
+        {
+            var token = Token(values, key == "tags" || values.Count != 1, quoted ? '"' : null);
+            var patch = new MetadataPatch(
+                Digest(source), start, 0, $":::metadata {{scope=next}}{newline}{key}: {token}{newline}:::{newline}");
+            var after = LarikMarkdown.Analyze(patch.Apply(source)!);
+            if (after.PublicSource == before.PublicSource && NothingNew(before, after)
+                && after.Metadata.Count == before.Metadata.Count + 1
+                && after.Metadata.FirstOrDefault(m => m.Line == line + 1) is { } added
+                && added.Fields.Count == 1 && added.Fields.TryGetValue(key, out var read) && read.SequenceEqual(values))
+            {
+                return new(patch, null);
+            }
+        }
+
+        return Refuse(Edit);
+    }
+
     internal static string Digest(string source) => Convert.ToHexStringLower(SHA256.HashData(Encoding.Unicode.GetBytes(source)));
 
     private sealed record Located(MetadataBlock Block, int Open, int Close);
 
-    private static List<Located> Locate(string source)
+    private static List<Located> Locate(string source) => Locate(source, LarikMarkdown.Private(source));
+
+    private static List<Located> Locate(string source, MarkdownAnalysis analysis)
     {
-        var analysis = LarikMarkdown.Analyze(source);
         var lines = LarikMarkdown.Lines(source);
         var bare = lines.Select((l, i) => (i == 0 ? l.TrimStart('\uFEFF') : l).TrimEnd('\r', '\n')).ToList();
         var found = new List<Located>();

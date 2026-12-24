@@ -66,7 +66,14 @@ internal sealed class BinderPanel(Desk desk)
     /// <summary>Whether the title of the chosen item is being typed.</summary>
     public bool Renaming { get; private set; }
 
+    /// <summary>Where the menu of the chosen row is open, in the window.</summary>
+    public Point? MenuAt { get; private set; }
+
+    /// <summary>Every row is this high, so that a place in the tree tells which row it is.</summary>
+    public static double RowHeight => Look.Size(28);
+
     private readonly ElementHandle titleBox = new();
+    private readonly ElementHandle rows = new();
 
     private Workspace Workspace => desk.Workspace;
 
@@ -114,6 +121,59 @@ internal sealed class BinderPanel(Desk desk)
         }
 
         desk.Report(rejection);
+    }
+
+    /// <summary>Adds an item and asks for its title at once.</summary>
+    public void AddAndName(string kind)
+    {
+        Add(kind);
+        if (desk.Message.Length == 0)
+        {
+            StartRename();
+        }
+    }
+
+    /// <summary>The rows on screen, top to bottom.</summary>
+    private IReadOnlyList<TreeNode> Visible()
+    {
+        static IEnumerable<TreeNode> Under(IReadOnlyList<TreeNode> nodes, IReadOnlyCollection<string> open) =>
+            nodes.SelectMany(n => open.Contains(n.Id) ? Under(n.Children ?? [], open).Prepend(n) : [n]);
+        return [.. Under(Tree(), Expanded)];
+    }
+
+    /// <summary>Chooses the row at this height of the tree and opens its menu.</summary>
+    public void OpenMenu(double height, Point at)
+    {
+        var visible = Visible();
+        var row = (int)Math.Floor(height / RowHeight);
+        if (row < 0 || row >= visible.Count)
+        {
+            return;
+        }
+
+        Select(visible[row].Id);
+        MenuAt = at;
+        desk.Say("");
+    }
+
+    public void CloseMenu()
+    {
+        MenuAt = null;
+        desk.Say(desk.Message);
+    }
+
+    /// <summary>The menu key opens the menu below the chosen row.</summary>
+    private bool OpenMenuByKey()
+    {
+        var row = Visible().ToList().FindIndex(n => desk.Selected is { } id && n.Id == Id(id));
+        if (row < 0)
+        {
+            return false;
+        }
+
+        var box = rows.BorderBox;
+        OpenMenu((row + 0.5) * RowHeight, new(box.X + 40, box.Y + ((row + 1) * RowHeight)));
+        return true;
     }
 
     public void Rename()
@@ -270,6 +330,11 @@ internal sealed class BinderPanel(Desk desk)
             return true;
         }
 
+        if (Kit.AsksForMenu(key))
+        {
+            return OpenMenuByKey();
+        }
+
         if (!key.Modifiers.HasAlt)
         {
             return false;
@@ -352,7 +417,7 @@ internal sealed class BinderPanel(Desk desk)
         }
     }
 
-    public Blob View()
+    public Blob View(Window? window = null)
     {
         if (Expanded.Count == 0)
         {
@@ -377,14 +442,15 @@ internal sealed class BinderPanel(Desk desk)
             },
             Virtualize = false,
             Density = Density.Compact,
+            RowHeight = RowHeight,
             AccessibilityName = "Binder",
             Style = new Style { BorderWidth = 0, BackgroundColor = Color.Transparent },
         };
         return new Column(
             new Row(
                 new Column(Kit.Strong("Binder")) { FlexGrow = 1 },
-                Kit.Picture(Icon.NewDocument, "New document", () => Add(NodeKinds.Document)),
-                Kit.Picture(Icon.NewFolder, "New folder", () => Add(NodeKinds.Folder)),
+                Kit.Picture(Icon.NewDocument, "New document", () => AddAndName(NodeKinds.Document)),
+                Kit.Picture(Icon.NewFolder, "New folder", () => AddAndName(NodeKinds.Folder)),
                 new MenuButton
                 {
                     Trigger = new Row(Look.Draw(Icon.More))
@@ -406,7 +472,22 @@ internal sealed class BinderPanel(Desk desk)
                 AlignItems = AlignItems.Center,
                 FlexShrink = 0,
             },
-            new Column(tree) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0, Padding = new Edges(0, 6), OverflowY = Overflow.Scroll },
+            new Column(new Column(tree)
+            {
+                Handle = rows,
+                // The tree takes the height it is given, so it is given the height of its rows.
+                Height = Visible().Count * RowHeight,
+                FlexShrink = 0,
+                OnPointerDown = press =>
+                {
+                    if (press.Button == PointerButton.Secondary)
+                    {
+                        press.PreventDefault();
+                        OpenMenu(press.Position.Y, press.WindowPosition);
+                    }
+                },
+            }) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0, Padding = new Edges(0, 6), OverflowY = Overflow.Scroll },
+            Kit.ContextMenu(MenuAt, MenuAt is null ? [] : Actions(), "Actions on this item", window, CloseMenu),
             RenameDialog())
         {
             Width = 260,
@@ -419,28 +500,40 @@ internal sealed class BinderPanel(Desk desk)
         };
     }
 
-    /// <summary>What can be done to the chosen item. What does not apply to it is greyed out.</summary>
-    private IReadOnlyList<MenuItem> Actions()
+    /// <summary>What can be done to the chosen item. What does not apply just now is greyed out.</summary>
+    public IReadOnlyList<MenuItem> Actions()
     {
         var item = desk.Selected is { } id ? Workspace.Nodes.FirstOrDefault(n => n.NodeId == id) : null;
         var trashed = item is not null && InTrash(item);
-        var written = item is not null && !trashed;
+        var written = item is not null;
+        var open = desk.Selected != Workspace.TrashId;
         MenuItem Do(string id, string label, Action action, bool enabled, string? shortcut = null) =>
             new(id, label, action, shortcut!) { Disabled = !enabled };
 
+        if (trashed)
+        {
+            return
+            [
+                Do("restore", "Restore", () => { _ = Kit.Run(desk, () => RestoreAsync()); }, true),
+                Do("manuscript", "Restore to Manuscript", () => { _ = Kit.Run(desk, () => RestoreAsync(intoManuscript: true)); }, true),
+                MenuItem.Divider("purging"),
+                Do("purge", "Delete for good\u2026", RequestPurge, true),
+            ];
+        }
+
         return
         [
-            Do("rename", "Rename", StartRename, written, "F2"),
+            Do("document", "New document\u2026", () => AddAndName(NodeKinds.Document), open),
+            Do("folder", "New folder\u2026", () => AddAndName(NodeKinds.Folder), open),
+            MenuItem.Divider("naming"),
+            Do("rename", "Rename\u2026", StartRename, written, "F2"),
             MenuItem.Divider("moving"),
             Do("up", "Move up", () => MoveBy(-1), written, "Alt+Up"),
             Do("down", "Move down", () => MoveBy(1), written, "Alt+Down"),
-            Do("in", "Move into the folder above", Indent, written, "Alt+Right"),
+            Do("in", "Move into folder above", Indent, written, "Alt+Right"),
             Do("out", "Move out of its folder", Outdent, written, "Alt+Left"),
             MenuItem.Divider("trashing"),
             Do("trash", "Move to Trash", () => { _ = Kit.Run(desk, TrashAsync); }, written, "Del"),
-            Do("restore", "Restore", () => { _ = Kit.Run(desk, () => RestoreAsync()); }, trashed),
-            Do("manuscript", "Restore to Manuscript", () => { _ = Kit.Run(desk, () => RestoreAsync(intoManuscript: true)); }, trashed),
-            Do("purge", "Delete for good", RequestPurge, trashed),
         ];
     }
 

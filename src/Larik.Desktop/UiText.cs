@@ -27,6 +27,16 @@ internal static class UiText
         ["typewriter"] = ("Typewriter scrolling", "تمرير الآلة الكاتبة", "Gulir mesin tik"),
         ["paragraphFocus"] = ("Paragraph focus", "التركيز على الفقرة", "Fokus paragraf"),
         ["shortcut"] = ("Shortcut", "اختصار", "Pintasan"),
+        ["bold"] = ("Bold", "غامق", "Tebal"),
+        ["italic"] = ("Italic", "مائل", "Miring"),
+        ["code"] = ("Code", "شيفرة", "Kode"),
+        ["link"] = ("Link", "رابط", "Tautan"),
+        ["heading1"] = ("Heading 1", "عنوان ١", "Judul 1"),
+        ["heading2"] = ("Heading 2", "عنوان ٢", "Judul 2"),
+        ["heading3"] = ("Heading 3", "عنوان ٣", "Judul 3"),
+        ["bullets"] = ("Bulleted list", "قائمة نقطية", "Daftar berbutir"),
+        ["numbers"] = ("Numbered list", "قائمة مرقمة", "Daftar bernomor"),
+        ["quote"] = ("Quote", "اقتباس", "Kutipan"),
         ["bookmarks"] = ("Bookmarks", "العلامات", "Penanda"),
     };
 

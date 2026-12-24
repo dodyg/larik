@@ -38,6 +38,7 @@ internal sealed class WorkspaceWindow : Cell
     private ThemeService? themes;
     private ThemeView? looks;
     private Window? watched;
+    private FormatBar? formats;
 
     private static readonly IReadOnlySet<string> Installed =
         SkiaSharp.SKFontManager.Default.FontFamilies.Concat(BundledFonts.Register())
@@ -231,6 +232,22 @@ internal sealed class WorkspaceWindow : Cell
             navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory);
             navigator.Elsewhere = command => Aid(desk, command);
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
+            formats = new FormatBar(desk, navigator)
+            {
+                AddMetadata = paragraph =>
+                {
+                    desk.Inspector!.NewScope = paragraph ? Larik.Markdown.MetadataScope.Paragraph : Larik.Markdown.MetadataScope.Document;
+                    (side, beside) = (Side.Metadata, true);
+                    Rebuild();
+                    desk.Workspace.Ui.Post(() => desk.Inspector?.NewKeyBox.Focus());
+                },
+                Comment = () =>
+                {
+                    (side, beside) = (Side.Revise, true);
+                    desk.Say("Write the comment under Review, then press Comment on selection.");
+                },
+                Split = () => { _ = Kit.Run(desk, revise!.SplitAsync); },
+            };
             desk.Workspace.SaveStateChanged += Rebuild;
         }
 
@@ -244,26 +261,26 @@ internal sealed class WorkspaceWindow : Cell
             }
             : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
         navigator!.Observe();
-        if (!continuous && !outlining && header && navigator.Tabs.Count > 1)
-        {
-            center = new Column(TabStrip(desk), center) { FlexGrow = 1, MinHeight = 0 };
-        }
+        // Always the same shape: a mounted editor cannot move to another parent.
+        var tabs = !continuous && !outlining && header && navigator.Tabs.Count > 1;
+        center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
             header ? Header(desk) : new Column(),
-            new Row(binding ? binder!.View() : new Column(), new Column(center) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0 })
+            new Row(binding ? binder!.View(launcher.Window) : new Column(), new Column(center) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0 })
             {
                 FlexGrow = 1,
                 FlexBasis = 0,
                 MinHeight = 0,
             },
             Footer(desk),
+            formats!.Menu(launcher.Window),
             Kit.Dialog(desk))
         {
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = desk.Theme.Canvas,
-            OnKeyDown = key => Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key),
+            OnKeyDown = key => formats!.Key(key) || Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key),
             Direction = UiText.RightToLeft(navigator!.Locale) ? Direction.RightToLeft : Direction.LeftToRight,
         };
     }
@@ -281,7 +298,8 @@ internal sealed class WorkspaceWindow : Cell
     {
         var modifiers = key.Modifiers;
         if (navigator!.Keys.Match(key.Key, modifiers.HasCtrl, modifiers.HasShift, modifiers.HasAlt) is not { } command
-            || key.IsComposing && command is not ("focusMode" or "typewriter" or "paragraphFocus"))
+            || key.IsComposing && command is not ("focusMode" or "typewriter" or "paragraphFocus")
+            || Formats.Find(command) is not null && desk.Pane?.Controller.IsFocused != true)
         {
             return false;
         }
@@ -304,6 +322,8 @@ internal sealed class WorkspaceWindow : Cell
         {
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header));
             (splitting, beside, outlining, binding, header) = (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header);
+            // What had the focus may be hidden now, and without a focus no key would lead back.
+            desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
         }
         else if (themes is not null && command == "typewriter")
         {
@@ -389,8 +409,8 @@ internal sealed class WorkspaceWindow : Cell
                 Density = Density.Compact,
                 AccessibilityName = "View",
             },
-            Kit.Picture(Icon.Undo, "Undo a change to the project", () => { _ = Kit.Run(desk, commands!.UndoAsync); }),
-            Kit.Picture(Icon.Redo, "Redo a change to the project", () => { _ = Kit.Run(desk, commands!.RedoAsync); }),
+            Kit.Picture(Icon.Undo, commands!.UndoName, () => { _ = Kit.Run(desk, commands!.UndoAsync); }),
+            Kit.Picture(Icon.Redo, commands!.RedoName, () => { _ = Kit.Run(desk, commands!.RedoAsync); }),
             new Column { FlexGrow = 1 },
             Kit.Picture(Icon.Columns, "Two views of the document", () => Flip(ref splitting), splitting, !writing),
             Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside, !writing),
@@ -416,6 +436,8 @@ internal sealed class WorkspaceWindow : Cell
             var view = pane.CreateView(desk.Theme, styled: false);
             view.Handle = pane.Handle;
             var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
+            view.OnFocus = _ => desk.Use(pane);
+            view.OnPointerDown = press => formats!.Press(pane, press);
             view.FontFamily = Themes.Family(profile.Font, Installed);
             (view.FontSize, view.FontWeight) = (Look.Size(profile.Size), profile.Weight);
             (view.LineHeight, view.MaxWidth) = (profile.LineHeight, Look.Size(profile.Size) * profile.Width * 0.5);
@@ -426,7 +448,7 @@ internal sealed class WorkspaceWindow : Cell
         }
 
         // A mounted editor cannot move to another parent, so one view is a split with nothing beside it.
-        return new Column(new SplitPane
+        return new Column(header ? formats!.View() : new Column(), new SplitPane
         {
             First = Page(desk.Left!),
             Second = splitting ? Page(desk.Right!) : new Column(),
@@ -472,7 +494,7 @@ internal sealed class WorkspaceWindow : Cell
             Side.Library => library!.View(launcher.Window),
             Side.Look when looks is not null => looks.View(),
             Side.Go => navigator!.View(),
-            _ => InspectorView.Build(desk.Inspector!, desk.Theme, Rebuild),
+            _ => InspectorView.Build(desk.Inspector!, desk.Theme, () => desk.Pane!.Range.Start, Rebuild),
         })
     {
         Width = 320,

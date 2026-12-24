@@ -34,6 +34,23 @@ public static partial class LarikMarkdown
     {
         ArgumentNullException.ThrowIfNull(source);
         var diagnostics = new List<Diagnostic>();
+        var (header, directives, publicSource, map) = Separate(source, diagnostics);
+        var citations = new List<Citation>();
+        CheckSyntax(publicSource, citations, diagnostics);
+        return new MarkdownAnalysis(header, directives, publicSource, citations, diagnostics, map);
+    }
+
+    /// <summary>The private blocks and the findings about them, without a look at the public text.</summary>
+    internal static MarkdownAnalysis Private(string source)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var (header, directives, publicSource, map) = Separate(source, diagnostics);
+        return new MarkdownAnalysis(header, directives, publicSource, [], diagnostics, map);
+    }
+
+    private static (IReadOnlyDictionary<string, IReadOnlyList<string>>, List<ParagraphMetadata>, string, SourceMap) Separate(
+        string source, List<Diagnostic> diagnostics)
+    {
         // Marks at the front would hide a header or a directive on the first line.
         var marks = source.Length - source.TrimStart('\uFEFF').Length;
         var lines = Lines(source[marks..]);
@@ -41,9 +58,7 @@ public static partial class LarikMarkdown
         var header = ReadHeader(lines, removed, diagnostics);
         var directives = ReadDirectives(lines, removed, diagnostics);
         var (publicSource, map) = Publish(source, marks, lines, removed);
-        var citations = new List<Citation>();
-        CheckSyntax(publicSource, citations, diagnostics);
-        return new MarkdownAnalysis(header, directives, publicSource, citations, diagnostics, map);
+        return (header, directives, publicSource, map);
     }
 
     /// <summary>The kept lines, and where each run of them came from.</summary>
@@ -99,6 +114,9 @@ public static partial class LarikMarkdown
 
         return lines;
     }
+
+    /// <summary>A blank line in place of this one. The space keeps its ending apart from a lone carriage return before it.</summary>
+    private static string Blank(string line) => " " + line[Text(line).Length..];
 
     private static string Text(string line) => line.TrimEnd('\r', '\n');
 
@@ -177,18 +195,41 @@ public static partial class LarikMarkdown
     {
         var found = new List<(int Open, int Close, IReadOnlyDictionary<string, IReadOnlyList<string>> Fields)>();
         var from = 0;
-        CheckUnclosedCode([.. lines.Select((l, i) => removed[i] ? l[Text(l).Length..] : l)], diagnostics);
+        if (!lines.Any(l => l.Contains(":::", StringComparison.Ordinal)))
+        {
+            return [];
+        }
+
+        var visible = lines.Select((l, i) => removed[i] ? Blank(l) : l).ToList();
+        CheckUnclosedCode(visible, diagnostics);
+        // Text before the anchor cannot change what is code after it.
+        var anchor = 0;
+        // What is code in the whole text, once that had to be read.
+        bool[]? code = null;
+        var fenceOpen = false;
+        bool Note(string line) => line.Contains("[^", StringComparison.Ordinal) && line.Contains("]:", StringComparison.Ordinal);
         while (true)
         {
-            // Parse again after each directive, so that its YAML cannot open or close a code block.
-            var visible = lines.Select((l, i) => removed[i] ? l[Text(l).Length..] : l).ToList();
-            var code = CodeLines(string.Concat(visible), lines.Count);
             var open = -1;
-            for (var i = from; i < lines.Count && open < 0; i++)
+            for (var i = from; i < lines.Count; i++)
             {
-                if (!removed[i] && !code[i] && DirectiveMarker().IsMatch(visible[i]))
+                if (removed[i] || !DirectiveMarker().IsMatch(visible[i]))
+                {
+                    continue;
+                }
+
+                // The lines up to this one tell whether it is code, except in two cases. A fence counts as code
+                // only when it is closed further down, and a note only when something refers to it.
+                if (code is null && (visible.Take(anchor..i).Any(Note)
+                    || CodeLines(visible, anchor, i + 1, out fenceOpen)[i - anchor] || fenceOpen))
+                {
+                    code = CodeLines(visible, 0, lines.Count, out fenceOpen);
+                }
+
+                if (code?[i] != true)
                 {
                     open = i;
+                    break;
                 }
             }
 
@@ -214,6 +255,21 @@ public static partial class LarikMarkdown
             Array.Fill(removed, true, open, close - open + 1);
             found.Add((open, close, fields));
             from = close + 1;
+
+            // Parse again after each directive, so that its YAML cannot open or close a code block.
+            for (var i = open; i <= close; i++)
+            {
+                visible[i] = Blank(lines[i]);
+            }
+
+            // With no fence open, a letter at the margin after a blank line ends every block before it.
+            var next = visible.FindIndex(from, l => !string.IsNullOrWhiteSpace(l));
+            if (!fenceOpen && next >= 0 && char.IsLetter(visible[next][0]))
+            {
+                anchor = next;
+            }
+
+            code = null;
         }
 
         CheckTargets(lines, removed, found.Select(f => (f.Open, f.Close)), diagnostics);
@@ -231,8 +287,12 @@ public static partial class LarikMarkdown
                 next++;
             }
 
-            var rest = next < lines.Count && !removed[next] ? Parse(string.Concat(lines.Skip(next))).FirstOrDefault() : null;
-            if (rest is not ParagraphBlock)
+            // A blank line ends a paragraph, so one that is found before it needs no look at the rest.
+            var blank = lines.FindIndex(Math.Min(next, lines.Count), string.IsNullOrWhiteSpace);
+            var bound = next < lines.Count && !removed[next]
+                && ((blank > 0 && Parse(string.Concat(lines.Take(next..blank))).FirstOrDefault() is ParagraphBlock)
+                    || Parse(string.Concat(lines.Skip(next))).FirstOrDefault() is ParagraphBlock);
+            if (!bound)
             {
                 diagnostics.Add(new("unbound-directive", open + 1, "The directive is not followed by an ordinary paragraph."));
             }
@@ -245,6 +305,11 @@ public static partial class LarikMarkdown
     /// </summary>
     private static void CheckUnclosedCode(List<string> visible, List<Diagnostic> diagnostics)
     {
+        if (!visible.Any(l => l.Contains("```", StringComparison.Ordinal) || l.Contains("~~~", StringComparison.Ordinal)))
+        {
+            return;
+        }
+
         var source = string.Concat(visible);
         foreach (var block in Parse(source).Descendants<FencedCodeBlock>().Where(b => b.ClosingFencedCharCount == 0))
         {
@@ -256,11 +321,16 @@ public static partial class LarikMarkdown
         }
     }
 
-    private static bool[] CodeLines(string source, int count)
+    /// <summary>Which of the lines from one up to another are code, when they are read on their own.</summary>
+    private static bool[] CodeLines(List<string> lines, int from, int to, out bool fenceOpen)
     {
+        fenceOpen = false;
+        var source = string.Concat(lines.Take(from..to));
+        var count = to - from;
         var code = new bool[count];
         foreach (var block in Parse(source).Descendants<CodeBlock>())
         {
+            fenceOpen |= block is FencedCodeBlock { ClosingFencedCharCount: 0 };
             var last = block.Line;
             for (var i = block.Span.Start; i <= block.Span.End && i < source.Length; i++)
             {

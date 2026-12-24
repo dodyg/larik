@@ -48,11 +48,40 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
         : desk.Document is { } open && Workspace.Status(open) != SaveStatus.Saved ? Look.Waiting
         : Look.Good;
 
-    public Task UndoAsync() => Workspace.Undoable is [var newest, ..]
+    private bool textUndone;
+
+    private bool UndoesText => desk.Pane?.Buffer.CanUndo == true && (desk.TextIsNewest || Workspace.Undoable.Count == 0);
+
+    private bool RedoesText => desk.Pane?.Buffer.CanRedo == true && (textUndone || Workspace.Redoable.Count == 0);
+
+    /// <summary>What a press of undo would take back.</summary>
+    public string UndoName => UndoesText ? "Undo typing"
+        : Workspace.Undoable is [var newest, ..] ? $"Undo: {newest.Name}" : "Nothing to undo";
+
+    public string RedoName => RedoesText ? "Redo typing"
+        : Workspace.Redoable is [var newest, ..] ? $"Redo: {newest.Name}" : "Nothing to redo";
+
+    /// <summary>Takes back the newest change: typing in the open document, or a change to the project.</summary>
+    public Task UndoAsync()
+    {
+        textUndone = UndoesText;
+        return textUndone ? Typing(TextCommandKind.Undo, "Undid typing.") : UndoActionAsync();
+    }
+
+    public Task RedoAsync() => RedoesText ? Typing(TextCommandKind.Redo, "Redid typing.") : RedoActionAsync();
+
+    private Task Typing(TextCommandKind kind, string done)
+    {
+        desk.Pane!.Controller.Execute(new TextCommand(kind, false));
+        desk.Say(done);
+        return Task.CompletedTask;
+    }
+
+    private Task UndoActionAsync() => Workspace.Undoable is [var newest, ..]
         ? ApplyAsync(newest, "Undid", confirmed => Workspace.UndoAsync(newest.ActionId, confirmed))
         : Nothing("There is nothing to undo.");
 
-    public Task RedoAsync() => Workspace.Redoable is [var newest, ..]
+    private Task RedoActionAsync() => Workspace.Redoable is [var newest, ..]
         ? ApplyAsync(newest, "Redid", confirmed => Workspace.RedoAsync(newest.ActionId, confirmed))
         : Nothing("There is nothing to redo.");
 
@@ -154,7 +183,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
 
     public bool Key(KeyEvent key)
     {
-        // Typing has its own undo, so these are for the structure of the project.
+        // A focused text handles these itself.
         if (key.TargetEditsText || !key.Modifiers.HasPrimary)
         {
             return false;

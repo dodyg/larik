@@ -18,6 +18,16 @@ public sealed class EditorPane : IDisposable
 
     public TextEditorController Controller { get; }
 
+    /// <summary>The selection in reading order.</summary>
+    public (int Start, int End) Range
+    {
+        get
+        {
+            var (a, b) = (Controller.Selection.Anchor.Offset, Controller.Selection.Active.Offset);
+            return (Math.Min(a, b), Math.Max(a, b));
+        }
+    }
+
     /// <summary>A Goo element bound to this pane. Styling is optional.</summary>
     public TextEditor CreateView(EditorTheme theme, bool styled)
     {
