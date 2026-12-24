@@ -10,6 +10,11 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
     private const string WhereProjectsGo =
         "Choose a folder on this computer that OneDrive and Dropbox do not sync. Documents and Desktop are often synced.";
 
+    private const string Unusable = "A project name has to be usable as a folder name.";
+
+    private static bool Usable(string name) =>
+        name.Length is > 0 and <= 100 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !name.EndsWith('.');
+
     public string Name { get; set; } = "Untitled";
 
     public ProjectTemplate Template { get; set; } = ProjectTemplate.Novel;
@@ -26,9 +31,9 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
     public async Task CreateAsync()
     {
         var name = Name.Trim();
-        if (name.Length is 0 or > 100 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.EndsWith('.'))
+        if (!Usable(name))
         {
-            Say("A project name has to be usable as a folder name.");
+            Say(Unusable);
             return;
         }
 
@@ -122,6 +127,51 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         {
             open.Say("Some changes are not saved. Retry, or save a copy first.");
         }
+    }
+
+    /// <summary>
+    /// A project is named after its folder, so it is saved and closed, its folder renamed, and it is
+    /// opened again. When the folder cannot be renamed the project opens again under its old name.
+    /// </summary>
+    public async Task RenameAsync(string wanted)
+    {
+        if (Desk is not { } open || wanted.Trim() is var name && name == open.Workspace.Name)
+        {
+            return;
+        }
+
+        if (!Usable(name))
+        {
+            open.Say(Unusable);
+            return;
+        }
+
+        var from = Path.TrimEndingDirectorySeparator(Path.GetFullPath(open.Workspace.Folder));
+        var to = Path.Combine(Path.GetDirectoryName(from)!, name + Path.GetExtension(from));
+        if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase) && (Directory.Exists(to) || File.Exists(to)))
+        {
+            open.Say($"Not renamed: {to} exists already.");
+            return;
+        }
+
+        await CloseAsync();
+        if (Desk is not null)
+        {
+            return;
+        }
+
+        var said = $"Renamed to {name}.";
+        try
+        {
+            Workspace.Move(from, to, services);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            said = $"Not renamed: {error.Message}";
+        }
+
+        Open(Directory.Exists(to) ? to : from);
+        Desk?.Say(said);
     }
 
     private void Start(Func<Workspace> open)

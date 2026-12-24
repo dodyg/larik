@@ -13,6 +13,12 @@ internal sealed partial class Workspace
 {
     public string Name => Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(directory));
 
+    /// <summary>Where the project is.</summary>
+    public string Folder => directory;
+
+    /// <summary>Which copy of the project this is.</summary>
+    public Guid ReplicaId => preferences.ReplicaId;
+
     /// <summary>Manual and daily backups of every project on this device.</summary>
     public Backups Backups => new(Path.Combine(services.PreferencesDirectory, "backups"), services.Time);
 
@@ -37,6 +43,98 @@ internal sealed partial class Workspace
 internal sealed class CommandBar(Desk desk, Launcher launcher)
 {
     private Workspace Workspace => desk.Workspace;
+
+    private readonly ElementHandle nameBox = new();
+
+    /// <summary>The name in the box while the project is being renamed.</summary>
+    public string ProjectName { get; set; } = "";
+
+    public bool Renaming { get; private set; }
+
+    /// <summary>Where the menu of the project's name is open, in the window.</summary>
+    public Point? MenuAt { get; private set; }
+
+    public void StartRename()
+    {
+        (ProjectName, Renaming, MenuAt) = (Workspace.Name, true, null);
+        desk.Say("");
+    }
+
+    public async Task FinishRenameAsync(bool keep)
+    {
+        if (!Renaming)
+        {
+            return;
+        }
+
+        Renaming = false;
+        desk.Say("");
+        if (keep)
+        {
+            await launcher.RenameAsync(ProjectName);
+        }
+    }
+
+    /// <summary>The project's name at the top of the window. A right click offers to change it.</summary>
+    public Blob NameView() => new Column(
+        new Text(Workspace.Name)
+        {
+            FontSize = 15, FontWeight = 600, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis,
+        },
+        Kit.ContextMenu(
+            MenuAt, [new MenuItem("rename", "Rename project\u2026", StartRename, null!)], "Actions on the project", launcher.Window,
+            () =>
+            {
+                MenuAt = null;
+                desk.Say(desk.Message);
+            }),
+        RenameDialog())
+    {
+        Width = 232,
+        FlexShrink = 0,
+        OnPointerDown = press =>
+        {
+            if (press.Button == PointerButton.Secondary)
+            {
+                press.PreventDefault();
+                MenuAt = press.WindowPosition;
+                desk.Say("");
+            }
+        },
+    };
+
+    private Blob RenameDialog()
+    {
+        if (!Renaming)
+        {
+            return new Column();
+        }
+
+        void Finish(bool keep) => _ = Kit.Run(desk, () => FinishRenameAsync(keep));
+        var box = new Column(
+            new TextField(ProjectName, text => ProjectName = text, "Project name")
+            {
+                Handle = nameBox, AccessibilityName = "Project name", OnSubmit = _ => Finish(true),
+            },
+            Kit.Muted("Its folder gets the same name."))
+        {
+            Gap = 6,
+        };
+        return new Goo.Widgets.Dialog(true, "Rename project", box, open =>
+        {
+            if (!open)
+            {
+                Finish(false);
+            }
+        })
+        {
+            Preset = DialogPreset.Confirm,
+            ConfirmText = "Rename",
+            InitialFocus = nameBox,
+            OnConfirm = () => Finish(true),
+            OnCancel = () => Finish(false),
+        };
+    }
 
     /// <summary>What the status line says about saving.</summary>
     public string SaveState => Workspace.SaveFailure is { } failure
@@ -228,6 +326,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
                 Do("restore", "Restore a backup\u2026", RestoreAsync),
                 Do("copy", "Save a copy of unsaved text\u2026", SaveCopyAsync),
                 MenuItem.Divider("closing"),
+                new MenuItem("rename", "Rename project\u2026", StartRename, null!),
                 Do("close", "Close project", launcher.CloseAsync),
             ],
             null!,

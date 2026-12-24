@@ -386,15 +386,7 @@ internal sealed class WorkspaceWindow : Cell
 
         var writing = !outlining && desk.Left is not null;
         return new Row(
-            new Text(desk.Workspace.Name)
-            {
-                FontSize = 15,
-                FontWeight = 600,
-                TextMaxLines = 1,
-                TextTrimming = TextTrimming.Ellipsis,
-                Width = 232,
-                FlexShrink = 0,
-            },
+            commands!.NameView(),
             new ToggleGroup(
                 [
                     new ToggleOption("write", "Write", null!, false), new ToggleOption("outline", "Outline", null!, false),

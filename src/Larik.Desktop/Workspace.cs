@@ -649,7 +649,8 @@ internal sealed partial class Workspace : IDisposable
             return false;
         }
 
-        for (var pane = 0; pane < panes.Length; pane++)
+        // The first view last, so that its place counts when both show the same document.
+        for (var pane = panes.Length - 1; pane >= 0; pane--)
         {
             if (panes[pane] is { } open && shown[pane] is { } document)
             {
@@ -738,10 +739,23 @@ internal sealed partial class Workspace : IDisposable
     }
 
     /// <summary>Keyed by where the project is, so a restored copy gets its own replica identity.</summary>
-    private string PreferencesPath => Path.Combine(
+    private string PreferencesPath => PreferencesFor(directory, services);
+
+    private static string PreferencesFor(string directory, WorkspaceServices services) => Path.Combine(
         services.PreferencesDirectory,
         Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
             Encoding.UTF8.GetBytes(Path.GetFullPath(directory).ToUpperInvariant()))) + ".json");
+
+    /// <summary>Gives a closed project's folder another name. What this device keeps about it goes along.</summary>
+    public static void Move(string from, string to, WorkspaceServices services)
+    {
+        Directory.Move(from, to);
+        var (before, after) = (PreferencesFor(from, services), PreferencesFor(to, services));
+        if (before != after && File.Exists(before))
+        {
+            File.Move(before, after, overwrite: true);
+        }
+    }
 
     private Preferences LoadPreferences()
     {
