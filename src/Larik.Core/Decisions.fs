@@ -35,7 +35,7 @@ let decide (state: ProjectState) (command: CreateNodeCommand) : Result<EventBatc
         Error Rejection.DuplicateOperation
     elif command.ExpectedVersion <> state.Version then
         Error Rejection.StaleVersion
-    elif state.Version = Int64.MaxValue then
+    elif not (Rules.canAdvance state.Version) then
         Error Rejection.CounterExhausted
     else
         match checkNewNode state command.NodeId command.ParentId command.Kind with
@@ -58,7 +58,7 @@ let decide (state: ProjectState) (command: CreateNodeCommand) : Result<EventBatc
                     command.ReplicaId,
                     command.Timestamp,
                     state.Version,
-                    state.Version + 1L,
+                    Rules.nextVersion state.Version,
                     [| created |]
                 )
             )

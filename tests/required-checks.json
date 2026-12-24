@@ -1,0 +1,16 @@
+{
+  "tests": [
+    "Larik.Tests.P02.CreateSliceTests.Create_survives_json_commit_reopen_and_replay",
+    "Larik.Tests.P02.CreateSliceTests.Stale_base_is_rejected_without_increment",
+    "Larik.Tests.P02.CreateSliceTests.Store_rejects_a_second_writer_holding_an_old_base",
+    "Larik.Tests.P02.CreateSliceTests.Invalid_commands_change_nothing",
+    "Larik.Tests.P02.CreateSliceTests.Apply_stops_at_a_sequence_gap",
+    "Larik.Tests.P02.CreateSliceTests.Unknown_event_kind_is_not_deserialized",
+    "Larik.Tests.P03.PropertyTests.Replaying_generated_commands_reproduces_state",
+    "Larik.Tests.P03.PropertyTests.False_property_shrinks_to_one_step_and_replays_from_its_seed"
+  ],
+  "proofs": {
+    "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
+    "Larik.Proofs.RevisionSpecs::UnguardedRevisionAdvances(Int64)Boolean": "refuted"
+  }
+}

@@ -5,6 +5,7 @@
     <OtherFlags>$(OtherFlags) --reflectionfree</OtherFlags>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Rules.fs" />
     <Compile Include="Domain.fs" />
     <Compile Include="Decisions.fs" />
     <Compile Include="Engine.fs" />

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="TUnit" />
+    <PackageReference Include="FsCheck" />
     <ProjectReference Include="..\..\src\Larik.Application\Larik.Application.csproj" />
     <ProjectReference Include="..\..\src\Larik.Storage\Larik.Storage.csproj" />
   </ItemGroup>

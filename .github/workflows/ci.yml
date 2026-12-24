@@ -28,7 +28,17 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore Larik.slnx
       - run: dotnet build Larik.slnx -c Release --no-restore
-      - run: dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release --no-build
+      - name: Tests and proofs, gated on their reports
+        run: ./tools/Invoke-Checks.ps1
+      - name: The gate rejects missing and incomplete reports
+        run: ./tools/Test-ReportGate.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-${{ matrix.rid }}
+          path: |
+            artifacts/reports/tests.trx
+            artifacts/reports/proofs.json
       - run: dotnet publish src/Larik.Desktop/Larik.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishAot=true -p:PublishTrimmed=true -o artifacts/${{ matrix.rid }}
       - name: Run the published probe
         run: ./artifacts/${{ matrix.rid }}/Larik.exe probe "$env:RUNNER_TEMP/probe" --expect $env:PROBE_DIGEST

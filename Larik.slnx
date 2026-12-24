@@ -8,5 +8,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Larik.Tests/Larik.Tests.csproj" />
+    <Project Path="tests/Proofs/Larik.Proofs.csproj" />
   </Folder>
 </Solution>
