@@ -18,6 +18,20 @@ public sealed record CommandContribution(
 /// <summary>Something that happened in the project. Modules observe it and cannot veto it.</summary>
 public sealed record PluginEvent(string Kind, Guid? DocumentId = null);
 
+/// <summary>A status value for the document in front. It is given its word count, not its text.</summary>
+public sealed record StatusContribution(string Id, Func<int, string> Text);
+
+/// <summary>Another way to look at a document. The source stays what is edited and saved.</summary>
+public sealed record ViewContribution(string Id, string Title, Func<string, string> Render);
+
+/// <summary>Turns an already compiled publication into another format. It sees nothing else.</summary>
+public sealed record ExporterContribution(string Id, string Title, Func<string, byte[]> Export);
+
+/// <summary>A document an importer proposes. Nothing changes until the writer accepts it.</summary>
+public sealed record ImportedDocument(string Title, string Markdown);
+
+public sealed record ImporterContribution(string Id, string Title, Func<byte[], IReadOnlyList<ImportedDocument>> Read);
+
 /// <summary>A module's own values inside the project. They travel with it, its settings do not.</summary>
 public sealed record ExtensionValue(string Scope, Guid OwnerId, string Key, int SchemaVersion, string Json);
 
@@ -36,6 +50,14 @@ public interface IPluginContext
     IPluginData Data { get; }
 
     void AddCommand(CommandContribution command);
+
+    void AddStatus(StatusContribution status);
+
+    void AddView(ViewContribution view);
+
+    void AddExporter(ExporterContribution exporter);
+
+    void AddImporter(ImporterContribution importer);
 
     void Subscribe(Action<PluginEvent> listener);
 }

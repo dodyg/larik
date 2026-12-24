@@ -2,5 +2,8 @@
   <ItemGroup>
     <PackageReference Include="LeanCorpus" />
     <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
+    <ProjectReference Include="..\Larik.Contracts\Larik.Contracts.csproj" />
+    <ProjectReference Include="..\Larik.Core\Larik.Core.fsproj" />
+    <ProjectReference Include="..\Larik.Markdown\Larik.Markdown.csproj" />
   </ItemGroup>
 </Project>

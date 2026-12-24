@@ -39,6 +39,14 @@ public sealed class EditorBuffer
 
     public int StyleCount => Layer?.GetStyles().Count ?? 0;
 
+    /// <summary>Replaces a range as one edit of its own in the typing history.</summary>
+    public void Patch(int start, int length, string inserted)
+    {
+        Document.BreakUndoGroup();
+        Document.Apply(new TextChange(new TextRange(start, length), inserted));
+        Document.BreakUndoGroup();
+    }
+
     /// <summary>Records that <paramref name="version"/> is durably saved. Newer edits stay dirty.</summary>
     public void Acknowledge(long version)
     {

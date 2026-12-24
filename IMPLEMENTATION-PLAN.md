@@ -51,9 +51,18 @@ Run the guide commands after each change once available. Attach a redacted evide
 - [ ] O10 (O09) Application/Links.cs and Desktop/Compare.cs. Build ID picker and backlink cache. Test duplicate titles through rename, split, Trash and restore. Pin named revisions and auto-snapshot before restore. Diff words, paragraphs and metadata. Apply selected changes as one checked inverse-capable batch.
 - [ ] O11 (O10) Desktop/Modules.cs. Exercise reading-time and custom view modules. Disable and reopen as editable Markdown, preserve unknown state and cancel staged import. Feed sample exporter only authorized projection. Stop on missing privacy-sensitive syntax support.
 
+## Window controls
+
+Added at the owner's request so that what O01–O11 built can be used from the window before publication work starts. These tasks own no new requirement rows; each exercises the window parts of acceptance cells already assigned to its prerequisites. Logic stays in its owning module; Desktop only composes it. Each needs an automated test of the window's actions and a recorded manual check of the published app.
+
+- [ ] U01 (O11) Desktop/Binder.cs. Show Manuscript, Research and Trash as one ordered tree. Create, rename, move by keyboard and drag, trash, restore and purge with confirmation. Open a new project or an existing one without a command line. Verify order, nesting and selection match the outline after every change and reopen.
+- [ ] U02 (U01) Desktop/Commands.cs. Expose undo and redo, Markdown export with exclusions, backup, save a copy and archive restore. Show save state and failures. Verify each against a disposable project, confirm before replacing a file and report a blocked action instead of doing nothing.
+- [ ] U03 (U02) Desktop/Revise.cs. Expose split and merge, review threads, synopsis, status, target and inclusion editing, folder cards, named drafts, preview, compare and restore. Verify unchanged Markdown outside the chosen change, private threads absent from export and keyboard-only use.
+- [ ] U04 (U03) Desktop/Library.cs. Expose the Assets view with picker, drop and paste, placement editing and usage, project search and in-document replace, link picker and backlinks, and module enable and disable. Verify invalid input leaves nothing behind, results open the right match among duplicate titles and nothing is fetched.
+
 ## Publication and public release
 
-- [ ] R01 (O11) Application/Import.cs. Stage files and nested folders, preview order and missing links, require consent outside root, rewrite only validated local image destinations. Commit once. Test cancel, crash, remote links and explicit reimport.
+- [ ] R01 (U04) Application/Import.cs. Stage files and nested folders, preview order and missing links, require consent outside root, rewrite only validated local image destinations. Commit once. Test cancel, crash, remote links and explicit reimport.
 - [ ] R02 (R01) Publishing/References.cs. Manage offline CSL-JSON sources and insertion. Resolve local footnotes before combining, reject ambiguous citation keys and deduplicate included references by identity. Check reordered multilingual chapters against approved style (I10).
 - [ ] R03 (R02) Markdown/Diagrams.cs. Render Mermaid locally from versioned fenced blocks, discard stale results and show block errors. Test invalid diagram during typing, unchanged Markdown and disposable preview.
 - [ ] R04 (R03) Publishing/Plan.cs. Freeze preview order and heading options. Resolve approved links to anchors or bookmarks, warn and offer labels for excluded targets. Preflight included images only. Stage companion assets and captions. Preserve previous output on missing bytes. Verify moved bundle offline.
@@ -189,3 +198,14 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • D12 • [evidence](evidence/D12/result.md) • not signed off. Personal catalog and links pass the D12 tests; no UI. Next: D13.
 - 2026-12-24 • D13 • [evidence](evidence/D13/result.md) • not signed off. Remote mapping passes the D13 tests with simulated sites; nothing persisted or wired to the app. Next: D14.
 - 2026-12-24 • D14 • [evidence](evidence/D14/result.md) • not signed off. The offline kill run passes on one ARM64 machine; second machine, traffic capture and native run are open. D06-D14 need the full checks before any box is checked.
+- 2026-12-24 • O01 • [evidence](evidence/O01/result.md) • not signed off. Binder moves, Trash and purge with a clean baseline. O01 9/9; D01, D02, D03, D05, D11, P05 pass. No binder view; backups and search cache can keep purged text.
+- 2026-12-24 • O02 • [evidence](evidence/O02/result.md) • not signed off. Undo and redo for binder changes with version checks and comparison. O01 and O02 9/9 each; D01, D02, D03, D05, D11, P05 pass. No window commands; typing history invalidation waits for O04.
+- 2026-12-24 • O03 • [evidence](evidence/O03/result.md) • not signed off. Metadata patches and inspector with fallback before removal; one-item tag list fixed. O03 20/20; P06, D07, D09, D10 pass. Inspector column not viewed in the window.
+- 2026-12-24 • O04 • [evidence](evidence/O04/result.md) • not signed off. Split and merge with undo, private-Markdown guard and typing-history reset. O04 13/13 and related tests pass. No window commands; anchored or linked targets block instead of remapping.
+- 2026-12-24 • O05 • [evidence](evidence/O05/result.md) • not signed off. Private review threads that follow edits, split and merge, or detach. O05 11/11 and related tests pass. No window view; DOCX not checked.
+- 2026-12-24 • O06 • [evidence](evidence/O06/result.md) • not signed off. Item details, word counts and one outline model. O06 2/2 and related tests pass. No card view or drag and drop.
+- 2026-12-24 • O07 • [evidence](evidence/O07/result.md) • not signed off. Asset importer and catalog. O07 19/19 and related tests pass. No Assets view, picker or paste in the window.
+- 2026-12-24 • O08 • [evidence](evidence/O08/result.md) • not signed off. Asset usage, placements and guarded removal. O08 7/7 and related tests pass. No window UI.
+- 2026-12-24 • O09 • [evidence](evidence/O09/result.md) • not signed off. Search index, scoped results and replace. O09 6/6 and related tests pass. No search UI in the window.
+- 2026-12-24 • O10 • [evidence](evidence/O10/result.md) • not signed off. Links by ID, named drafts and comparison. O10 4/4 and related tests pass. No window UI.
+- 2026-12-24 • O11 • [evidence](evidence/O11/result.md) • not signed off. Modules: reading time, view, exporter and importer. O11 7/7 and related tests pass. No custom syntax extension.

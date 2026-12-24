@@ -14,6 +14,64 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(ReplaceBodyCommand command) => Commit(Engine.Decide(State, command, role));
 
+    public Rejection Execute(RenameNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(MoveNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(TrashNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(RestoreNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(PurgeNodeCommand command) => Commit(Engine.Decide(State, command, role));
+
+    /// <summary>Refuses a cut that would change what is private.</summary>
+    public Rejection Execute(SplitCommand command) =>
+        Structuring.CheckSplit(Engine.Source(State, command.NodeId), command.Offset) is var rejection and not Rejection.None
+            ? rejection
+            : Commit(Engine.Decide(State, command, role));
+
+    /// <summary>Refuses a merge that would expose private Markdown, and asks before one with directives.</summary>
+    public Rejection Execute(MergeCommand command)
+    {
+        var preview = Structuring.PreviewMerge(State, command.NodeId, command.SecondId);
+        if (preview.Rejection != Rejection.None)
+        {
+            return preview.Rejection;
+        }
+
+        return preview.NeedsConfirmation && !command.ConfirmedMetadata
+            ? Rejection.NotConfirmed
+            : Commit(Engine.Decide(State, command, role));
+    }
+
+    public Rejection Execute(OpenThreadCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(ReplyCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(ResolveThreadCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(AssignThreadCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(ReattachThreadCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(SetDetailsCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(AddAssetFolderCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(AddAssetCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(DescribeAssetCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(RemoveAssetCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(NameRevisionCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(ReplaceKeepingCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(UndoCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(RedoCommand command) => Commit(Engine.Decide(State, command, role));
+
     private readonly SemaphoreSlim saving = new(1, 1);
 
     /// <summary>
@@ -49,6 +107,23 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
             }
 
             return rejection;
+        }
+        finally
+        {
+            saving.Release();
+        }
+    }
+
+    /// <summary>
+    /// Runs a change between body saves, so that a version read inside it cannot be overtaken by a save
+    /// that is still being written.
+    /// </summary>
+    public Rejection BetweenSaves(Func<Rejection> change)
+    {
+        saving.Wait();
+        try
+        {
+            return change();
         }
         finally
         {

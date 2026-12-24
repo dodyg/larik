@@ -145,6 +145,7 @@ public sealed partial class Project : ICommitSource
             if (rejection == Rejection.None)
             {
                 reached?.Invoke("commit:after");
+                BaselineWhenDue();
                 CheckpointWhenDue();
             }
 
@@ -212,6 +213,14 @@ public sealed partial class Project : ICommitSource
             "INSERT INTO search_pending VALUES ($id, $generation) ON CONFLICT(node_id) DO UPDATE SET generation = $generation",
             ("$id", node.ToString("D")), ("$generation", batch.Sequence));
 
+        void Remember(string text)
+        {
+            foreach (System.Text.RegularExpressions.Match match in Digests().Matches(text))
+            {
+                Write("INSERT OR IGNORE INTO history_refs VALUES ($digest)", ("$digest", match.Value));
+            }
+        }
+
         // Body changes and their revisions are numbered in event order, to match the base revisions.
         var bodies = 0;
         Rejection Revise(Guid nodeId, Guid revisionId, string source)
@@ -223,10 +232,7 @@ public sealed partial class Project : ICommitSource
                 return Rejection.NotADocument;
             }
 
-            foreach (System.Text.RegularExpressions.Match match in Digests().Matches(source))
-            {
-                Write("INSERT OR IGNORE INTO history_refs VALUES ($digest)", ("$digest", match.Value));
-            }
+            Remember(source);
 
             // Version 1 events carry no revision.
             if (revisionId != Guid.Empty)
@@ -250,6 +256,43 @@ public sealed partial class Project : ICommitSource
 
             Pending(nodeId);
             return Rejection.None;
+        }
+
+        // Moves a node between sibling lists, keeping both numbered from zero.
+        bool Place(Guid node, Guid from, int fromPosition, Guid to, int position)
+        {
+            var id = ("$id", (object)node.ToString("D"));
+            Write("UPDATE nodes SET position = position - 1 WHERE parent_id = $from AND position > $position AND node_id <> $id",
+                ("$from", from.ToString("D")), ("$position", fromPosition), id);
+            Write("UPDATE nodes SET position = position + 1 WHERE parent_id = $to AND position >= $position AND node_id <> $id",
+                ("$to", to.ToString("D")), ("$position", position), id);
+            Pending(node);
+            return Write("UPDATE nodes SET parent_id = $to, position = $position, generation = $generation WHERE node_id = $id",
+                ("$to", to.ToString("D")), ("$position", position), ("$generation", batch.Sequence), id) == 1;
+        }
+
+        void Purge(NodePurged purged)
+        {
+            Write("UPDATE nodes SET position = position - 1 WHERE parent_id = $trash AND position > $position",
+                ("$trash", purged.TrashId.ToString("D")), ("$position", purged.FromPosition));
+            var extensions = Exists("SELECT 1 FROM sqlite_master WHERE name = 'extension_state'");
+            foreach (var removed in purged.Removed)
+            {
+                var id = ("$id", (object)removed.ToString("D"));
+                Write("DELETE FROM nodes WHERE node_id = $id", id);
+                Write("DELETE FROM revisions WHERE node_id = $id", id);
+                if (extensions)
+                {
+                    Write("DELETE FROM extension_state WHERE owner_id = $id", id);
+                }
+
+                // The index drops what it no longer finds.
+                Pending(removed);
+            }
+
+            // Older history and checkpoints still hold the content. The note survives a crash.
+            Write("INSERT INTO meta VALUES ('baseline_due', $ids) ON CONFLICT(key) DO UPDATE SET value = value || ',' || $ids",
+                ("$ids", string.Join(',', purged.Removed.Concat(purged.Threads ?? []).Select(removed => removed.ToString("D")))));
         }
 
         string? Body(Guid nodeId)
@@ -293,6 +336,17 @@ public sealed partial class Project : ICommitSource
                     }
 
                     break;
+                case RevisionNamed:
+                    break;
+                case TextReplacedKeeping replaced:
+                    // The kept draft may name images that the new text no longer does.
+                    Remember(replaced.Kept.Source);
+                    if (Revise(replaced.NodeId, replaced.RevisionId, replaced.Source) is var unkept and not Rejection.None)
+                    {
+                        return unkept;
+                    }
+
+                    break;
                 case BodyEdited edited:
                     if (Body(edited.NodeId) is not { } current)
                     {
@@ -310,6 +364,108 @@ public sealed partial class Project : ICommitSource
                     }
 
                     break;
+                case NodeRenamed renamed:
+                    if (Write("UPDATE nodes SET title = $title, generation = $generation WHERE node_id = $id",
+                            ("$title", renamed.Title), ("$generation", batch.Sequence), ("$id", renamed.NodeId.ToString("D"))) != 1)
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    Pending(renamed.NodeId);
+                    break;
+                case NodeMoved moved:
+                    if (!Place(moved.NodeId, moved.FromParentId, moved.FromPosition, moved.ParentId, moved.Position))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    break;
+                case NodeTrashed trashed:
+                    if (!Place(trashed.NodeId, trashed.FromParentId, trashed.FromPosition, trashed.TrashId, trashed.Position))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    break;
+                case NodeRestored restored:
+                    if (!Place(restored.NodeId, restored.TrashId, restored.FromPosition, restored.ParentId, restored.Position))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    break;
+                case DocumentSplit split:
+                    if (Body(split.NodeId) is not { } whole || split.Offset <= 0 || split.Offset >= whole.Length)
+                    {
+                        return Rejection.InvalidBoundary;
+                    }
+
+                    Write("UPDATE nodes SET position = position + 1 WHERE parent_id = $parent AND position >= $position",
+                        ("$parent", split.ParentId.ToString("D")), ("$position", split.Position));
+                    if (!Insert(split.NewNodeId, split.ParentId, split.Position, NodeKinds.Document, split.Title))
+                    {
+                        return Rejection.DuplicateNode;
+                    }
+
+                    if (Revise(split.NodeId, split.RevisionId, whole[..split.Offset]) is var kept and not Rejection.None)
+                    {
+                        return kept;
+                    }
+
+                    if (Revise(split.NewNodeId, split.NewRevisionId, whole[split.Offset..]) is var cut and not Rejection.None)
+                    {
+                        return cut;
+                    }
+
+                    break;
+                case DocumentsMerged merged:
+                    if (Body(merged.NodeId) is not { } head || Body(merged.SecondId) is not { } tail
+                        || Engine.TextDigest(head + tail) != merged.Sha256)
+                    {
+                        return Rejection.StaleRevision;
+                    }
+
+                    if (!Place(merged.SecondId, merged.ParentId, merged.Position, merged.TrashId, merged.TrashPosition))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    if (Revise(merged.NodeId, merged.RevisionId, head + tail) is var joined and not Rejection.None)
+                    {
+                        return joined;
+                    }
+
+                    break;
+                case DocumentsUnmerged parted:
+                    if (Body(parted.NodeId) is not { } both || parted.Offset <= 0 || parted.Offset >= both.Length
+                        || Engine.TextDigest(both[..parted.Offset]) != parted.Sha256)
+                    {
+                        return Rejection.StaleRevision;
+                    }
+
+                    if (!Place(parted.SecondId, parted.TrashId, parted.TrashPosition, parted.ParentId, parted.Position))
+                    {
+                        return Rejection.UnknownNode;
+                    }
+
+                    if (Revise(parted.NodeId, parted.RevisionId, both[..parted.Offset]) is var first and not Rejection.None)
+                    {
+                        return first;
+                    }
+
+                    break;
+                // The event after it writes the change.
+                // Details and the asset catalog are kept in the log and checkpoints.
+                case NodeDetailsChanged or AssetFolderAdded or AssetAdded or AssetDescribed or AssetRemoved:
+                    break;
+                case ActionUndone or ActionRedone:
+                    break;
+                // Threads are kept only in the log and checkpoints, apart from the text tables.
+                case ThreadOpened or ThreadReplied or ThreadResolved or ThreadAssigned or ThreadReattached:
+                    break;
+                case NodePurged purged:
+                    Purge(purged);
+                    break;
                 default:
                     throw new InvalidDataException("An event has no storage projection.");
             }
@@ -321,7 +477,7 @@ public sealed partial class Project : ICommitSource
     }
 
     /// <summary>A delimited SHA-256 in hexadecimal, as an asset reference holds.</summary>
-    [System.Text.RegularExpressions.GeneratedRegex("(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")]
+    [System.Text.RegularExpressions.GeneratedRegex("asset://[0-9a-f]{32}|(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")]
     private static partial System.Text.RegularExpressions.Regex Digests();
 
     private static Guid CurrentRevision(SqliteConnection connection, SqliteTransaction? transaction, Guid nodeId)

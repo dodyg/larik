@@ -55,6 +55,39 @@ public sealed partial class PluginHost(
         }
     }
 
+    public IReadOnlyList<StatusContribution> Statuses => Contributions(module => module.Statuses, c => c.Id);
+
+    public IReadOnlyList<ViewContribution> Views => Contributions(module => module.Views, c => c.Id);
+
+    public IReadOnlyList<ExporterContribution> Exporters => Contributions(module => module.Exporters, c => c.Id);
+
+    public IReadOnlyList<ImporterContribution> Importers => Contributions(module => module.Importers, c => c.Id);
+
+    /// <summary>
+    /// Runs one contribution of an active module. A failure is recorded and gives the fallback, so
+    /// that a broken module cannot take the host's work with it.
+    /// </summary>
+    public T Run<T>(string contributionId, Func<T> call, T fallback)
+    {
+        try
+        {
+            return call();
+        }
+        catch (Exception error)
+        {
+            failures.Enqueue(new(contributionId, "contribution", error.GetType().Name));
+            return fallback;
+        }
+    }
+
+    private IReadOnlyList<T> Contributions<T>(Func<Module, List<T>> of, Func<T, string> id)
+    {
+        lock (gate)
+        {
+            return [.. modules.Values.SelectMany(of).OrderBy(id, StringComparer.Ordinal)];
+        }
+    }
+
     /// <summary>False, with a recorded failure and nothing registered, when the module is not taken.</summary>
     public async Task<bool> ActivateAsync(ILarikPlugin plugin)
     {
@@ -223,6 +256,18 @@ public sealed partial class PluginHost(
             seen.Add(command);
         }
 
+        string[] Ids(Module module) =>
+        [
+            .. module.Statuses.Select(c => "status " + c.Id), .. module.Views.Select(c => "view " + c.Id),
+            .. module.Exporters.Select(c => "exporter " + c.Id), .. module.Importers.Select(c => "importer " + c.Id),
+        ];
+
+        var used = modules.Values.SelectMany(Ids).ToHashSet(StringComparer.Ordinal);
+        if (Ids(candidate).FirstOrDefault(id => !used.Add(id)) is { } repeated)
+        {
+            return $"{repeated} is already registered.";
+        }
+
         return null;
 
         static bool Clashes(CommandContribution a, CommandContribution b) =>
@@ -252,6 +297,14 @@ public sealed partial class PluginHost(
 
         public List<CommandContribution> Commands { get; } = [];
 
+        public List<StatusContribution> Statuses { get; } = [];
+
+        public List<ViewContribution> Views { get; } = [];
+
+        public List<ExporterContribution> Exporters { get; } = [];
+
+        public List<ImporterContribution> Importers { get; } = [];
+
         public CancellationToken Lifetime => lifetime.Token;
 
         public IPluginData Data => this;
@@ -260,6 +313,30 @@ public sealed partial class PluginHost(
         {
             Staging();
             Commands.Add(command);
+        }
+
+        public void AddStatus(StatusContribution status)
+        {
+            Staging();
+            Statuses.Add(status);
+        }
+
+        public void AddView(ViewContribution view)
+        {
+            Staging();
+            Views.Add(view);
+        }
+
+        public void AddExporter(ExporterContribution exporter)
+        {
+            Staging();
+            Exporters.Add(exporter);
+        }
+
+        public void AddImporter(ImporterContribution importer)
+        {
+            Staging();
+            Importers.Add(importer);
         }
 
         public void Subscribe(Action<PluginEvent> listener)
@@ -318,6 +395,10 @@ public sealed partial class PluginHost(
             events?.Writer.TryComplete();
             lifetime.Cancel();
             Commands.Clear();
+            Statuses.Clear();
+            Views.Clear();
+            Exporters.Clear();
+            Importers.Clear();
         }
 
         private void Staging() =>

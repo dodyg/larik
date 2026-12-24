@@ -15,7 +15,8 @@ internal static partial class RestrictedYaml
     private const int MaxItems = 128;
     private const int MaxScalar = 4096;
 
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>>? Read(string yaml, out string problem)
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>>? Read(
+        string yaml, out string problem, ISet<string>? lists = null)
     {
         problem = "";
         var bytes = Encoding.UTF8.GetBytes(yaml);
@@ -63,6 +64,7 @@ internal static partial class RestrictedYaml
                     case ParseEventType.SequenceEnd:
                         depth = 1;
                         fields.Add(key!, list!);
+                        lists?.Add(key!);
                         (key, list) = (null, null);
                         break;
                     case ParseEventType.MappingEnd:

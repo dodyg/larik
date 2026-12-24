@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Larik.Contracts;
 
-public sealed record NodeSnapshot(Guid NodeId, Guid ParentId, int Position, string Kind, string Title);
+public sealed record NodeSnapshot(Guid NodeId, Guid ParentId, int Position, string Kind, string Title,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? Details = null);
 
 /// <summary>Canonical view of shared state: nodes in depth-first sibling order.</summary>
 public sealed record ProjectSnapshot(
@@ -9,3 +12,77 @@ public sealed record ProjectSnapshot(
     Guid RootId,
     long Version,
     IReadOnlyList<NodeSnapshot> Nodes);
+
+/// <summary>A structural action that undo or redo can name.</summary>
+public sealed record ProjectAction(Guid ActionId, string Name, Guid NodeId);
+
+/// <summary>
+/// What an action left, or what undoing it left, beside what is there now, for when they differ.
+/// <see cref="Reason"/> is None when the action can still be applied.
+/// </summary>
+public sealed record ActionComparison(
+    Guid ActionId,
+    string Name,
+    Guid NodeId,
+    string ExpectedTitle,
+    string CurrentTitle,
+    Guid ExpectedParentId,
+    Guid CurrentParentId,
+    Rejection Reason);
+
+/// <summary>One message of a thread.</summary>
+public sealed record ReviewComment(Guid CommentId, Guid AuthorId, DateTimeOffset At, string Body);
+
+/// <summary>Who opened, resolved, reopened, assigned or reattached a thread, and when.</summary>
+public sealed record ReviewChange(Guid ActorId, DateTimeOffset At, string What);
+
+/// <summary>
+/// A private thread. The range counts UTF-16 units and is half open; a length of zero means the whole
+/// document. When detached, the excerpt shows what it was about.
+/// </summary>
+public sealed record ReviewThread(
+    Guid ThreadId,
+    Guid DocumentId,
+    int Start,
+    int Length,
+    bool Detached,
+    Guid OriginalDocumentId,
+    Guid OriginalRevisionId,
+    string Excerpt,
+    string Prefix,
+    string Suffix,
+    bool Resolved,
+    Guid AssigneeId,
+    IReadOnlyList<ReviewComment> Comments,
+    IReadOnlyList<ReviewChange> Changes);
+
+/// <summary>What the writer records about a binder item beside its title and text.</summary>
+/// <param name="Target">The word goal of the item; zero when there is none.</param>
+/// <param name="Excluded">Left out of the manuscript, with everything under it.</param>
+public sealed record NodeDetails(string Synopsis, string Status, int Target, bool Excluded)
+{
+    public static NodeDetails None { get; } = new("", "", 0, false);
+}
+
+/// <summary>A folder of the asset library. The zero parent is the library itself.</summary>
+public sealed record AssetFolder(Guid FolderId, Guid ParentId, string Name);
+
+/// <summary>One catalogued image. Digest, format, size and original name never change.</summary>
+public sealed record AssetRecord(
+    Guid AssetId,
+    Guid FolderId,
+    string FileName,
+    string Title,
+    string Description,
+    IReadOnlyList<string> Tags,
+    string Author,
+    string Source,
+    string License,
+    string Digest,
+    string Format,
+    long Length,
+    int Width,
+    int Height);
+
+/// <summary>The kept text of a document as it was, under a name. It never changes.</summary>
+public sealed record NamedRevision(Guid SnapshotId, Guid NodeId, string Name, DateTimeOffset At, string Source);

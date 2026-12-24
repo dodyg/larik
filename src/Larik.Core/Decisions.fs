@@ -4,32 +4,13 @@ module internal Larik.Core.Decisions
 open System
 open System.Text.Json
 open Larik.Contracts
+open Larik.Core.Structure
 
 let batchDigest (batch: EventBatch) =
     Replacements.digest (JsonSerializer.SerializeToUtf8Bytes(batch, LarikJson.Default.EventBatch))
 
-/// Every surrogate must be paired, otherwise UTF-8 storage would silently change the text.
-let private isWellFormed (text: string) =
-    let rec scan index =
-        if index >= text.Length then true
-        elif not (Char.IsSurrogate text[index]) then scan (index + 1)
-        elif index + 1 < text.Length && Char.IsSurrogatePair(text[index], text[index + 1]) then scan (index + 2)
-        else false
-
-    not (isNull (box text)) && scan 0
-
 let private isTaken (shared: Shared) (id: Guid) =
     List.contains id shared.Roots || shared.Nodes.ContainsKey id
-
-let private childCount (shared: Shared) (parent: Guid) =
-    shared.Nodes.Values |> Seq.filter (fun node -> node.ParentId = parent) |> Seq.length
-
-let rec private isInTrash (shared: Shared) (id: Guid) =
-    id <> Guid.Empty
-    && (id = shared.TrashId
-        || match shared.Nodes.TryFind id with
-           | Some node -> isInTrash shared node.ParentId
-           | None -> false)
 
 let private checkNewNode (shared: Shared) (nodeId: Guid) (parentId: Guid) (kind: string) (title: string) =
     let parent = shared.Nodes.TryFind parentId
@@ -42,7 +23,7 @@ let private checkNewNode (shared: Shared) (nodeId: Guid) (parentId: Guid) (kind:
         Rejection.UnknownParent
     elif parent |> Option.exists (fun node -> node.Kind <> NodeKinds.Folder) then
         Rejection.ParentNotFolder
-    elif isInTrash shared parentId then
+    elif Tree.isInTrash shared parentId then
         Rejection.ParentNotWritable
     elif kind <> NodeKinds.Folder && kind <> NodeKinds.Document then
         Rejection.UnknownKind
@@ -50,12 +31,6 @@ let private checkNewNode (shared: Shared) (nodeId: Guid) (parentId: Guid) (kind:
         Rejection.InvalidText
     else
         Rejection.None
-
-let private checkBody (shared: Shared) (nodeId: Guid) (source: string) =
-    match shared.Nodes.TryFind nodeId with
-    | Some node when node.Kind = NodeKinds.Document ->
-        if isWellFormed source then Rejection.None else Rejection.InvalidText
-    | _ -> Rejection.NotADocument
 
 let private checkProject (shared: Shared) (name: string) (manuscript: Guid) (research: Guid) (trash: Guid) =
     if not shared.Roots.IsEmpty || shared.Version <> 0L then
@@ -68,14 +43,6 @@ let private checkProject (shared: Shared) (name: string) (manuscript: Guid) (res
         Rejection.InvalidText
     else
         Rejection.None
-
-let private currentRevision (shared: Shared) (nodeId: Guid) =
-    shared.Revisions |> Map.tryFind nodeId |> Option.defaultValue Guid.Empty
-
-let private checkRevision (shared: Shared) (revision: Guid) =
-    if revision = Guid.Empty then Rejection.EmptyIdentity
-    elif shared.UsedRevisions.Contains revision then Rejection.DuplicateRevision
-    else Rejection.None
 
 let private replicaSequence (shared: Shared) (replica: Guid) =
     shared.ReplicaSequences |> Map.tryFind replica |> Option.defaultValue 0L
@@ -129,6 +96,22 @@ let private accept (shared: Shared) (header: Header) (change: ProjectEvent) (bas
         )
     )
 
+let private withEvents (events: ProjectEvent array) (batch: EventBatch) =
+    EventBatch(
+        batch.SchemaVersion, batch.OperationId, batch.ProjectId, batch.ActorId, batch.ReplicaId, batch.Timestamp,
+        batch.BaseVersion, batch.Sequence, events, batch.ReplicaSequence, batch.BaseRevisionIds)
+
+let private threadSet (threads: Collections.Generic.IReadOnlyList<Guid> | null) =
+    match threads with
+    | null -> Set.empty
+    | listed -> Set.ofSeq listed
+
+/// A review change is accepted when it applies, which checks everything about it.
+let private reviewed (shared: Shared) (header: Header) (change: ProjectEvent) =
+    match accept shared header change [||] with
+    | Ok batch -> Review.apply shared batch change |> Result.map (fun _ -> batch)
+    | error -> error
+
 let decideProject (shared: Shared) (header: Header) (role: ActorRole) (command: CreateProjectCommand) =
     match admit shared header (role = ActorRole.Owner) with
     | Rejection.None ->
@@ -144,7 +127,7 @@ let decideNode (shared: Shared) (header: Header) (role: ActorRole) (command: Cre
     | Rejection.None ->
         match checkNewNode shared command.NodeId command.ParentId command.Kind command.Title with
         | Rejection.None ->
-            let position = childCount shared command.ParentId
+            let position = Tree.childCount shared command.ParentId
 
             let created =
                 NodeCreated(command.NodeId, command.ParentId, position, command.Kind, command.Title)
@@ -182,19 +165,364 @@ let decideBody (shared: Shared) (header: Header) (role: ActorRole) (command: Rep
         | rejection, _ -> Error rejection
     | rejection -> Error rejection
 
-let private revise (shared: Shared) (bases: Guid list) (nodeId: Guid) (revision: Guid) (source: string) =
-    match checkBody shared nodeId source, checkRevision shared revision, bases with
-    | Rejection.None, Rejection.None, expected :: rest when expected = currentRevision shared nodeId ->
-        Ok(
-            { shared with
-                Bodies = shared.Bodies.Add(nodeId, source)
-                Revisions = shared.Revisions.Add(nodeId, revision)
-                UsedRevisions = shared.UsedRevisions.Add revision },
-            rest
-        )
-    | Rejection.None, Rejection.None, _ -> Error Rejection.StaleRevision
-    | Rejection.None, rejection, _ -> Error rejection
-    | rejection, _, _ -> Error rejection
+let decideRename (shared: Shared) (header: Header) (role: ActorRole) (command: RenameNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match shared.Nodes.TryFind command.NodeId with
+        | _ when List.contains command.NodeId shared.Roots -> Error Rejection.SystemArea
+        | None -> Error Rejection.UnknownNode
+        | Some _ when not (isWellFormed command.Title) -> Error Rejection.InvalidText
+        | Some _ when Tree.isInTrash shared command.NodeId -> Error Rejection.AlreadyInTrash
+        | Some node -> accept shared header (NodeRenamed(command.NodeId, command.Title, node.Title)) [||]
+    | rejection -> Error rejection
+
+let decideMove (shared: Shared) (header: Header) (role: ActorRole) (command: MoveNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Tree.move shared command.NodeId command.ParentId command.Position with
+        | Ok _ when
+            not command.ConfirmedForPublication
+            && Tree.leavesResearch shared command.NodeId command.ParentId
+            ->
+            Error Rejection.NotConfirmed
+        | Ok _ ->
+            let node = shared.Nodes[command.NodeId]
+
+            let moved =
+                NodeMoved(command.NodeId, node.ParentId, node.Position, command.ParentId, command.Position)
+
+            accept shared header moved [||]
+        | Error rejection -> Error rejection
+    | rejection -> Error rejection
+
+let decideTrash (shared: Shared) (header: Header) (role: ActorRole) (command: TrashNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Tree.trash shared command.NodeId header.Timestamp with
+        | Ok next ->
+            let before = shared.Nodes[command.NodeId]
+
+            let trashed =
+                NodeTrashed(
+                    command.NodeId,
+                    before.ParentId,
+                    before.Position,
+                    shared.TrashId,
+                    next.Nodes[command.NodeId].Position,
+                    header.Timestamp
+                )
+
+            accept shared header trashed [||]
+        | Error rejection -> Error rejection
+    | rejection -> Error rejection
+
+let decideRestore (shared: Shared) (header: Header) (role: ActorRole) (command: RestoreNodeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Tree.restoreTarget shared command.NodeId command.DestinationId with
+        | Ok(parent, position) ->
+            let restored =
+                NodeRestored(command.NodeId, shared.TrashId, shared.Nodes[command.NodeId].Position, parent, position)
+
+            accept shared header restored [||]
+        | Error rejection -> Error rejection
+    | rejection -> Error rejection
+
+/// The host has checked that the cut keeps private Markdown private.
+let decideSplit (shared: Shared) (header: Header) (role: ActorRole) (command: SplitCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match shared.Nodes.TryFind command.NodeId with
+        | None -> Error Rejection.UnknownNode
+        | Some node ->
+            let whole = source shared command.NodeId
+            let current = currentRevision shared command.NodeId
+
+            if command.BaseRevisionId <> current then
+                Error Rejection.StaleRevision
+            elif command.RevisionId = command.NewRevisionId then
+                Error Rejection.DuplicateRevision
+            // Only here, so that replay does not depend on the Unicode tables of the runtime.
+            elif
+                not (canCut whole command.Offset)
+                || not (Array.contains command.Offset (Globalization.StringInfo.ParseCombiningCharacters whole))
+            then
+                Error Rejection.InvalidBoundary
+            elif anchored shared command.NodeId then
+                Error Rejection.LinksWouldBreak
+            else
+                let change =
+                    DocumentSplit(
+                        command.NodeId, command.NewNodeId, node.ParentId, node.Position + 1, command.Title,
+                        command.Offset, command.RevisionId, command.NewRevisionId,
+                        Replacements.textDigest (whole.Substring(0, command.Offset)),
+                        Replacements.textDigest (whole.Substring command.Offset))
+
+                split shared [ current; Guid.Empty ] change
+                |> Result.bind (fun _ -> accept shared header change [| current; Guid.Empty |])
+    | rejection -> Error rejection
+
+let decideMerge (shared: Shared) (header: Header) (role: ActorRole) (command: MergeCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match adjacent shared command.NodeId command.SecondId with
+        | Error rejection -> Error rejection
+        | Ok(_, second) ->
+            let current = currentRevision shared command.NodeId
+
+            if
+                command.BaseRevisionId <> current
+                || command.SecondBaseRevisionId <> currentRevision shared command.SecondId
+            then
+                Error Rejection.StaleRevision
+            elif linked shared command.SecondId then
+                Error Rejection.LinksWouldBreak
+            else
+                match Tree.trash shared command.SecondId header.Timestamp with
+                | Error rejection -> Error rejection
+                | Ok trashed ->
+                    let head = source shared command.NodeId
+
+                    let change =
+                        DocumentsMerged(
+                            command.NodeId, command.SecondId, second.ParentId, second.Position, shared.TrashId,
+                            trashed.Nodes[command.SecondId].Position, head.Length, command.RevisionId,
+                            Replacements.textDigest (head + source shared command.SecondId), header.Timestamp)
+
+                    merge shared [ current ] change
+                    |> Result.bind (fun _ -> accept shared header change [| current |])
+    | rejection -> Error rejection
+
+let decideOpenThread (shared: Shared) (header: Header) (role: ActorRole) (command: OpenThreadCommand) =
+    match admit shared header (Rules.mayComment role) with
+    | Rejection.None ->
+        let text = source shared command.DocumentId
+
+        match checkBody shared command.DocumentId text, Review.checkRange text command.Start command.Length with
+        | Rejection.None, Rejection.None when not (Review.onGraphemes text command.Start command.Length) ->
+            Error Rejection.InvalidBoundary
+        | Rejection.None, Rejection.None ->
+            let excerpt, prefix, suffix = Review.passage text command.Start command.Length
+
+            let change =
+                ThreadOpened(
+                    command.ThreadId, command.CommentId, command.DocumentId, command.Start, command.Length,
+                    currentRevision shared command.DocumentId, excerpt, prefix, suffix, command.Body,
+                    (if command.AssignToSelf then header.ActorId else Guid.Empty))
+
+            reviewed shared header change
+        | Rejection.None, rejection -> Error rejection
+        | rejection, _ -> Error rejection
+    | rejection -> Error rejection
+
+let decideReply (shared: Shared) (header: Header) (role: ActorRole) (command: ReplyCommand) =
+    match admit shared header (Rules.mayComment role) with
+    | Rejection.None ->
+        reviewed shared header (ThreadReplied(command.ThreadId, command.CommentId, command.Body))
+    | rejection -> Error rejection
+
+/// Resolving, assigning and reattaching are for editors, and for whoever opened the thread.
+let private managing (shared: Shared) (header: Header) (role: ActorRole) (threadId: Guid) =
+    let opened =
+        shared.Threads.TryFind threadId
+        |> Option.exists (fun thread -> thread.Comments.Head.AuthorId = header.ActorId)
+
+    admit shared header (Rules.mayEdit role || (Rules.mayComment role && opened))
+
+let decideResolve (shared: Shared) (header: Header) (role: ActorRole) (command: ResolveThreadCommand) =
+    match managing shared header role command.ThreadId with
+    | Rejection.None -> reviewed shared header (ThreadResolved(command.ThreadId, command.Resolved))
+    | rejection -> Error rejection
+
+let decideAssign (shared: Shared) (header: Header) (role: ActorRole) (command: AssignThreadCommand) =
+    match managing shared header role command.ThreadId with
+    | Rejection.None ->
+        let assignee = if command.ToSelf then header.ActorId else Guid.Empty
+        reviewed shared header (ThreadAssigned(command.ThreadId, assignee))
+    | rejection -> Error rejection
+
+let decideReattach (shared: Shared) (header: Header) (role: ActorRole) (command: ReattachThreadCommand) =
+    match managing shared header role command.ThreadId with
+    | Rejection.None ->
+        let text = source shared command.DocumentId
+
+        match checkBody shared command.DocumentId text, Review.checkRange text command.Start command.Length with
+        | Rejection.None, Rejection.None when not (Review.onGraphemes text command.Start command.Length) ->
+            Error Rejection.InvalidBoundary
+        | Rejection.None, Rejection.None ->
+            let excerpt, prefix, suffix = Review.passage text command.Start command.Length
+
+            let change =
+                ThreadReattached(
+                    command.ThreadId, command.DocumentId, command.Start, command.Length, excerpt, prefix, suffix)
+
+            reviewed shared header change
+        | Rejection.None, rejection -> Error rejection
+        | rejection, _ -> Error rejection
+    | rejection -> Error rejection
+
+let private validDetails (details: NodeDetails) =
+    not (isNull (box details))
+    && isWellFormed details.Synopsis
+    && isWellFormed details.Status
+    && details.Synopsis.Length <= 4096
+    && details.Status.Length <= 64
+    && details.Target >= 0
+
+let private checkDetails (shared: Shared) (nodeId: Guid) (details: NodeDetails) =
+    if List.contains nodeId shared.Roots then Rejection.SystemArea
+    elif not (shared.Nodes.ContainsKey nodeId) then Rejection.UnknownNode
+    elif not (validDetails details) then Rejection.InvalidText
+    elif Tree.isInTrash shared nodeId then Rejection.AlreadyInTrash
+    else Rejection.None
+
+let decideDetails (shared: Shared) (header: Header) (role: ActorRole) (command: SetDetailsCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match checkDetails shared command.NodeId command.Details with
+        | Rejection.None ->
+            let change =
+                NodeDetailsChanged(command.NodeId, command.Details, shared.Nodes[command.NodeId].Details)
+
+            accept shared header change [||]
+        | rejection -> Error rejection
+    | rejection -> Error rejection
+
+let private cataloguing (shared: Shared) (header: Header) (role: ActorRole) (change: ProjectEvent) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        Library.apply shared change |> Result.bind (fun _ -> accept shared header change [||])
+    | rejection -> Error rejection
+
+let decideAssetFolder (shared: Shared) (header: Header) (role: ActorRole) (command: AddAssetFolderCommand) =
+    cataloguing shared header role (AssetFolderAdded command.Folder)
+
+let decideAddAsset (shared: Shared) (header: Header) (role: ActorRole) (command: AddAssetCommand) =
+    cataloguing shared header role (AssetAdded command.Asset)
+
+let decideDescribeAsset (shared: Shared) (header: Header) (role: ActorRole) (command: DescribeAssetCommand) =
+    cataloguing shared header role (AssetDescribed command.Asset)
+
+let decideRemoveAsset (shared: Shared) (header: Header) (role: ActorRole) (command: RemoveAssetCommand) =
+    cataloguing shared header role (AssetRemoved command.AssetId)
+
+/// A named draft holds exactly what the document held when it was named.
+let private keep (shared: Shared) (kept: NamedRevision) =
+    match checkBody shared kept.NodeId kept.Source with
+    | Rejection.None ->
+        if kept.SnapshotId = Guid.Empty then
+            Error Rejection.EmptyIdentity
+        elif shared.Named.ContainsKey kept.SnapshotId then
+            Error Rejection.DuplicateRevision
+        elif String.IsNullOrWhiteSpace kept.Name || kept.Name.Length > 200 || not (isWellFormed kept.Name) then
+            Error Rejection.InvalidText
+        elif kept.Source <> source shared kept.NodeId then
+            Error Rejection.StaleRevision
+        else
+            Ok
+                { shared with
+                    Named = shared.Named.Add(kept.SnapshotId, kept) }
+    | rejection -> Error rejection
+
+let private kept (shared: Shared) (header: Header) (node: Guid) (snapshot: Guid) (name: string) =
+    NamedRevision(snapshot, node, name, header.Timestamp, source shared node)
+
+let decideName (shared: Shared) (header: Header) (role: ActorRole) (command: NameRevisionCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        let draft = kept shared header command.NodeId command.SnapshotId command.Name
+
+        keep shared draft
+        |> Result.bind (fun _ -> accept shared header (RevisionNamed draft) [||])
+    | rejection -> Error rejection
+
+let decideReplaceKeeping (shared: Shared) (header: Header) (role: ActorRole) (command: ReplaceKeepingCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        let current = currentRevision shared command.NodeId
+
+        if command.BaseRevisionId <> current then
+            Error Rejection.StaleRevision
+        else
+            match checkBody shared command.NodeId command.Source, checkRevision shared command.RevisionId with
+            | Rejection.None, Rejection.None ->
+                let draft = kept shared header command.NodeId command.SnapshotId command.Name
+
+                keep shared draft
+                |> Result.bind (fun _ ->
+                    accept
+                        shared
+                        header
+                        (TextReplacedKeeping(command.NodeId, command.RevisionId, command.Source, draft))
+                        [| current |])
+            | Rejection.None, rejection
+            | rejection, _ -> Error rejection
+    | rejection -> Error rejection
+
+/// Only an owner deletes for good, after seeing what still links there.
+let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: PurgeNodeCommand) =
+    match admit shared header (role = ActorRole.Owner) with
+    | Rejection.None ->
+        if not (shared.Trashed.ContainsKey command.NodeId) then
+            Error Rejection.NotInTrash
+        elif not command.Confirmed then
+            Error Rejection.NotConfirmed
+        elif
+            Set.ofSeq command.Dependents <> Set.ofList (Tree.dependents shared command.NodeId)
+            || threadSet command.Threads <> Set.ofList (Review.on shared (Tree.subtree shared command.NodeId))
+        then
+            Error Rejection.DependentsChanged
+        else
+            let purged =
+                NodePurged(
+                    command.NodeId,
+                    shared.TrashId,
+                    shared.Nodes[command.NodeId].Position,
+                    Array.ofList (Tree.subtree shared command.NodeId),
+                    Array.ofList (Review.on shared (Tree.subtree shared command.NodeId))
+                )
+
+            accept shared header purged [||]
+    | rejection -> Error rejection
+
+/// Undo and redo are new batches: a marker and the one event that reverses or repeats the action.
+let decideHistory
+    (shared: Shared)
+    (header: Header)
+    (role: ActorRole)
+    (redo: bool)
+    (actionId: Guid)
+    (confirmed: bool)
+    =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Undo.find shared redo actionId with
+        | None -> Error Rejection.UnknownAction
+        | Some action ->
+            match Undo.compensation shared redo action header.OperationId header.Timestamp with
+            | Error rejection -> Error rejection
+            | Ok(:? NodeMoved as moved) when
+                not confirmed && Tree.leavesResearch shared moved.NodeId moved.ParentId
+                ->
+                Error Rejection.NotConfirmed
+            | Ok change ->
+                let marker: ProjectEvent =
+                    if redo then ActionRedone actionId else ActionUndone actionId
+
+                let bases =
+                    match change with
+                    | :? DocumentsMerged
+                    | :? DocumentsUnmerged -> [| currentRevision shared action.NodeId |]
+                    | _ -> [||]
+
+                accept shared header marker bases
+                |> Result.map (fun batch -> batch |> withEvents [| marker; change |])
+    | rejection -> Error rejection
+
+let private isAt (shared: Shared) (id: Guid) (parent: Guid) (position: int) =
+    match shared.Nodes.TryFind id with
+    | Some node -> node.ParentId = parent && node.Position = position
+    | None -> false
 
 /// Applies one event. `bases` holds the base revisions not yet consumed; version 1 has none.
 let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: ProjectEvent) =
@@ -215,13 +543,16 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
         | rejection -> Error rejection
     | :? NodeCreated as created ->
         match checkNewNode shared created.NodeId created.ParentId created.NodeKind created.Title with
-        | Rejection.None when created.Position = childCount shared created.ParentId ->
+        | Rejection.None when created.Position = Tree.childCount shared created.ParentId ->
             let node =
                 { Id = created.NodeId
                   ParentId = created.ParentId
                   Position = created.Position
                   Kind = created.NodeKind
-                  Title = created.Title }
+                  Title = created.Title
+                  TitleStamp = Guid.Empty
+                  PlaceStamp = Guid.Empty
+                  Details = NodeDetails.None }
 
             Ok(
                 { shared with
@@ -248,7 +579,94 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
         | Some source when Replacements.textDigest source = edited.Sha256 ->
             revise shared bases edited.NodeId edited.RevisionId source
         | _ -> Error Rejection.StaleRevision
+    | :? NodeRenamed as renamed when schema > 1 ->
+        match shared.Nodes.TryFind renamed.NodeId with
+        | Some node when node.Title = renamed.PreviousTitle && isWellFormed renamed.Title ->
+            Ok(
+                { shared with
+                    Nodes = shared.Nodes.Add(node.Id, { node with Title = renamed.Title }) },
+                bases
+            )
+        | _ -> Error Rejection.StaleRevision
+    | :? NodeMoved as moved when schema > 1 ->
+        if not (isAt shared moved.NodeId moved.FromParentId moved.FromPosition) then
+            Error Rejection.StaleRevision
+        else
+            Tree.move shared moved.NodeId moved.ParentId moved.Position
+            |> Result.map (fun next -> next, bases)
+    | :? NodeTrashed as trashed when schema > 1 ->
+        if
+            not (isAt shared trashed.NodeId trashed.FromParentId trashed.FromPosition)
+            || trashed.TrashId <> shared.TrashId
+        then
+            Error Rejection.StaleRevision
+        else
+            Tree.trash shared trashed.NodeId trashed.DeletedAt
+            |> Result.map (fun next -> next, bases)
+    | :? NodeRestored as restored when schema > 1 ->
+        if not (isAt shared restored.NodeId restored.TrashId restored.FromPosition) then
+            Error Rejection.StaleRevision
+        else
+            Tree.restore shared restored.NodeId restored.ParentId restored.Position
+            |> Result.map (fun next -> next, bases)
+    | :? NodePurged as purged when schema > 1 ->
+        if
+            not (isAt shared purged.NodeId purged.TrashId purged.FromPosition)
+            || Set.ofSeq purged.Removed <> Set.ofList (Tree.subtree shared purged.NodeId)
+            || threadSet purged.Threads <> Set.ofList (Review.on shared (Tree.subtree shared purged.NodeId))
+        then
+            Error Rejection.StaleRevision
+        else
+            let gone = threadSet purged.Threads
+
+            Tree.purge shared purged.NodeId
+            |> Result.map (fun next ->
+                let removed = Set.ofSeq purged.Removed
+
+                { next with
+                    Threads = next.Threads |> Map.filter (fun id _ -> not (gone.Contains id))
+                    Named = next.Named |> Map.filter (fun _ draft -> not (removed.Contains draft.NodeId)) },
+                bases)
+    | :? RevisionNamed as named when schema > 1 ->
+        keep shared named.Revision |> Result.map (fun next -> next, bases)
+    | :? TextReplacedKeeping as replaced when schema > 1 && replaced.Kept.NodeId = replaced.NodeId ->
+        keep shared replaced.Kept
+        |> Result.bind (fun next -> revise next bases replaced.NodeId replaced.RevisionId replaced.Source)
+    | :? NodeDetailsChanged as changed when schema > 1 ->
+        match checkDetails shared changed.NodeId changed.Details with
+        | Rejection.None when shared.Nodes[changed.NodeId].Details.Equals changed.Previous ->
+            let node = shared.Nodes[changed.NodeId]
+
+            Ok(
+                { shared with
+                    Nodes = shared.Nodes.Add(node.Id, { node with Details = changed.Details }) },
+                bases
+            )
+        | Rejection.None -> Error Rejection.StaleRevision
+        | rejection -> Error rejection
+    | :? DocumentSplit as cut when schema > 1 -> split shared bases cut
+    | :? DocumentsMerged as joined when schema > 1 -> merge shared bases joined
+    | :? DocumentsUnmerged as parted when schema > 1 -> unmerge shared bases parted
     | _ -> Error Rejection.UnknownEvent
+
+/// An undo or redo batch must hold exactly what the history calls for.
+let private replayHistory (shared: Shared) (batch: EventBatch) (redo: bool) (actionId: Guid) =
+    match Undo.find shared redo actionId with
+    | _ when batch.Events.Count <> 2 -> Error Rejection.UnknownEvent
+    | None -> Error Rejection.UnknownAction
+    | Some action ->
+        match Undo.compensation shared redo action batch.OperationId batch.Timestamp with
+        | Ok expected when expected.Equals(batch.Events[1]) ->
+            let bases =
+                match batch.BaseRevisionIds with
+                | null -> []
+                | ids -> List.ofSeq ids
+
+            evolve batch.SchemaVersion (shared, bases) batch.Events[1]
+            |> Result.map (fun (next, unused) ->
+                Undo.settle (Review.follow shared next batch.Events[1]) redo action, unused)
+        | Ok _ -> Error Rejection.StaleRevision
+        | Error rejection -> Error rejection
 
 /// Applies a whole batch or nothing. Never runs command handlers or checks permissions.
 let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
@@ -272,10 +690,29 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
             | null -> []
             | ids -> List.ofSeq ids
 
-        batch.Events
-        |> Seq.fold
-            (fun result event -> Result.bind (fun current -> evolve schema current event) result)
-            (Ok(shared, bases))
+        let step (current: Shared, unused) (event: ProjectEvent) =
+            match event with
+            | :? AssetFolderAdded
+            | :? AssetAdded
+            | :? AssetDescribed
+            | :? AssetRemoved when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
+            | :? ThreadOpened
+            | :? ThreadReplied
+            | :? ThreadResolved
+            | :? ThreadAssigned
+            | :? ThreadReattached when schema > 1 ->
+                Review.apply current batch event |> Result.map (fun next -> next, unused)
+            | _ ->
+                evolve schema (current, unused) event
+                |> Result.map (fun (next, rest) ->
+                    Undo.record current (Review.follow current next event) batch.OperationId event, rest)
+
+        match batch.Events[0] with
+        | :? ActionUndone as undone when schema > 1 -> replayHistory shared batch false undone.ActionId
+        | :? ActionRedone as redone when schema > 1 -> replayHistory shared batch true redone.ActionId
+        | _ ->
+            batch.Events
+            |> Seq.fold (fun result event -> Result.bind (fun current -> step current event) result) (Ok(shared, bases))
         |> Result.bind (fun (next, unused) ->
             if not unused.IsEmpty then
                 Error Rejection.StaleRevision

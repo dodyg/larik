@@ -1,6 +1,38 @@
+using System.Text.Json.Serialization;
+
 namespace Larik.Contracts;
 
-public sealed record CheckpointNode(Guid NodeId, Guid ParentId, int Position, string Kind, string Title);
+/// <summary>One undoable or undone action. Title fields are set for a rename, the rest for a place.</summary>
+public sealed record CheckpointAction(
+    Guid ActionId,
+    string Name,
+    Guid NodeId,
+    Guid PreviousStamp,
+    string? TitleBefore,
+    string? TitleAfter,
+    CheckpointSide? Before,
+    CheckpointSide? After,
+    bool Undone,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CheckpointJoin? Join = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? DetailsBefore = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? DetailsAfter = null);
+
+public sealed record CheckpointJoin(
+    Guid SecondId, bool JoinedAfter, int Offset, string Joined, string First, string Second);
+
+public sealed record CheckpointSide(Guid ParentId, int Position, CheckpointTrash? Trashed);
+
+public sealed record CheckpointTrash(Guid NodeId, Guid FormerParentId, int FormerPosition, DateTimeOffset DeletedAt);
+
+public sealed record CheckpointNode(
+    Guid NodeId,
+    Guid ParentId,
+    int Position,
+    string Kind,
+    string Title,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Guid TitleStamp = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Guid PlaceStamp = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? Details = null);
 
 public sealed record CheckpointOperation(Guid OperationId, string Sha256);
 
@@ -28,4 +60,11 @@ public sealed record CheckpointState(
     IReadOnlyList<CheckpointReplica> Replicas,
     IReadOnlyList<CheckpointBody> Bodies,
     IReadOnlyList<CheckpointRevision> Revisions,
-    IReadOnlyList<Guid> UsedRevisions);
+    IReadOnlyList<Guid> UsedRevisions,
+    // Absent when nothing is in Trash, so that earlier checkpoints keep their digests.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CheckpointTrash>? Trashed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CheckpointAction>? History = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReviewThread>? Threads = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AssetRecord>? Assets = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AssetFolder>? AssetFolders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NamedRevision>? NamedRevisions = null);

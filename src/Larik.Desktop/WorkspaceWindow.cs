@@ -12,6 +12,8 @@ internal sealed class WorkspaceWindow(Workspace workspace) : Cell
     private Guid? document;
     private double split = 0.5;
     private string notice = "";
+    private Inspector? inspector;
+    private bool outlining;
 
     public static int Run(string directory)
     {
@@ -80,16 +82,44 @@ internal sealed class WorkspaceWindow(Workspace workspace) : Cell
                 BorderRadius = 6,
             })
             .ToArray();
-        var state = document is { } open ? workspace.Status(open).ToString() : "";
+        var state = document is { } open
+            ? string.Join("  ", [workspace.Status(open).ToString(), .. workspace.ModuleStatus(open)])
+            : "";
+        var timing = workspace.Modules.Active.Contains(ReadingTimeModule.Id);
+        var readingTime = new Button(
+            () => ToggleReadingTime(timing),
+            new Text(timing ? "Hide reading time" : "Reading time") { Color = theme.Body })
+        {
+            Padding = 8,
+            BorderRadius = 6,
+        };
         return new Column(
-            new Row(names) { Gap = 8, Padding = 8 },
-            left is null
-                ? new Text("This project has no document.") { Color = theme.Body }
-                : EditorLayout.Body(left.CreateView(theme, styled: false), right!.CreateView(theme, styled: false), split, value =>
+            new Row([new Button(
+                () =>
                 {
-                    split = value;
+                    outlining = !outlining;
                     Rebuild();
-                }),
+                },
+                new Text(outlining ? "Editor" : "Outline") { Color = theme.Body }) { Padding = 8, BorderRadius = 6 }, readingTime, .. names])
+            {
+                Gap = 8,
+                Padding = 8,
+            },
+            outlining
+                ? OutlineView.Build(workspace, theme, Rebuild)
+                : left is null
+                ? new Text("This project has no document.") { Color = theme.Body }
+                : new Row(
+                    EditorLayout.Body(left.CreateView(theme, styled: false), right!.CreateView(theme, styled: false), split, value =>
+                    {
+                        split = value;
+                        Rebuild();
+                    }),
+                    InspectorView.Build(inspector!, theme, Rebuild))
+                {
+                    FlexGrow = 1,
+                    MinHeight = 0,
+                },
             new Text($"{state}  {notice}") { Color = theme.Body })
         {
             Width = Length.Percent(100),
@@ -98,9 +128,20 @@ internal sealed class WorkspaceWindow(Workspace workspace) : Cell
         };
     }
 
+    /// <summary>The bundled modules finish at once, so waiting here does not stall the window.</summary>
+    private void ToggleReadingTime(bool on)
+    {
+        var change = on
+            ? workspace.Modules.DisableAsync(ReadingTimeModule.Id)
+            : workspace.Modules.ActivateAsync(new ReadingTimeModule());
+        change.Wait(TimeSpan.FromSeconds(1));
+        Rebuild();
+    }
+
     private void Select(Guid documentId)
     {
         document = documentId;
+        inspector = new Inspector(workspace, documentId, workspace.Nodes.Single(n => n.NodeId == documentId).Title);
         left = workspace.Show(0, documentId);
         right = workspace.Show(1, documentId);
     }

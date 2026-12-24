@@ -7,6 +7,28 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(NodeCreated), "nodeCreated")]
 [JsonDerivedType(typeof(BodyReplaced), "bodyReplaced")]
 [JsonDerivedType(typeof(BodyEdited), "bodyEdited")]
+[JsonDerivedType(typeof(NodeRenamed), "nodeRenamed")]
+[JsonDerivedType(typeof(NodeMoved), "nodeMoved")]
+[JsonDerivedType(typeof(NodeTrashed), "nodeTrashed")]
+[JsonDerivedType(typeof(NodeRestored), "nodeRestored")]
+[JsonDerivedType(typeof(NodePurged), "nodePurged")]
+[JsonDerivedType(typeof(DocumentSplit), "documentSplit")]
+[JsonDerivedType(typeof(DocumentsMerged), "documentsMerged")]
+[JsonDerivedType(typeof(DocumentsUnmerged), "documentsUnmerged")]
+[JsonDerivedType(typeof(ThreadOpened), "threadOpened")]
+[JsonDerivedType(typeof(ThreadReplied), "threadReplied")]
+[JsonDerivedType(typeof(ThreadResolved), "threadResolved")]
+[JsonDerivedType(typeof(ThreadAssigned), "threadAssigned")]
+[JsonDerivedType(typeof(ThreadReattached), "threadReattached")]
+[JsonDerivedType(typeof(NodeDetailsChanged), "nodeDetailsChanged")]
+[JsonDerivedType(typeof(AssetFolderAdded), "assetFolderAdded")]
+[JsonDerivedType(typeof(AssetAdded), "assetAdded")]
+[JsonDerivedType(typeof(AssetDescribed), "assetDescribed")]
+[JsonDerivedType(typeof(AssetRemoved), "assetRemoved")]
+[JsonDerivedType(typeof(RevisionNamed), "revisionNamed")]
+[JsonDerivedType(typeof(TextReplacedKeeping), "textReplacedKeeping")]
+[JsonDerivedType(typeof(ActionUndone), "actionUndone")]
+[JsonDerivedType(typeof(ActionRedone), "actionRedone")]
 public abstract record ProjectEvent;
 
 public sealed record ProjectCreated(string Name, Guid ManuscriptId, Guid ResearchId, Guid TrashId) : ProjectEvent;
@@ -26,6 +48,70 @@ public sealed record TextReplacement(int Start, string Removed, string Inserted)
 /// <summary>A body change against the revision in the batch's base IDs. <see cref="Sha256"/> is of the result.</summary>
 public sealed record BodyEdited(Guid NodeId, Guid RevisionId, IReadOnlyList<TextReplacement> Replacements, string Sha256)
     : ProjectEvent;
+
+// Structural events keep what was there before, so that they can be checked and reversed.
+public sealed record NodeRenamed(Guid NodeId, string Title, string PreviousTitle) : ProjectEvent;
+
+public sealed record NodeMoved(Guid NodeId, Guid FromParentId, int FromPosition, Guid ParentId, int Position)
+    : ProjectEvent;
+
+public sealed record NodeTrashed(
+    Guid NodeId, Guid FromParentId, int FromPosition, Guid TrashId, int Position, DateTimeOffset DeletedAt) : ProjectEvent;
+
+public sealed record NodeRestored(Guid NodeId, Guid TrashId, int FromPosition, Guid ParentId, int Position)
+    : ProjectEvent;
+
+/// <summary><see cref="Removed"/> is the whole subtree, the entry included.</summary>
+public sealed record NodePurged(
+    Guid NodeId, Guid TrashId, int FromPosition, IReadOnlyList<Guid> Removed, IReadOnlyList<Guid>? Threads = null)
+    : ProjectEvent;
+
+// Each is followed in its batch by the one structural event that compensates or repeats the action.
+public sealed record ActionUndone(Guid ActionId) : ProjectEvent;
+
+public sealed record ActionRedone(Guid ActionId) : ProjectEvent;
+
+// Split and merge name the texts by digest and offset; the text itself is already in the log.
+public sealed record DocumentSplit(
+    Guid NodeId, Guid NewNodeId, Guid ParentId, int Position, string Title, int Offset, Guid RevisionId, Guid NewRevisionId,
+    string Sha256, string NewSha256) : ProjectEvent;
+
+public sealed record DocumentsMerged(
+    Guid NodeId, Guid SecondId, Guid ParentId, int Position, Guid TrashId, int TrashPosition, int Offset, Guid RevisionId,
+    string Sha256, DateTimeOffset DeletedAt) : ProjectEvent;
+
+/// <summary>The reverse of a merge: the second document comes back from Trash.</summary>
+public sealed record DocumentsUnmerged(
+    Guid NodeId, Guid SecondId, Guid TrashId, int TrashPosition, Guid ParentId, int Position, int Offset, Guid RevisionId,
+    string Sha256) : ProjectEvent;
+
+// Review threads are private. Their events say what was quoted, so that replay can check it.
+public sealed record ThreadOpened(
+    Guid ThreadId, Guid CommentId, Guid DocumentId, int Start, int Length, Guid RevisionId, string Excerpt, string Prefix,
+    string Suffix, string Body, Guid AssigneeId) : ProjectEvent;
+
+public sealed record ThreadReplied(Guid ThreadId, Guid CommentId, string Body) : ProjectEvent;
+
+public sealed record ThreadResolved(Guid ThreadId, bool Resolved) : ProjectEvent;
+
+public sealed record ThreadAssigned(Guid ThreadId, Guid AssigneeId) : ProjectEvent;
+
+public sealed record ThreadReattached(
+    Guid ThreadId, Guid DocumentId, int Start, int Length, string Excerpt, string Prefix, string Suffix) : ProjectEvent;
+
+public sealed record NodeDetailsChanged(Guid NodeId, NodeDetails Details, NodeDetails Previous) : ProjectEvent;
+
+public sealed record AssetFolderAdded(AssetFolder Folder) : ProjectEvent;
+
+public sealed record AssetAdded(AssetRecord Asset) : ProjectEvent;
+
+public sealed record AssetDescribed(AssetRecord Asset) : ProjectEvent;
+
+public sealed record AssetRemoved(Guid AssetId) : ProjectEvent;
+
+public sealed record RevisionNamed(NamedRevision Revision) : ProjectEvent;
+
+public sealed record TextReplacedKeeping(Guid NodeId, Guid RevisionId, string Source, NamedRevision Kept) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>

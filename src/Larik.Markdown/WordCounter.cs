@@ -8,7 +8,7 @@ namespace Larik.Markdown;
 
 public sealed record WordCount(int Words, bool Approximate);
 
-public sealed record SourceWordCount(int Body, int Footnotes, bool Approximate);
+public sealed record SourceWordCount(int Body, int Footnotes, bool Approximate, int Captions = 0);
 
 /// <summary>
 /// P07 counting rule: segments that hold a letter or digit. Apostrophes and a single hyphen join,
@@ -50,10 +50,20 @@ public static class WordCounter
     public static SourceWordCount CountSource(string source)
     {
         var document = LarikMarkdown.Parse(LarikMarkdown.Analyze(source).PublicSource);
-        int body = 0, footnotes = 0;
+        int body = 0, footnotes = 0, captions = 0;
         var approximate = false;
         foreach (var block in document.Descendants<LeafBlock>())
         {
+            // A caption is counted on its own, and its image's description not at all.
+            if (block is ParagraphBlock { Inline.FirstChild: LinkInline { IsImage: true, NextSibling: LineBreakInline { NextSibling: LiteralInline next } } } paragraph
+                && next.Content.ToString().StartsWith(": ", StringComparison.Ordinal))
+            {
+                var caption = Count(Visible(paragraph.Inline!));
+                captions += caption.Words;
+                approximate |= caption.Approximate;
+                continue;
+            }
+
             var text = block switch
             {
                 FencedCodeBlock { Info: "mermaid" } => "",
@@ -73,7 +83,7 @@ public static class WordCounter
             }
         }
 
-        return new(body, footnotes, approximate);
+        return new(body, footnotes, approximate, captions);
     }
 
     private static bool IsInFootnote(Block block)

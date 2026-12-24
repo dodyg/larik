@@ -67,3 +67,277 @@ public sealed record ReplaceBodyCommand(
     string Source,
     Guid RevisionId,
     Guid BaseRevisionId);
+
+/// <summary>Changes a title. Titles may repeat.</summary>
+public sealed record RenameNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    string Title);
+
+/// <summary>Puts an item at a position of a folder, which may be its own. Taking it out of Research has to be confirmed.</summary>
+public sealed record MoveNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    Guid ParentId,
+    int Position,
+    bool ConfirmedForPublication = false);
+
+/// <summary>Moves an item and what is under it to Trash.</summary>
+public sealed record TrashNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId);
+
+/// <summary>Takes an item out of Trash, to its former folder unless another is given.</summary>
+public sealed record RestoreNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    Guid DestinationId = default);
+
+/// <summary>Deletes a Trash entry for good. The dependents are those the writer was shown.</summary>
+public sealed record PurgeNodeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    bool Confirmed,
+    IReadOnlyList<Guid> Dependents,
+    IReadOnlyList<Guid>? Threads = null);
+
+/// <summary>Reverses the named structural action.</summary>
+public sealed record UndoCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ActionId,
+    bool ConfirmedForPublication = false);
+
+/// <summary>Applies an undone action again.</summary>
+public sealed record RedoCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ActionId,
+    bool ConfirmedForPublication = false);
+
+/// <summary>Cuts a document at a UTF-16 offset. The rest goes to a new sibling after it.</summary>
+public sealed record SplitCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    int Offset,
+    Guid NewNodeId,
+    string Title,
+    Guid RevisionId,
+    Guid NewRevisionId,
+    Guid BaseRevisionId);
+
+/// <summary>Appends the next sibling to a document and moves the sibling to Trash.</summary>
+public sealed record MergeCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    Guid SecondId,
+    Guid RevisionId,
+    Guid BaseRevisionId,
+    Guid SecondBaseRevisionId,
+    bool ConfirmedMetadata = false);
+
+/// <summary>Starts a private thread on a range, or with both zero on the whole document.</summary>
+public sealed record OpenThreadCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    Guid CommentId,
+    Guid DocumentId,
+    int Start,
+    int Length,
+    string Body,
+    bool AssignToSelf = false);
+
+/// <summary>Adds a message to a thread.</summary>
+public sealed record ReplyCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    Guid CommentId,
+    string Body);
+
+/// <summary>Resolves a thread, or reopens it.</summary>
+public sealed record ResolveThreadCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    bool Resolved);
+
+/// <summary>Takes a thread on, or gives it up.</summary>
+public sealed record AssignThreadCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    bool ToSelf);
+
+/// <summary>Points a thread at a passage the writer chose.</summary>
+public sealed record ReattachThreadCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    Guid DocumentId,
+    int Start,
+    int Length);
+
+/// <summary>Sets the synopsis, status, target and inclusion of an item.</summary>
+public sealed record SetDetailsCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    NodeDetails Details);
+
+/// <summary>Adds a library folder.</summary>
+public sealed record AddAssetFolderCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    AssetFolder Folder);
+
+/// <summary>Catalogs an original that is already stored.</summary>
+public sealed record AddAssetCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    AssetRecord Asset);
+
+/// <summary>Changes the folder or descriptive fields of an asset.</summary>
+public sealed record DescribeAssetCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    AssetRecord Asset);
+
+/// <summary>Takes an asset that no document refers to out of the catalog.</summary>
+public sealed record RemoveAssetCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid AssetId);
+
+/// <summary>Keeps the current text of a document under a name.</summary>
+public sealed record NameRevisionCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    Guid SnapshotId,
+    string Name);
+
+/// <summary>Replaces the text of a document and keeps the text it replaces, for restoring a draft or applying chosen
+/// changes of one. Refused when the document is no longer at the base revision.</summary>
+public sealed record ReplaceKeepingCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid NodeId,
+    string Source,
+    Guid RevisionId,
+    Guid BaseRevisionId,
+    Guid SnapshotId,
+    string Name);

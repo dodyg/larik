@@ -3,10 +3,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Goo;
 using Larik.Application;
+using Larik.Assets;
 using Larik.Contracts;
 using Larik.Core;
 using Larik.Editor;
+using Larik.Markdown;
+using Larik.Plugin.Hosting;
 using Larik.Publishing;
+using Larik.Search;
 using Larik.Reactive;
 using Larik.Storage;
 
@@ -42,6 +46,7 @@ internal sealed class Workspace : IDisposable
     private readonly EditorPane?[] panes = new EditorPane?[2];
     private readonly Guid?[] shown = new Guid?[2];
     private readonly HashSet<EditorBuffer> watched = [];
+    private readonly Counts counts = new();
     /// <summary>Save generations outlive buffers, so a replaced buffer cannot fall behind what was saved.</summary>
     private readonly Dictionary<Guid, long> generations = [];
     private readonly Dictionary<Guid, (long Generation, EditorBuffer Buffer, long Version)> latest = [];
@@ -146,22 +151,315 @@ internal sealed class Workspace : IDisposable
         return opened;
     }
 
-    /// <summary>Takes in text from outside, which ends typing undo for the document.</summary>
-    public void Replace(Guid documentId, string text)
+    private readonly Links links = new();
+    private PluginHost? modules;
+
+    /// <summary>The modules of this opening of the project. Their data stays in it when they are off.</summary>
+    public PluginHost Modules => modules ??= new PluginHost(project, safeMode: false);
+
+    /// <summary>What the active modules say about a document, in ID order.</summary>
+    public IReadOnlyList<string> ModuleStatus(Guid documentId)
     {
-        for (var pane = 0; pane < panes.Length; pane++)
+        var words = counts.Of(documentId, Current(documentId)).Body;
+        return [.. Modules.Statuses.Select(status => Modules.Run(status.Id, () => status.Text(words), "unavailable"))];
+    }
+
+    /// <summary>The document as a view shows it, or its Markdown when the view is off or fails.</summary>
+    public string ViewOf(Guid documentId, string viewId)
+    {
+        var source = Current(documentId);
+        return Modules.Views.FirstOrDefault(v => v.Id == viewId) is { } view
+            ? Modules.Run(view.Id, () => view.Render(source), source)
+            : source;
+    }
+
+    /// <summary>
+    /// Gives an exporter the compiled manuscript and nothing else: no excluded items, Research, Trash,
+    /// private metadata or comments. Stops, without calling it, when the compiler cannot vouch for
+    /// everything in the text.
+    /// </summary>
+    public async Task<(byte[]? Output, string? Problem)> ExportWithAsync(string exporterId, IReadOnlySet<Guid> excluded)
+    {
+        if (Modules.Exporters.FirstOrDefault(e => e.Id == exporterId) is not { } exporter)
         {
-            if (shown[pane] == documentId)
+            return (null, "The exporter is not available. Its module may be turned off.");
+        }
+
+        if (!await saves.FlushAllAsync())
+        {
+            return (null, "Some changes are not saved, so the export would miss them.");
+        }
+
+        var compiled = Publisher.CompileMarkdown(Publication(excluded));
+        if (compiled.Publication is not { } publication)
+        {
+            return (null, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
+        }
+
+        if (Placements.Find(publication.Markdown).Any(p => p.AssetId is not null || p.Url.StartsWith(Placement.Scheme, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (null, "The manuscript has images from the library, which an exporter cannot be given yet.");
+        }
+
+        var output = Modules.Run(exporter.Id, () => exporter.Export(publication.Markdown), null!);
+        return output is null ? (null, "The exporter failed.") : (output, null);
+    }
+
+    /// <summary>Reads a file with an importer. Nothing changes; drop the result to cancel.</summary>
+    public StagedImport StageImport(string importerId, byte[] bytes)
+    {
+        if (Modules.Importers.FirstOrDefault(i => i.Id == importerId) is not { } importer)
+        {
+            return new(importerId, [], "The importer is not available. Its module may be turned off.");
+        }
+
+        var documents = bytes.Length > ImportLimits.Bytes ? null : Modules.Run(importer.Id, () => importer.Read(bytes), null!);
+        var problem = documents is null ? "The file could not be read." : ImportLimits.Refusal(documents);
+        return new(importerId, problem is null ? [.. documents!] : [], problem);
+    }
+
+    /// <summary>Adds the staged documents through the host's own commands.</summary>
+    public async Task<Rejection> ApplyImportAsync(StagedImport staged)
+    {
+        if (staged.Problem is not null || Modules.Importers.All(i => i.Id != staged.ImporterId))
+        {
+            return Rejection.NotConfirmed;
+        }
+
+        foreach (var document in staged.Documents)
+        {
+            var id = CreateDocument(document.Title);
+            Replace(id, document.Markdown);
+        }
+
+        return await saves.FlushAllAsync() ? Rejection.None : Rejection.StaleRevision;
+    }
+
+    private PublicationRequest Publication(IReadOnlySet<Guid> excluded)
+    {
+        var left = Nodes.Where(node => node.Details?.Excluded == true).Select(node => node.NodeId).Concat(excluded).ToHashSet();
+        var sections = Compiling.Order(Nodes, session.State.RootId, left)
+            .Select(item => new Section(
+                item.NodeId,
+                item.Kind == NodeKinds.Folder ? item.Title : null,
+                Math.Min(item.Level, 6),
+                Engine.Source(session.State, item.NodeId)))
+            .Where(section => section.Heading is not null || !string.IsNullOrWhiteSpace(section.Source))
+            .ToList();
+        return new(sections, Style: "", Sources: "[]");
+    }
+
+    private Dictionary<Guid, string> Typed() => Nodes
+        .Where(n => n.Kind == NodeKinds.Document)
+        .ToDictionary(n => n.NodeId, n => Current(n.NodeId));
+
+    public IReadOnlyList<LinkTarget> CompleteLink(string typed) => Links.Complete(session.State, typed);
+
+    public IReadOnlyList<InternalLink> Backlinks(Guid target) => links.Backlinks(session.State, target, Typed());
+
+    public IReadOnlyList<InternalLink> BrokenLinks() => [.. links.All(session.State, Typed()).Where(l => l.State != LinkState.Ok)];
+
+    public IReadOnlyList<NamedRevision> Drafts(Guid documentId) => Engine.NamedRevisions(session.State, documentId);
+
+    /// <summary>Keeps what is in the document now under a name, saving it first.</summary>
+    public Task<Rejection> NameRevisionAsync(Guid documentId, string name) => ChangeTextAsync(() =>
+        session.BetweenSaves(() => session.Execute(new NameRevisionCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, documentId, Guid.NewGuid(), name))));
+
+    public Comparison Compare(Guid documentId, Guid draft) =>
+        Comparison.Of(Current(documentId), Drafts(documentId).Single(d => d.SnapshotId == draft).Source);
+
+    /// <summary>Brings back a draft exactly, keeping the replaced text as a draft of its own.</summary>
+    public Task<Rejection> RestoreDraftAsync(Guid documentId, Guid draft) => Drafts(documentId).FirstOrDefault(d => d.SnapshotId == draft) is { } found
+        ? ReplaceKeepingAsync(documentId, _ => found.Source, "Before restoring " + found.Name)
+        : Task.FromResult(Rejection.UnknownRevision);
+
+    /// <summary>Takes the chosen paragraphs of a comparison, refused when the text has changed since.</summary>
+    public Task<Rejection> ApplyChangesAsync(Guid documentId, Comparison comparison, IReadOnlyCollection<int> chosen) =>
+        ReplaceKeepingAsync(documentId, current => comparison.Apply(current, chosen), "Before applying changes");
+
+    private Task<Rejection> ReplaceKeepingAsync(Guid documentId, Func<string, string?> next, string keepAs) => ChangeTextAsync(() =>
+        session.BetweenSaves(() => next(Engine.Source(session.State, documentId)) is { } source
+            ? session.Execute(new ReplaceKeepingCommand(
+                ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+                services.Time.GetUtcNow(), session.State.Version, documentId, source, Guid.NewGuid(),
+                Engine.Revision(session.State, documentId), Guid.NewGuid(), keepAs.Length > 200 ? keepAs[..200] : keepAs))
+            : Rejection.StaleRevision));
+
+    /// <summary>What search looks through, with open buffers ahead of what is saved.</summary>
+    public IReadOnlyList<SearchEntry> Searchable() => Corpus.Build(session.State, Nodes
+        .Where(n => n.Kind == NodeKinds.Document)
+        .ToDictionary(n => n.NodeId, n => Current(n.NodeId)));
+
+    /// <summary>Occurrences in one document, to review before replacing.</summary>
+    public IReadOnlyList<Match> Occurrences(Guid documentId, string find, bool matchCase = false) =>
+        Matching.Occurrences(Current(documentId), find, matchCase);
+
+    /// <summary>
+    /// Replaces one occurrence, or all of them when <paramref name="occurrence"/> is null, as one undo
+    /// step in this document only. Returns how many were replaced.
+    /// </summary>
+    public int ReplaceText(Guid documentId, string find, string with, bool matchCase = false, int? occurrence = null)
+    {
+        var text = Current(documentId);
+        var all = Matching.Occurrences(text, find, matchCase);
+        var chosen = occurrence is { } one ? all.Skip(one).Take(one < 0 ? 0 : 1).ToList() : [.. all];
+        if (chosen.Count == 0)
+        {
+            return 0;
+        }
+
+        var start = chosen[0].Start;
+        var end = chosen[^1].Start + chosen[^1].Length;
+        var replaced = new System.Text.StringBuilder();
+        var at = start;
+        foreach (var match in chosen)
+        {
+            replaced.Append(text, at, match.Start - at).Append(with);
+            at = match.Start + match.Length;
+        }
+
+        Splice(documentId, start, end - start, replaced.ToString());
+        return chosen.Count;
+    }
+
+    /// <summary>Where each image is used, counting what is typed and not yet saved.</summary>
+    public UsageReport AssetUses() => Usage.Scan(project, session.State, Nodes
+        .Where(n => n.Kind == NodeKinds.Document)
+        .ToDictionary(n => n.NodeId, n => Current(n.NodeId)));
+
+    /// <summary>Puts an image at an offset as a paragraph of its own, as one undoable edit.</summary>
+    public bool InsertImage(Guid documentId, int offset, Guid assetId, string alt, string? caption = null)
+    {
+        var text = Current(documentId);
+        if (offset < 0 || offset > text.Length)
+        {
+            return false;
+        }
+
+        var before = offset == 0 || text[..offset].EndsWith("\n\n", StringComparison.Ordinal) ? "" : text[offset - 1] == '\n' ? "\n" : "\n\n";
+        var after = offset == text.Length ? "\n" : text[offset..].StartsWith("\n\n", StringComparison.Ordinal) ? "" : text[offset] == '\n' ? "\n" : "\n\n";
+        Splice(documentId, offset, 0, before + Usage.Markdown(assetId, alt, caption) + after);
+        return true;
+    }
+
+    /// <summary>Changes the description and caption of one use; the other uses stay as they are.</summary>
+    public bool EditImage(Guid documentId, int occurrence, string alt, string? caption)
+    {
+        var placements = Placements.Find(Current(documentId));
+        if (occurrence < 0 || occurrence >= placements.Count || placements[occurrence] is not { AssetId: { } asset } found)
+        {
+            return false;
+        }
+
+        Splice(documentId, found.Start, found.Length, Usage.Markdown(asset, alt, caption));
+        return true;
+    }
+
+    /// <summary>The binder with details and word counts, from the text as it is being edited.</summary>
+    public Outline Outline() => Desktop.Outline.Build(
+        Nodes, session.State.RootId, Engine.Research(session.State), Current, counts);
+
+    public Rejection SetDetails(Guid node, NodeDetails details) => session.BetweenSaves(() => session.Execute(new SetDetailsCommand(
+        ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+        services.Time.GetUtcNow(), session.State.Version, node, details)));
+
+    public Rejection Move(Guid node, Guid parent, int position) => session.BetweenSaves(() => session.Execute(new MoveNodeCommand(
+        ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+        services.Time.GetUtcNow(), session.State.Version, node, parent, position)));
+
+    /// <summary>Moves an item among its siblings, as the arrow buttons and keys do.</summary>
+    public Rejection MoveBy(Guid node, int delta)
+    {
+        var item = Nodes.Single(n => n.NodeId == node);
+        return Move(node, item.ParentId, item.Position + delta);
+    }
+
+    /// <summary>The private review threads. Nothing that publishes reads them.</summary>
+    public IReadOnlyList<ReviewThread> Threads => Engine.Threads(session.State);
+
+    public IReadOnlyList<ProjectAction> Undoable => Engine.Undoable(session.State);
+
+    public IReadOnlyList<ProjectAction> Redoable => Engine.Redoable(session.State);
+
+    /// <summary>Cuts a document in two. Typing undo ends for every document whose text changes.</summary>
+    public Task<Rejection> SplitAsync(Guid documentId, int offset, string title) => ChangeTextAsync(() =>
+        session.Execute(new SplitCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, documentId, offset, Guid.NewGuid(), title,
+            Guid.NewGuid(), Guid.NewGuid(), Engine.Revision(session.State, documentId))));
+
+    public MergePreview PreviewMerge(Guid first, Guid second) => Structuring.PreviewMerge(session.State, first, second);
+
+    public Task<Rejection> MergeAsync(Guid first, Guid second, bool confirmedMetadata = false) => ChangeTextAsync(() =>
+        session.Execute(new MergeCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, first, second, Guid.NewGuid(),
+            Engine.Revision(session.State, first), Engine.Revision(session.State, second), confirmedMetadata)));
+
+    public Task<Rejection> UndoAsync(Guid action, bool confirmed = false) => ChangeTextAsync(() =>
+        session.Execute(new UndoCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, action, confirmed)));
+
+    public Task<Rejection> RedoAsync(Guid action, bool confirmed = false) => ChangeTextAsync(() =>
+        session.Execute(new RedoCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, action, confirmed)));
+
+    /// <summary>
+    /// Saves everything, makes the change and gives every document it rewrote a new buffer, which the
+    /// caller shows again. Nothing changes while some text is not saved.
+    /// </summary>
+    private async Task<Rejection> ChangeTextAsync(Func<Rejection> change)
+    {
+        if (!await saves.FlushAllAsync())
+        {
+            return Rejection.StaleRevision;
+        }
+
+        // No await from here on, so no typing can slip in between the check and the change.
+        var opened = Nodes
+            .Where(node => node.Kind == NodeKinds.Document && buffers.Find(Key(node.NodeId)) is not null)
+            .Select(node => node.NodeId)
+            .ToList();
+        if (opened.Any(id => buffers.Find(Key(id))!.Text != Engine.Source(session.State, id)))
+        {
+            return Rejection.StaleRevision;
+        }
+
+        var rejection = change();
+        if (rejection == Rejection.None)
+        {
+            foreach (var id in opened.Where(id => buffers.Find(Key(id))!.Text != Engine.Source(session.State, id)))
             {
-                (panes[pane], shown[pane]) = (null, null);
+                Rebind(id, Engine.Source(session.State, id));
             }
         }
 
-        buffers.Replace(Key(documentId), text);
+        return rejection;
+    }
+
+    private void Splice(Guid documentId, int start, int length, string inserted)
+    {
         if (buffers.Find(Key(documentId)) is { } buffer)
         {
-            Watch(documentId, buffer);
-            latest.Remove(documentId);
+            buffer.Patch(start, length, inserted);
+            saves.Flush(documentId);
+        }
+        else
+        {
+            var text = Current(documentId);
+            Replace(documentId, string.Concat(text.AsSpan(0, start), inserted, text.AsSpan(start + length)));
+        }
+    }
+
+    /// <summary>Takes in text from outside, which ends typing undo for the document.</summary>
+    public void Replace(Guid documentId, string text)
+    {
+        if (Rebind(documentId, text) is { } buffer)
+        {
             saves.Edited(documentId, Next(documentId), () => buffer.Text);
         }
         else
@@ -170,6 +468,26 @@ internal sealed class Workspace : IDisposable
         }
 
         saves.Flush(documentId);
+    }
+
+    /// <summary>The text of a document as it is being edited, saved or not.</summary>
+    public string Current(Guid documentId) =>
+        buffers.Find(Key(documentId))?.Text ?? Engine.Source(session.State, documentId);
+
+    /// <summary>
+    /// Applies a metadata patch to an opened document as one typing undo step, which saves it like
+    /// any edit. False when the text has changed since the patch was made.
+    /// </summary>
+    public bool Patch(Guid documentId, MetadataPatch patch)
+    {
+        if (buffers.Find(Key(documentId)) is not { } buffer || patch.Apply(buffer.Text) is null)
+        {
+            return false;
+        }
+
+        buffer.Patch(patch.Start, patch.Length, patch.Inserted);
+        saves.Flush(documentId);
+        return true;
     }
 
     public SaveStatus Status(Guid documentId) => saves.Status(documentId);
@@ -189,15 +507,7 @@ internal sealed class Workspace : IDisposable
             return new(ExportOutcome.Failed, "Some changes are not saved, so the export would miss them.");
         }
 
-        var sections = Compiling.Order(Nodes, session.State.RootId, excluded)
-            .Select(item => new Section(
-                item.NodeId,
-                item.Kind == NodeKinds.Folder ? item.Title : null,
-                Math.Min(item.Level, 6),
-                Engine.Source(session.State, item.NodeId)))
-            .Where(section => section.Heading is not null || !string.IsNullOrWhiteSpace(section.Source))
-            .ToList();
-        var compiled = Publisher.CompileMarkdown(new PublicationRequest(sections, Style: "", Sources: "[]"));
+        var compiled = Publisher.CompileMarkdown(Publication(excluded));
         return compiled.Publication is { } publication
             ? MarkdownExport.Write(path, publication.Markdown, confirmedReplace)
             : new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
@@ -255,6 +565,8 @@ internal sealed class Workspace : IDisposable
     /// <summary>Releases the project without saving. <see cref="CloseAsync"/> is the way to close.</summary>
     public void Dispose()
     {
+        // Modules end before the project they read and write.
+        modules?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(10));
         if (closed)
         {
             return;
@@ -268,12 +580,34 @@ internal sealed class Workspace : IDisposable
 
     private static string Key(Guid documentId) => documentId.ToString("N");
 
+    /// <summary>Closes the panes of a document and gives it a buffer with this text, if it had one.</summary>
+    private EditorBuffer? Rebind(Guid documentId, string text)
+    {
+        for (var pane = 0; pane < panes.Length; pane++)
+        {
+            if (shown[pane] == documentId)
+            {
+                (panes[pane], shown[pane]) = (null, null);
+            }
+        }
+
+        buffers.Replace(Key(documentId), text);
+        if (buffers.Find(Key(documentId)) is not { } buffer)
+        {
+            return null;
+        }
+
+        Watch(documentId, buffer);
+        latest.Remove(documentId);
+        return buffer;
+    }
+
     private Guid Add(Guid parent, string kind, string title)
     {
         var node = Guid.NewGuid();
-        var rejection = session.Execute(new CreateNodeCommand(
+        var rejection = session.BetweenSaves(() => session.Execute(new CreateNodeCommand(
             ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
-            services.Time.GetUtcNow(), session.State.Version, node, parent, kind, title));
+            services.Time.GetUtcNow(), session.State.Version, node, parent, kind, title)));
         return rejection == Rejection.None ? node : throw new InvalidOperationException($"Not created: {rejection}.");
     }
 

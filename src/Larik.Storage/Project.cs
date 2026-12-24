@@ -216,6 +216,24 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
         }
     }
 
+    /// <summary>The stored bytes of a catalogued original, or null when the file is missing or damaged.</summary>
+    public byte[]? ReadOriginal(string digest)
+    {
+        lock (gate)
+        {
+            foreach (var (known, extension) in ReadAssets())
+            {
+                var path = OriginalPath(known, extension);
+                if (known == digest && File.Exists(path) && File.ReadAllBytes(path) is var bytes && StorageFiles.Digest(bytes) == digest)
+                {
+                    return bytes;
+                }
+            }
+
+            return null;
+        }
+    }
+
     internal string OriginalPath(string digest, string extension) =>
         Path.Combine(directory, "assets", "originals", $"{digest}.{extension}");
 
