@@ -23,6 +23,7 @@ internal sealed record Inventory(IReadOnlyList<InventoryEntry> Files);
 [JsonSerializable(typeof(Manifest))]
 [JsonSerializable(typeof(Intent))]
 [JsonSerializable(typeof(Inventory))]
+[JsonSerializable(typeof(BackupStatus))]
 internal sealed partial class StorageJson : JsonSerializerContext;
 
 internal static class StorageFiles

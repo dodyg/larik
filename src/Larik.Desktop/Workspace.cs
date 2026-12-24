@@ -22,7 +22,7 @@ public enum ProjectTemplate
 internal sealed record WorkspaceServices(
     IUiDispatcher Ui, TimeProvider Time, string PreferencesDirectory, Guid ActorId, Action<string>? Reached = null);
 
-internal sealed record Preferences(Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets);
+internal sealed record Preferences(Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets);
 
 [JsonSerializable(typeof(Preferences))]
 internal sealed partial class PreferencesJson : JsonSerializerContext;
@@ -174,6 +174,17 @@ internal sealed class Workspace : IDisposable
 
     public Task<bool> FlushAsync() => saves.FlushAllAsync();
 
+    /// <summary>A manual backup of what is saved. Refuses while something cannot be saved.</summary>
+    public async Task<string> BackupAsync(Backups backups)
+    {
+        if (!await saves.FlushAllAsync())
+        {
+            throw new IOException("Some changes are not saved, so a backup would miss them.");
+        }
+
+        return backups.Manual(project);
+    }
+
     /// <summary>Writes every unsaved text into a folder, for when the project cannot take it.</summary>
     public void SaveCopy(string folder)
     {
@@ -273,8 +284,12 @@ internal sealed class Workspace : IDisposable
         {
             if (File.Exists(PreferencesPath))
             {
-                return JsonSerializer.Deserialize(File.ReadAllBytes(PreferencesPath), PreferencesJson.Default.Preferences)
+                var stored = JsonSerializer.Deserialize(File.ReadAllBytes(PreferencesPath), PreferencesJson.Default.Preferences)
                     ?? throw new JsonException();
+                if (stored.CopyId == project.CopyId)
+                {
+                    return stored;
+                }
             }
         }
         catch (JsonException)
@@ -282,7 +297,7 @@ internal sealed class Workspace : IDisposable
             // Preferences are only convenience. Damaged ones are replaced.
         }
 
-        preferences = new Preferences(Guid.NewGuid(), null, []);
+        preferences = new Preferences(project.CopyId, Guid.NewGuid(), null, []);
         SavePreferences();
         return preferences;
     }

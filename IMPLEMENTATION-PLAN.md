@@ -182,3 +182,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • D05 • [evidence](evidence/D05/result.md) • not signed off. Replacement edits, strict replay, verified checkpoints and pruning pass the D05 tests; full checks, native publishing and CI not run at the owner's direction. Outstanding: full checks, CI, x64 Windows 11, D04 sign-off. Next: D06.
 - 2026-12-24 • D06 • [evidence](evidence/D06/result.md) • not signed off. Coalescing, deadlines, late acknowledgements and retry pass the D06 tests only. Next: D07.
 - 2026-12-24 • D07 • [evidence](evidence/D07/result.md) • not signed off. Workspace tests pass; the window is unchecked by eye and P04 editor items stay open. Next: D08.
+- 2026-12-24 • D08 • [evidence](evidence/D08/result.md) • not signed off. Archive, rotation, restore and duplicate pass the D08 tests; P05/D02/D03 tests of the same code not rerun. Next: D09.
