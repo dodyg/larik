@@ -9,3 +9,13 @@ Run: the 9 D08 tests and the 9 D07 tests (preferences changed). Not run: the P05
 Limits: there are no queued external actions in the schema yet, so there is nothing to strip; a restored copy has no connection to resume. No screen shows backup status, and nothing calls the daily backup on a schedule yet. A second machine was not used.
 
 PR 8 CI found that the copy ID written into the restored database broke the P05 guarantee that restored files match the inventory. It now lives in `copy.id` beside the database. P05, D02, D03, D07, D08, D12 and D14 tests pass after the change.
+
+## Daily backups in the app
+
+2026-12-25. Until now nothing in the app started a daily backup. `Desktop/DailyBackups.cs` makes one a minute after a project opens and looks again every four hours, or after an hour when one failed. Nothing is made when nothing changed. A later one of the same day takes the place of that day's file, and seven days are kept. It saves the text first, works apart from the window, and is given up when the project closes, leaving the one before it. A failure is told in the status line. Library, Backups shows the last success, a newer failure and the folder, and Restore a backup starts its chooser there.
+
+Backups are now filed per copy of a project. Before, a restored copy, which has the same project ID, would have written over the backup of the original. Backups made earlier stay where they are under `backups/<project>`.
+
+Run: D08 14/14, the new cases 12 times; U01, U02, U05, D14, P05, R10, R11. Tried in a live window on a disposable project with 360,000 characters and ten images: a 189 MB backup took 8 s, and the longest pause while typing was 59 ms, managed Release build on ARM64. That run shortened the first minute. Full checks, native publish, x64, CI: not run.
+
+Not met: DAT-04 on a second computer, so D08 stays unchecked. Backups are on the same disk as the project unless its folder is elsewhere, and the place cannot be chosen. A project open for less than a minute is not backed up. The file chooser was not opened. Closing waits for the file being copied at that moment.

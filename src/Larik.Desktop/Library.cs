@@ -755,6 +755,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
                 .. ModuleSwitches(),
                 .. ModuleControls(),
             ]),
+            folds.Show("Backups", null, false, () => BackupLines.Of(Workspace)),
             folds.Show("Check the project", null, false, Health.Items),
         };
 

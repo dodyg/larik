@@ -175,7 +175,7 @@ A box is checked when the whole row is built, its tests pass in the full checks 
 | P07 | Both of the above, notice files, and the owner's review of processor, style and baselines. |
 | D01 | LOG-01 asks for a restore on another device. Tests use a second set of device settings on one computer. |
 | D07 | Reading position is the caret only, a very long paragraph can crash Goo, and IME, keyboard-only and screen reader checks carried over from P04. |
-| D08 | **Nothing in the app starts the daily backup**; only manual backups run. No restore on a second computer. |
+| D08 | A restore on a second computer (DAT-04). |
 | D10 | A failed export says why but does not offer another location (PUB-04). |
 | D11 | No bundled command to invoke from each surface, and a disabled command disappears instead of saying why (EXT-01). |
 | D13 | Mappings cover documents only, not selections or assets, and do not survive a restart (CMS-02). |
@@ -262,3 +262,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • R12 • [evidence](evidence/R12/result.md) • not signed off. Scenario tests, invariant register and a release gate. Release blocked: 99 items, including scenario 6, clean targets, fixtures, soak and accessibility runs.
 - 2026-12-24 • U05 • [evidence](evidence/U05/result.md) • not signed off. Formatting, metadata form, right-click menus and one undo. U05 41/41 and related tests pass. Not operated by a person.
 - 2026-12-25 • Owner decision: the app is in use, drag and drop works, and the plan is to show what is done. The full checks passed on both runners at `c8985ea` ([run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433)). Checked: P03, P05, P06, D02, D03, D04, D05, D06, D09, D12, O01, O02, O03, R01, R03, R06, R08, R10, U01, U05. The rest stay open for the reasons in [Open tasks](#open-tasks-2026-12-25). Next: D08, start the daily backup.
+- 2026-12-25 • D08 • [evidence](evidence/D08/result.md) • not signed off. An open project is now backed up daily, apart for each copy of it. D08 14/14 and related tests pass. Outstanding: a restore on a second computer.

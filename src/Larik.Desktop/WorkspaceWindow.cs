@@ -606,8 +606,8 @@ internal sealed class WindowPicker : IPicker
     public Task<string?> FolderAsync(string title) =>
         ChooseAsync(FileDialogKind.Folder, new FileDialogOptions(title, "", false, [], ""));
 
-    public Task<string?> OpenFileAsync(string title, string label, string extensions) => ChooseAsync(
-        FileDialogKind.OpenFile, new FileDialogOptions(title, "", false, [new FileDialogFilter(label, extensions)], ""));
+    public Task<string?> OpenFileAsync(string title, string label, string extensions, string? folder = null) => ChooseAsync(
+        FileDialogKind.OpenFile, new FileDialogOptions(title, folder ?? "", false, [new FileDialogFilter(label, extensions)], ""));
 
     public Task<string?> SaveFileAsync(string title, string suggestedName) =>
         ChooseAsync(FileDialogKind.SaveFile, new FileDialogOptions(title, "", false, [], suggestedName));

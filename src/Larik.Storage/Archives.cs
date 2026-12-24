@@ -14,7 +14,7 @@ public static partial class ProjectArchive
     private const long MaximumExpandedBytes = 4L << 30;
     private const int MaximumEntries = 100_000;
 
-    public static void Create(Project project, string archivePath)
+    public static void Create(Project project, string archivePath, CancellationToken stop = default)
     {
         var staging = archivePath + ".staging";
         var temporary = archivePath + ".tmp";
@@ -35,6 +35,7 @@ public static partial class ProjectArchive
             // The originals are those the copied database names, so that the two cannot differ.
             foreach (var (digest, extension) in Verified(database, project.ProjectId))
             {
+                stop.ThrowIfCancellationRequested();
                 var name = $"assets/originals/{digest}.{extension}";
                 var copy = Path.Combine(staging, name);
                 File.Copy(project.OriginalPath(digest, extension), copy);
@@ -60,6 +61,7 @@ public static partial class ProjectArchive
             {
                 foreach (var name in names.Append("inventory.json"))
                 {
+                    stop.ThrowIfCancellationRequested();
                     zip.CreateEntryFromFile(Path.Combine(staging, name), name);
                 }
             }
@@ -68,6 +70,7 @@ public static partial class ProjectArchive
         }
         finally
         {
+            File.Delete(temporary);
             Directory.Delete(staging, recursive: true);
         }
     }

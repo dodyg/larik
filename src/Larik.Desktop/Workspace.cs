@@ -728,7 +728,22 @@ internal sealed partial class Workspace : IDisposable
             throw new IOException("Some changes are not saved, so a backup would miss them.");
         }
 
-        return backups.Manual(project);
+        // Two at a time would write over each other's note of how it went.
+        if (!BackupRunning.IsCompleted)
+        {
+            var back = new TaskCompletionSource();
+            _ = BackupRunning.ContinueWith(_ => services.Ui.Post(back.SetResult), TaskScheduler.Default);
+            await back.Task;
+        }
+
+        try
+        {
+            return backups.Manual(project);
+        }
+        finally
+        {
+            LastBackup = backups.Status(ProjectId);
+        }
     }
 
     /// <summary>Writes every unsaved text into a folder, for when the project cannot take it.</summary>
@@ -786,6 +801,7 @@ internal sealed partial class Workspace : IDisposable
         }
 
         closed = true;
+        StopBackups();
         saves.Dispose();
         buffers.Dispose();
         project.Dispose();
