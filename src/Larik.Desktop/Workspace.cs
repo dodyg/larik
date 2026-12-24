@@ -28,7 +28,8 @@ internal sealed record WorkspaceServices(
     IUiDispatcher Ui, TimeProvider Time, string PreferencesDirectory, Guid ActorId, Action<string>? Reached = null);
 
 internal sealed record Preferences(
-    Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets, List<string>? Modules = null);
+    Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets, List<string>? Modules = null,
+    string? Style = null);
 
 [JsonSerializable(typeof(Preferences))]
 internal sealed partial class PreferencesJson : JsonSerializerContext;
@@ -282,7 +283,7 @@ internal sealed partial class Workspace : IDisposable
                 Engine.Source(session.State, item.NodeId)))
             .Where(section => section.Heading is not null || !string.IsNullOrWhiteSpace(section.Source))
             .ToList();
-        return new(sections, Style: "", Sources: "[]");
+        return new(sections, ReadStyle(), References.Array(Sources.Select(s => References.Public(s.Csl))));
     }
 
     private Dictionary<Guid, string> Typed() => Nodes

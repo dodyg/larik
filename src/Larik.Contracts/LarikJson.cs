@@ -29,6 +29,8 @@ namespace Larik.Contracts;
 [JsonSerializable(typeof(NameRevisionCommand))]
 [JsonSerializable(typeof(ReplaceKeepingCommand))]
 [JsonSerializable(typeof(ImportCommand))]
+[JsonSerializable(typeof(SaveSourcesCommand))]
+[JsonSerializable(typeof(RemoveSourceCommand))]
 [JsonSerializable(typeof(UndoCommand))]
 [JsonSerializable(typeof(RedoCommand))]
 [JsonSerializable(typeof(EventBatch))]

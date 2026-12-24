@@ -45,4 +45,6 @@ public enum Rejection
     DuplicateAsset,
     AssetInUse,
     UnknownFolder,
+    DuplicateSource,
+    UnknownSource,
 }

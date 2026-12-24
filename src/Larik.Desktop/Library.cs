@@ -68,6 +68,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private SearchIndex? index;
     private Finding? finding;
     private ImportView? imports;
+    private ReferenceView? references;
+
+    public ReferenceView References => references ??= new ReferenceView(desk);
 
     public ImportView Imports => imports ??= new ImportView(desk);
 
@@ -505,6 +508,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
                         Kit.Press(desk, "Change this use", () => EditPlacement(placed.Occurrence)))),
                 ]),
             Imports.Section(),
+            References.Section(),
             Kit.Section(
                 "Search the project", null,
                 [

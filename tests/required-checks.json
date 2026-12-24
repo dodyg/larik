@@ -270,7 +270,11 @@
     "Larik.Tests.R01.ImportTests.The_preview_shows_order_and_problems_and_cancel_changes_nothing",
     "Larik.Tests.R01.ImportTests.Same_names_keep_their_paths_and_a_shared_image_survives_the_source",
     "Larik.Tests.R01.ImportTests.An_outside_image_is_read_only_with_consent_and_reimport_never_overwrites",
-    "Larik.Tests.R01.ImportTests.A_stop_while_storing_originals_leaves_no_partial_import"
+    "Larik.Tests.R01.ImportTests.A_stop_while_storing_originals_leaves_no_partial_import",
+    "Larik.Tests.R02.ReferenceTests.Sources_are_kept_offline_and_a_corrected_author_updates_every_citation",
+    "Larik.Tests.R02.ReferenceTests.An_unresolved_citation_stops_publication_and_ambiguous_keys_are_refused",
+    "Larik.Tests.R02.ReferenceTests.Reordered_multilingual_chapters_keep_their_own_notes_and_list_each_source_once",
+    "Larik.Tests.R02.ReferenceTests.Sources_survive_a_backup_copy_and_citations_go_in_as_keys"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

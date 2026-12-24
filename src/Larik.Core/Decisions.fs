@@ -695,7 +695,9 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
             | :? AssetFolderAdded
             | :? AssetAdded
             | :? AssetDescribed
-            | :? AssetRemoved when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
+            | :? AssetRemoved
+            | :? SourceSaved
+            | :? SourceRemoved when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
             | :? ThreadOpened
             | :? ThreadReplied
             | :? ThreadResolved
@@ -771,3 +773,17 @@ let decideImport (shared: Shared) (header: Header) (role: ActorRole) (command: I
 
         apply shared batch |> Result.map (fun _ -> batch)
     | rejection -> Error rejection
+
+/// Adds or changes sources, all of them or none.
+let decideSaveSources (shared: Shared) (header: Header) (role: ActorRole) (command: SaveSourcesCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        let events = [| for source in command.Sources -> SourceSaved source :> ProjectEvent |]
+
+        accept shared header (SourceRemoved Guid.Empty) [||]
+        |> Result.map (withEvents events)
+        |> Result.bind (fun batch -> apply shared batch |> Result.map (fun _ -> batch))
+    | rejection -> Error rejection
+
+let decideRemoveSource (shared: Shared) (header: Header) (role: ActorRole) (command: RemoveSourceCommand) =
+    cataloguing shared header role (SourceRemoved command.SourceId)

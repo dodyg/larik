@@ -356,3 +356,28 @@ public sealed record ImportCommand(
     long ExpectedVersion,
     IReadOnlyList<ImportedNode> Nodes,
     IReadOnlyList<AssetRecord> Assets);
+
+/// <summary>A bibliography source: a stable identity, the key text cites it by and its CSL-JSON object,
+/// kept as written so that fields Larik does not know survive.</summary>
+public sealed record BibliographySource(Guid SourceId, string Key, string Csl, Guid NoteId = default);
+
+/// <summary>Adds or changes sources in one batch.</summary>
+public sealed record SaveSourcesCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    IReadOnlyList<BibliographySource> Sources);
+
+public sealed record RemoveSourceCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid SourceId);

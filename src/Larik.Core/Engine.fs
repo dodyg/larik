@@ -112,6 +112,7 @@ type Engine private () =
               Threads = Map.empty
               Assets = Map.empty
               AssetFolders = Map.empty
+              Sources = Map.empty
               Named = Map.empty
               Done = []
               Undone = []
@@ -360,6 +361,9 @@ type Engine private () =
     static member Assets(state: ProjectState) : System.Collections.Generic.IReadOnlyList<AssetRecord> =
         Array.ofSeq state.Shared.Assets.Values
 
+    static member Sources(state: ProjectState) : System.Collections.Generic.IReadOnlyList<BibliographySource> =
+        state.Shared.Sources.Values |> Seq.sortBy (fun source -> source.Key) |> Array.ofSeq :> _
+
     static member AssetFolders(state: ProjectState) : System.Collections.Generic.IReadOnlyList<AssetFolder> =
         Array.ofSeq state.Shared.AssetFolders.Values
 
@@ -400,6 +404,30 @@ type Engine private () =
               ExpectedVersion = command.ExpectedVersion }
 
         decision (Decisions.decideAssetFolder state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: SaveSourcesCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideSaveSources state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: RemoveSourceCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideRemoveSource state.Shared header role command)
 
     static member Decide(state: ProjectState, command: ImportCommand, role: ActorRole) =
         let header: Decisions.Header =
@@ -575,7 +603,8 @@ type Engine private () =
                  [| for thread in shared.Threads.Values -> Review.publish thread |]),
             (if shared.Assets.IsEmpty then null else Array.ofSeq shared.Assets.Values),
             (if shared.AssetFolders.IsEmpty then null else Array.ofSeq shared.AssetFolders.Values),
-            (if shared.Named.IsEmpty then null else Array.ofSeq shared.Named.Values)
+            (if shared.Named.IsEmpty then null else Array.ofSeq shared.Named.Values),
+            (if shared.Sources.IsEmpty then null else Array.ofSeq shared.Sources.Values)
         )
 
     /// The state a checkpoint holds. The caller has verified the checkpoint's digest.
@@ -620,6 +649,10 @@ type Engine private () =
                 match checkpoint.AssetFolders with
                 | null -> Map.empty
                 | folders -> Map.ofSeq [ for folder in folders -> folder.FolderId, folder ]
+              Sources =
+                match checkpoint.Sources with
+                | null -> Map.empty
+                | sources -> Map.ofSeq [ for source in sources -> source.SourceId, source ]
               Named =
                 match checkpoint.NamedRevisions with
                 | null -> Map.empty
