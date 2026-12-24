@@ -1,0 +1,171 @@
+[
+  {
+    "id": "I01",
+    "invariant": "A rejected command changes neither state nor sequence",
+    "tests": [
+      "Larik.Tests.P02.CreateSliceTests.Invalid_commands_change_nothing",
+      "Larik.Tests.D01.DecisionTests.Generated_commands_either_advance_by_one_or_change_nothing",
+      "Larik.Tests.D01.DecisionTests.Exhausted_counters_change_nothing",
+      "Larik.Tests.D01.DecisionTests.Stale_versions_and_revisions_and_reused_identities_change_nothing"
+    ],
+    "proofs": [
+      "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean"
+    ],
+    "domain": "Generated and listed invalid commands, including stale bases, reused identities and exhausted counters.",
+    "assumptionsAndBounds": "Not every event kind added after D01 has its own rejected-command case.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I02",
+    "invariant": "Every non-root node has one parent and an acyclic path to its root",
+    "tests": [
+      "Larik.Tests.O01.TreeTests.Random_changes_with_repeated_titles_keep_the_tree_sound_and_replayable",
+      "Larik.Tests.O01.TreeTests.A_move_into_itself_a_descendant_a_document_or_a_root_is_refused"
+    ],
+    "proofs": [],
+    "domain": "FsCheck sequences of moves, renames and Trash on small trees.",
+    "assumptionsAndBounds": "No proof; property and example cases only.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I03",
+    "invariant": "Split then join restores exact source",
+    "tests": [
+      "Larik.Tests.O04.StructureTests.Splitting_at_every_boundary_and_merging_again_restores_the_exact_text",
+      "Larik.Tests.U03.ReviseTests.Split_and_merge_keep_every_character"
+    ],
+    "proofs": [],
+    "domain": "Every boundary of fixed texts with combining marks, CRLF, delimiters and mixed scripts.",
+    "assumptionsAndBounds": "Exhaustive over the fixtures, not over all text.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I04",
+    "invariant": "Accepted batches once equal checkpoint plus ordered replay",
+    "tests": [
+      "Larik.Tests.D05.ReplayTests.Generated_edits_replay_to_the_same_complete_state_from_any_checkpoint",
+      "Larik.Tests.D05.ReplayTests.Replay_skips_identical_duplicates_and_stops_before_anything_it_cannot_trust",
+      "Larik.Tests.P03.PropertyTests.Replaying_generated_commands_reproduces_state"
+    ],
+    "proofs": [],
+    "domain": "Generated edits with every checkpoint position; duplicates and gaps injected.",
+    "assumptionsAndBounds": "Generated edits are body and tree changes, not every event kind.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I05",
+    "invariant": "An acknowledgement clears only the generation it covers",
+    "tests": [
+      "Larik.Tests.D06.SaveTests.An_older_acknowledgement_leaves_newer_text_dirty",
+      "Larik.Tests.P04.EditorBufferTests.An_older_save_acknowledgement_leaves_the_buffer_dirty",
+      "Larik.Tests.D06.SaveTests.A_flush_during_a_save_sends_the_newer_text_when_it_finishes"
+    ],
+    "proofs": [],
+    "domain": "Fixed interleavings of typing, save completion and errors.",
+    "assumptionsAndBounds": "Chosen interleavings, not an exhaustive schedule search.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I06",
+    "invariant": "Compensation restores the preimage or changes nothing",
+    "tests": [
+      "Larik.Tests.O02.UndoTests.Undoing_everything_returns_the_starting_tree",
+      "Larik.Tests.O02.UndoTests.A_stale_redo_changes_nothing_and_can_be_compared",
+      "Larik.Tests.O04.StructureTests.Undo_does_not_overwrite_text_written_after_the_split"
+    ],
+    "proofs": [],
+    "domain": "Undo and redo with unrelated and conflicting edits between.",
+    "assumptionsAndBounds": "Example sequences.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I07",
+    "invariant": "No live or retained reference loses its original",
+    "tests": [
+      "Larik.Tests.D02.IntentTests.Every_crash_point_recovers_to_the_control_and_leaves_no_temporaries",
+      "Larik.Tests.D02.IntentTests.A_file_still_named_by_history_is_kept",
+      "Larik.Tests.O08.UsageTests.A_restored_archive_keeps_unused_shared_and_earlier_draft_originals"
+    ],
+    "proofs": [],
+    "domain": "A process stopped at each named phase of import and removal.",
+    "assumptionsAndBounds": "Process kill, not power loss.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I08",
+    "invariant": "Only eligible bodies and authorized fields enter publication",
+    "tests": [
+      "Larik.Tests.D09.ParserTests.No_truncation_or_mixture_of_blocks_discloses_private_text",
+      "Larik.Tests.R05.WordTests.Nothing_private_is_in_any_part_and_a_file_is_replaced_only_when_confirmed",
+      "Larik.Tests.R06.EditableTests.A_bundle_is_deterministic_relative_and_holds_only_what_was_chosen",
+      "Larik.Tests.P06.PublishingTests.Anything_that_would_be_lost_or_disclosed_stops_the_export"
+    ],
+    "proofs": [],
+    "domain": "Marked private text in every known private place, scanned in outputs and package parts.",
+    "assumptionsAndBounds": "Markers cover known places only.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I09",
+    "invariant": "Counts ignore markup, generated text and private material",
+    "tests": [
+      "Larik.Tests.P07.WordCountTests.Body_and_footnote_words_exclude_markup_private_text_and_generated_parts",
+      "Larik.Tests.O06.OutlineTests.Captions_and_notes_are_counted_apart_from_the_body",
+      "Larik.Tests.R03.DiagramTests.Diagrams_do_not_count_toward_writing_targets"
+    ],
+    "proofs": [],
+    "domain": "Fixed prose in several styles.",
+    "assumptionsAndBounds": "Scripts needing a dictionary are approximate and marked so.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I10",
+    "invariant": "References resolve in scope and citations deduplicate by identity",
+    "tests": [
+      "Larik.Tests.R02.ReferenceTests.Reordered_multilingual_chapters_keep_their_own_notes_and_list_each_source_once",
+      "Larik.Tests.O10.LinkAndDraftTests.Links_follow_the_item_through_rename_split_Trash_and_restore"
+    ],
+    "proofs": [],
+    "domain": "Reordered chapters with repeated footnote labels and repeated citations.",
+    "assumptionsAndBounds": "One pinned author-date style.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I11",
+    "invariant": "Navigation, reading and cache rebuilding never change source",
+    "tests": [
+      "Larik.Tests.R08.ReaderAndSpellingTests.Reading_crosses_scenes_and_returns_to_the_paragraph_without_changing_anything",
+      "Larik.Tests.R10.HealthTests.A_healthy_project_passes_the_app_check_and_the_independent_verifier",
+      "Larik.Tests.O09.SearchTests.The_cache_can_be_deleted_and_rebuilt"
+    ],
+    "proofs": [],
+    "domain": "Versions and source compared across reading, checking and rebuilding.",
+    "assumptionsAndBounds": "Not every navigation command is compared.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I12",
+    "invariant": "Untrusted metadata cannot authorize commands or disclosure",
+    "tests": [
+      "Larik.Tests.D13.MappingTests.Private_parts_and_header_claims_never_reach_the_site",
+      "Larik.Tests.D09.ParserTests.Html_stays_text_and_queries_stay_code",
+      "Larik.Tests.D12.AssignmentTests.Only_an_asked_for_report_leaves_and_it_holds_the_status_alone"
+    ],
+    "proofs": [],
+    "domain": "Injected header claims and active content.",
+    "assumptionsAndBounds": "No AI surface exists, so none is exercised.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  },
+  {
+    "id": "I13",
+    "invariant": "A restored copy cannot silently resume external delivery",
+    "tests": [
+      "Larik.Tests.D12.AssignmentTests.A_restored_copy_opens_without_the_catalog_and_its_link_waits_to_be_bound",
+      "Larik.Tests.D13.MappingTests.Saving_replaying_restoring_and_requesting_review_write_nothing_remote"
+    ],
+    "proofs": [],
+    "domain": "Restore with fake remote connections; writes counted.",
+    "assumptionsAndBounds": "No real external connection exists.",
+    "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
+  }
+]
