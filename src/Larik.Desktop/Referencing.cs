@@ -155,17 +155,13 @@ internal sealed class ReferenceView(Desk desk)
         }
     }
 
-    public Blob Section()
+    public IEnumerable<Blob> Items()
     {
         var items = new List<Blob>
         {
             Kit.Line(
-                Kit.Press(desk, "Import…", ImportAsync), Kit.Press(desk, "Export…", ExportAsync),
-                Kit.Press(desk, "New", () => Edit(null))),
-            Kit.Muted(desk.Workspace.Style is { } style
-                ? $"Style: {Path.GetFileName(style)}"
-                : "Choose a CSL style file before exporting citations."),
-            Kit.Line(Kit.Press(desk, "Style…", StyleAsync)),
+                Kit.Press(desk, "New source", () => Edit(null)), Kit.Press(desk, "Import…", ImportAsync),
+                Kit.Press(desk, "Export…", ExportAsync, Goo.Widgets.ButtonVariant.Ghost)),
         };
         if (editing is { } id)
         {
@@ -205,11 +201,16 @@ internal sealed class ReferenceView(Desk desk)
         foreach (var source in sources.Take(100))
         {
             var about = References.Describe(source.Csl);
-            items.Add(Kit.Label($"{source.Key}: {about.Family} {about.Year} {about.Title}".Trim()));
-            items.Add(Kit.Line(
-                Kit.Press(desk, "Cite", () => Cite(source.Key)), Kit.Press(desk, "Edit", () => Edit(source))));
+            items.Add(Kit.Setting(
+                $"{about.Family} {about.Year} {about.Title}".Trim() is { Length: > 0 } words ? words : source.Key,
+                Kit.Press(desk, "Cite", () => Cite(source.Key)),
+                Kit.Press(desk, "Edit", () => Edit(source), Goo.Widgets.ButtonVariant.Ghost)));
         }
 
-        return Kit.Section("Sources", "Offline. Cited by key, formatted when exporting.", items);
+        items.Add(Kit.Setting(
+            desk.Workspace.Style is { } style ? $"Style: {Path.GetFileName(style)}" : "No citation style, needed to export citations",
+            Kit.Press(desk, "Choose…", StyleAsync)));
+
+        return [Kit.Muted("Offline. Cited by key, formatted when exporting."), .. items];
     }
 }

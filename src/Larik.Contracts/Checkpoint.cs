@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace Larik.Contracts;
 
-/// <summary>One undoable or undone action. Title fields are set for a rename, the rest for a place.</summary>
+/// <summary>One undoable or undone action. Title fields are set for a rename, the rest for a place.
+/// A new item has only the place after it.</summary>
 public sealed record CheckpointAction(
     Guid ActionId,
     string Name,
@@ -15,7 +16,12 @@ public sealed record CheckpointAction(
     bool Undone,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CheckpointJoin? Join = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? DetailsBefore = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? DetailsAfter = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? DetailsAfter = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CheckpointText? Text = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CheckpointAction>? Parts = null);
+
+/// <summary>A change of text inside a group, with the digests of the text before and after it.</summary>
+public sealed record CheckpointText(IReadOnlyList<TextReplacement> Replacements, string Before, string After);
 
 public sealed record CheckpointJoin(
     Guid SecondId, bool JoinedAfter, int Offset, string Joined, string First, string Second);

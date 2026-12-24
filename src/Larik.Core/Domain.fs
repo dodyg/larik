@@ -41,9 +41,13 @@ type internal Change =
     | Placed of before: Side * after: Side
     | Restructured of Join
     | Detailed of before: Larik.Contracts.NodeDetails * after: Larik.Contracts.NodeDetails
+    /// The next three are only made as parts of a group: a new item, a new text, and the group itself.
+    | Created of Side
+    | Rewritten of replacements: Larik.Contracts.TextReplacement list * before: string * after: string
+    | Grouped of HistoryAction list
 
 /// One reversible structural change, named by the operation that made it.
-type internal HistoryAction =
+and internal HistoryAction =
     { Id: Guid
       Name: string
       NodeId: Guid

@@ -16,14 +16,16 @@ internal readonly record struct Chord(Goo.Key Key, bool Ctrl, bool Shift, bool A
     {
         var parts = text.Split('+', StringSplitOptions.TrimEntries);
         var modifiers = parts[..^1].Select(p => p.ToUpperInvariant()).ToHashSet();
-        var name = parts[^1];
+        // A digit is written as itself.
+        var name = parts[^1] is [>= '0' and <= '9'] digit ? $"Number{digit}" : parts[^1];
         return modifiers.IsSubsetOf(["CTRL", "SHIFT", "ALT"]) && !int.TryParse(name, out _)
             && Enum.TryParse<Goo.Key>(name, ignoreCase: true, out var key) && key != Goo.Key.Unknown
             ? new(key, modifiers.Contains("CTRL"), modifiers.Contains("SHIFT"), modifiers.Contains("ALT"))
             : null;
     }
 
-    public override string ToString() => (Ctrl ? "Ctrl+" : "") + (Alt ? "Alt+" : "") + (Shift ? "Shift+" : "") + Key;
+    public override string ToString() => (Ctrl ? "Ctrl+" : "") + (Alt ? "Alt+" : "") + (Shift ? "Shift+" : "")
+        + (Key is >= Goo.Key.Number0 and <= Goo.Key.Number9 ? ((int)(Key - Goo.Key.Number0)).ToString(System.Globalization.CultureInfo.InvariantCulture) : Key);
 }
 
 /// <summary>
@@ -34,9 +36,12 @@ internal sealed class Keymap
 {
     private static readonly (string Command, string Chord)[] Defaults =
     [
-        ("quickOpen", "Ctrl+P"), ("commandSearch", "Ctrl+Shift+P"), ("gotoLine", "Ctrl+G"), ("headings", "Ctrl+H"),
+        ("quickOpen", "Ctrl+P"), ("findText", "Ctrl+F"), ("commandSearch", "Ctrl+Shift+P"), ("gotoLine", "Ctrl+G"), ("headings", "Ctrl+H"),
         ("bookmark", "Ctrl+D"), ("back", "Ctrl+Alt+Left"), ("forward", "Ctrl+Alt+Right"), ("lastEdit", "Ctrl+E"),
         ("recent", "Ctrl+R"), ("pin", "Ctrl+Shift+D"), ("focusMode", "F11"), ("typewriter", "F12"), ("paragraphFocus", "F4"),
+        ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"),
+        ("heading1", "Ctrl+1"), ("heading2", "Ctrl+2"), ("heading3", "Ctrl+3"),
+        ("bullets", "Ctrl+Shift+8"), ("numbers", "Ctrl+Shift+7"), ("quote", "Ctrl+Shift+9"),
     ];
 
     private static readonly Dictionary<string, string> Reserved = new()
@@ -102,6 +107,10 @@ internal sealed class Keymap
         return null;
     }
 
+    /// <summary>Whether a module may use it: nothing here does, and it does not get in the way of typing.</summary>
+    public bool Free(Chord chord) => !Reserved.ContainsKey(chord.ToString()) && !chords.ContainsValue(chord)
+        && (chord.Ctrl || chord.Alt || chord.Key is >= Goo.Key.F1 and <= Goo.Key.F25);
+
     public string? Match(Goo.Key key, bool ctrl, bool shift, bool alt)
     {
         var pressed = new Chord(key, ctrl, shift, alt);
@@ -158,7 +167,8 @@ internal sealed record NavigationPreferences(
 [JsonSerializable(typeof(NavigationPreferences))]
 internal sealed partial class NavigationJson : JsonSerializerContext;
 
-internal sealed record Entry(string Label, Action Run);
+/// <summary>One choice: its name, what tells it apart, its shortcut and the heading it stands under.</summary>
+internal sealed record Entry(string Label, Action Run, string Note = "", string Keys = "", string Group = "", int Level = 0);
 
 /// <summary>Quick open, command search, headings, lines, bookmarks and history, by keyboard.</summary>
 internal sealed class Navigator
@@ -185,9 +195,29 @@ internal sealed class Navigator
 
     public string Locale => preferences.Locale;
 
-    public string Mode { get; private set; } = "commandSearch";
+    public string Mode { get; private set; } = "quickOpen";
 
-    public string Query { get; set; } = "";
+    public string Query
+    {
+        get;
+        set
+        {
+            // A box also reports what it already held, which must not move the mark.
+            if (field != value)
+            {
+                (field, Marked) = (value, 0);
+            }
+        }
+    } = "";
+
+    /// <summary>The choice that Enter takes.</summary>
+    public int Marked { get; private set; }
+
+    /// <summary>Looks for words in the text.</summary>
+    public LibraryView? Library { get; set; }
+
+    private readonly Dictionary<string, string> typedShortcuts = [];
+    private readonly ElementHandle marked = new();
 
     /// <summary>What a command not handled here does, such as focus mode.</summary>
     public Func<string, bool> Elsewhere { get; set; } = _ => false;
@@ -306,8 +336,8 @@ internal sealed class Navigator
         Observe();
         switch (command)
         {
-            case "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent":
-                (Mode, Query) = (command, "");
+            case "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent" or "findText":
+                (Mode, Query, Marked) = (command, "", 0);
                 desk.Say("");
                 break;
             case "back" or "forward":
@@ -335,6 +365,13 @@ internal sealed class Navigator
                 ToggleBookmark();
                 break;
             default:
+                if (Formats.Find(command) is { } format)
+                {
+                    desk.Format(format);
+                    Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+                    break;
+                }
+
                 return Elsewhere(command);
         }
 
@@ -422,11 +459,12 @@ internal sealed class Navigator
         return true;
     }
 
-    private string Path_(Guid id)
+    /// <summary>The folders a document is in.</summary>
+    private string Folders(Guid id)
     {
         var nodes = Workspace.Nodes.ToDictionary(n => n.NodeId);
         var parts = new List<string>();
-        for (var at = id; nodes.TryGetValue(at, out var node); at = node.ParentId)
+        for (var at = nodes[id].ParentId; nodes.TryGetValue(at, out var node); at = node.ParentId)
         {
             parts.Insert(0, node.Title);
         }
@@ -434,26 +472,83 @@ internal sealed class Navigator
         return string.Join(" / ", parts);
     }
 
+    private const int Shown = 50;
+
     /// <summary>The choices for what is typed, in the order a press of Enter would take the first.</summary>
     public IReadOnlyList<Entry> Entries()
     {
         var folded = UiText.Fold(Query.Trim());
         IEnumerable<Entry> all = Mode switch
         {
-            "quickOpen" => Workspace.Nodes.Where(n => n.Kind == NodeKinds.Document)
-                .Select(n => new Entry(Path_(n.NodeId), () => Jump(new(n.NodeId, 0)))),
-            "recent" => Tabs.Select(id => new Entry(Path_(id), () => Open(id))),
+            "quickOpen" => Documents(folded.Length == 0),
+            "recent" => Tabs.Select(id => Document(id, "recent")),
             "headings" => Headings(),
             "gotoLine" => int.TryParse(Query, out var line)
                 ? [new Entry($"{UiText.Get(Locale, "gotoLine")} {line}", () => GoToLine(line))]
                 : [],
-            _ => Keymap.Commands.Select(c => new Entry(
-                $"{UiText.Get(Locale, c)}  ({Keys[c]})", () => Run(c))),
+            "findText" => [],
+            _ => Keymap.Commands.Where(c => c != "commandSearch")
+                .Select(c => new Entry(UiText.Get(Locale, c), () => Run(c), "", Keys[c].ToString(), UiText.Get(Locale, Group(c))))
+                .GroupBy(e => e.Group).SelectMany(g => g)
+                .Concat(desk.Actions.Entries()),
         };
         return
         [
-            .. all.Where(e => Mode == "gotoLine" || UiText.Fold(e.Label).Contains(folded, StringComparison.Ordinal)).Take(30),
+            .. all.Where(e => Mode == "gotoLine" || UiText.Fold($"{e.Label} {e.Note} {e.Keys}").Contains(folded, StringComparison.Ordinal)).Take(Shown),
         ];
+    }
+
+    private static string Group(string command) => command is "focusMode" or "typewriter" or "paragraphFocus" ? "view"
+        : Formats.Find(command) is null ? "goTo" : "format";
+
+    private Entry Document(Guid id, string group) =>
+        new(Title(id), () => Open(id), Folders(id), "", UiText.Get(Locale, group));
+
+    /// <summary>Every document, after those at hand and the bookmarks while nothing is typed.</summary>
+    private IEnumerable<Entry> Documents(bool untyped)
+    {
+        var tabs = untyped ? Tabs : [];
+        var nodes = Workspace.Nodes.Where(n => n.Kind == NodeKinds.Document).Select(n => n.NodeId).ToHashSet();
+        return
+        [
+            .. tabs.Select(id => Document(id, "recent")),
+            .. untyped ? Bookmarks.Where(b => nodes.Contains(b.Document)).Select(Bookmark) : [],
+            .. nodes.Except(tabs).Select(id => Document(id, "allDocuments")),
+        ];
+    }
+
+    /// <summary>A bookmark is known by the line it stands in.</summary>
+    private Entry Bookmark(Place place)
+    {
+        var text = Workspace.Current(place.Document);
+        var line = LibraryView.Line(text, Math.Min(place.Offset, text.Length));
+        return new(
+            line.Length > 0 ? line : Title(place.Document), () => Jump(place), line.Length > 0 ? Title(place.Document) : "", "",
+            UiText.Get(Locale, "bookmarks"));
+    }
+
+    public void Move(int by) => Marked = Math.Clamp(Marked + by, 0, Math.Max(0, Entries().Count - 1));
+
+    /// <summary>Takes the marked choice and leads back to the text, unless the choice asks for more.</summary>
+    public void Choose()
+    {
+        if (Mode == "findText")
+        {
+            Library?.Next();
+            return;
+        }
+
+        if (Entries().ElementAtOrDefault(Marked) is { } entry)
+        {
+            Take(entry);
+        }
+    }
+
+    private void Take(Entry entry)
+    {
+        var mode = Mode;
+        entry.Run();
+        Workspace.Ui.Post(() => (Mode == mode ? desk.Pane?.Handle : Field)?.Focus());
     }
 
     private IEnumerable<Entry> Headings()
@@ -465,9 +560,8 @@ internal sealed class Navigator
 
         var text = Workspace.Current(here.Document);
         return LarikMarkdown.Parse(text).Descendants<HeadingBlock>().Select(heading => new Entry(
-            new string(' ', 2 * (heading.Level - 1))
-            + string.Concat(heading.Inline!.Descendants<LiteralInline>().Select(l => l.Content.ToString())),
-            () => Jump(here with { Offset = heading.Span.Start })));
+            string.Concat(heading.Inline!.Descendants<LiteralInline>().Select(l => l.Content.ToString())),
+            () => Jump(here with { Offset = heading.Span.Start }), Level: heading.Level - 1));
     }
 
     private void Save()
@@ -494,50 +588,188 @@ internal sealed class Navigator
         }
     }
 
-    public Blob View()
+    private static readonly (string Mode, string Name)[] Modes =
+        [("quickOpen", "documents"), ("headings", "headings"), ("findText", "text"), ("commandSearch", "commands")];
+
+    private bool Key(KeyEvent key)
     {
-        var entries = Entries();
-        var find = new List<Blob>
+        if (key.Key == Goo.Key.Escape && !key.IsComposing)
         {
-            new TextField(Query, value =>
-            {
-                Query = value;
-                desk.Say("");
-            }, UiText.Get(Locale, Mode))
-            {
-                Label = UiText.Get(Locale, Mode),
-                Density = Density.Compact,
-                Handle = Field,
-                OnSubmit = _ => Entries().FirstOrDefault()?.Run(),
-            },
-        };
-        find.AddRange(entries.Select(e => Kit.Line(Kit.Press(e.Label, e.Run))));
-        if (Bookmarks.Count > 0)
-        {
-            find.Add(Kit.Strong(UiText.Get(Locale, "bookmarks")));
-            find.AddRange(Bookmarks.Select(b => Kit.Line(Kit.Press(
-                $"{Path_(b.Document)} · {UiText.Number(Locale, b.Offset)}", () => Jump(b)))));
+            desk.Pane?.Handle.Focus();
+            return true;
         }
 
-        var settings = new List<Blob>
+        if (key.Key is not (Goo.Key.Down or Goo.Key.Up) || key.IsComposing || Mode == "findText")
         {
-            Kit.Line(
-                Kit.Press("Clear history", Forget),
-                Kit.Press(Private ? "Keep history again" : "Private session", () => SetPrivate(!Private))),
-            Kit.Line([.. UiText.Locales.Select(l => Kit.Press(l, () => SetLocale(l)))]),
+            return false;
+        }
+
+        Move(key.Key == Goo.Key.Down ? 1 : -1);
+        desk.Say(desk.Message);
+        Workspace.Ui.Post(() => marked.ScrollIntoView());
+        return true;
+    }
+
+    /// <summary>The box to type in. The ready-made field keeps the arrow keys and Escape to itself.</summary>
+    private Blob Box(Action<string> changed, string placeholder) => new Row(
+        Look.Draw(Icon.Search),
+        new TextEntry
+        {
+            Value = Query,
+            OnChange = changed,
+            OnSubmit = _ => Choose(),
+            OnKeyDown = Key,
+            Handle = Field,
+            Placeholder = placeholder,
+            PlaceholderColor = Look.Muted,
+            Color = Look.Body,
+            CaretColor = Look.Body,
+            AccessibilityName = UiText.Get(Locale, Mode),
+            FlexGrow = 1,
+            FlexBasis = 0,
+            MinWidth = 0,
+        })
+    {
+        Gap = 8,
+        Padding = new Edges(6, 10),
+        AlignItems = AlignItems.Center,
+        FlexShrink = 0,
+        BorderWidth = 1,
+        BorderRadius = 6,
+        BorderColor = Look.Muted,
+        BackgroundColor = Look.Canvas,
+    };
+
+    /// <summary>One box, what it looks through, and what was found.</summary>
+    public Blob View()
+    {
+        var lit = Mode switch
+        {
+            "recent" => "quickOpen",
+            "gotoLine" => "headings",
+            _ => Mode,
         };
-        settings.AddRange(Keymap.Commands.Select(c => Kit.Field(
-            Keys[c].ToString(),
-            value =>
+        var head = new Column(
+            Box(value =>
             {
-                if (Rebind(c, value) is { } problem)
+                Query = value;
+                if (Mode == "findText")
                 {
-                    desk.Say(problem);
+                    Library?.Seek(value);
                 }
+
+                desk.Say("");
+            }, UiText.Get(Locale, Mode switch
+            {
+                "headings" => "askHeading",
+                "findText" => "askWords",
+                "commandSearch" => "askCommand",
+                "gotoLine" => "askLine",
+                _ => "askDocument",
+            })),
+            new ToggleGroup(
+                [.. Modes.Select(m => new ToggleOption(m.Mode, UiText.Get(Locale, m.Name), null!, false))], lit,
+                mode =>
+                {
+                    // What was typed stays: the same words may be a title, a heading or a command.
+                    var typed = Query;
+                    Run(mode);
+                    Query = typed;
+                    if (mode == "findText")
+                    {
+                        Library?.Seek(typed);
+                    }
+
+                    desk.Say("");
+                    Workspace.Ui.Post(() => Field.Focus());
+                })
+            {
+                Stretch = true,
+                Density = Density.Compact,
+                AccessibilityName = "What to look through",
+            })
+        {
+            Gap = 8, Padding = new Edges(4, 14, 10, 14), FlexShrink = 0,
+        };
+        var found = Mode == "findText" ? Library?.Words() ?? [] : Rows();
+        var list = Kit.Scroll(found);
+        (list.Padding, list.Gap) = (new Edges(0, 8, 14, 8), 1);
+        return new Column(head, list) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0 };
+    }
+
+    private IEnumerable<Blob> Rows()
+    {
+        var entries = Entries();
+        if (entries.Count == 0 && (Query.Length > 0 || Mode == "headings"))
+        {
+            yield return new Column(Kit.Muted(UiText.Get(Locale, "nothing"))) { Padding = new Edges(6, 8), FlexShrink = 0 };
+        }
+
+        var group = "";
+        foreach (var (index, entry) in entries.Index())
+        {
+            if (entry.Group != group)
+            {
+                group = entry.Group;
+                yield return new Column(Kit.Muted(group)) { Padding = new Edges(index == 0 ? 2 : 14, 8, 4, 8), FlexShrink = 0 };
+            }
+
+            var row = Kit.Pick(entry.Label, entry.Note, () => Take(entry), entry.Keys, index == Marked, entry.Level);
+            if (index == Marked)
+            {
+                row.Handle = marked;
+            }
+
+            yield return row;
+        }
+
+        if (entries.Count == Shown)
+        {
+            yield return new Column(Kit.Muted(UiText.Get(Locale, "more"))) { Padding = new Edges(8, 8), FlexShrink = 0 };
+        }
+    }
+
+    /// <summary>The language of the window, the shortcuts and what is remembered. All of it stays on this computer.</summary>
+    public IEnumerable<Blob> Settings()
+    {
+        var folds = desk.Folds;
+        yield return folds.Show("Language", null, false, () =>
+        [
+            Kit.Muted("Of the menus and commands translated so far. The language of your text is set under Revise, Spelling."),
+            new ToggleGroup(
+                [new("en", "English", null!, false), new("ar", "العربية", null!, false), new("id", "Indonesia", null!, false)],
+                Locale, SetLocale)
+            {
+                Stretch = true, Density = Density.Compact, AccessibilityName = "Language of the window",
             },
-            UiText.Get(Locale, c))));
-        return Kit.Scroll(
-            Kit.Section(UiText.Get(Locale, Mode), null, find),
-            Kit.Section(UiText.Get(Locale, "shortcut"), null, settings));
+        ]);
+        yield return folds.Show(UiText.Get("en", "shortcuts"), null, false, () =>
+        [
+            Kit.Muted("Type one such as Ctrl+Shift+E, then press Enter."),
+            .. Keymap.Commands.Select(c => Kit.Setting(UiText.Get(Locale, c), new Column(
+                new TextField(typedShortcuts.GetValueOrDefault(c, Keys[c].ToString()), value => typedShortcuts[c] = value)
+                {
+                    AccessibilityName = $"{UiText.Get("en", "shortcuts")}: {UiText.Get(Locale, c)}",
+                    Density = Density.Compact,
+                    OnCommit = value => Rebound(c, value),
+                }) { Width = 140 })),
+        ]);
+        yield return folds.Show("History", null, false, () =>
+        [
+            new ToggleSwitch(Private, SetPrivate, "Private session")
+            {
+                Description = "Keeps no history, bookmarks or pins.", Density = Density.Compact,
+            },
+            Kit.Line(Kit.Press("Clear history", Forget)),
+        ]);
+    }
+
+    private void Rebound(string command, string typed)
+    {
+        typedShortcuts.Remove(command);
+        if (typed.Trim() != Keys[command].ToString())
+        {
+            desk.Say(Rebind(command, typed) ?? $"{UiText.Get(Locale, command)}: {Keys[command]}.");
+        }
     }
 }

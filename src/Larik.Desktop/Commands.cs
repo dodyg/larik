@@ -13,6 +13,12 @@ internal sealed partial class Workspace
 {
     public string Name => Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(directory));
 
+    /// <summary>Where the project is.</summary>
+    public string Folder => directory;
+
+    /// <summary>Which copy of the project this is.</summary>
+    public Guid ReplicaId => preferences.ReplicaId;
+
     /// <summary>Manual and daily backups of every project on this device.</summary>
     public Backups Backups => new(Path.Combine(services.PreferencesDirectory, "backups"), services.Time);
 
@@ -38,6 +44,98 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
 {
     private Workspace Workspace => desk.Workspace;
 
+    private readonly ElementHandle nameBox = new();
+
+    /// <summary>The name in the box while the project is being renamed.</summary>
+    public string ProjectName { get; set; } = "";
+
+    public bool Renaming { get; private set; }
+
+    /// <summary>Where the menu of the project's name is open, in the window.</summary>
+    public Point? MenuAt { get; private set; }
+
+    public void StartRename()
+    {
+        (ProjectName, Renaming, MenuAt) = (Workspace.Name, true, null);
+        desk.Say("");
+    }
+
+    public async Task FinishRenameAsync(bool keep)
+    {
+        if (!Renaming)
+        {
+            return;
+        }
+
+        Renaming = false;
+        desk.Say("");
+        if (keep)
+        {
+            await launcher.RenameAsync(ProjectName);
+        }
+    }
+
+    /// <summary>The project's name at the top of the window. A right click offers to change it.</summary>
+    public Blob NameView() => new Column(
+        new Text(Workspace.Name)
+        {
+            FontSize = 15, FontWeight = 600, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis,
+        },
+        Kit.ContextMenu(
+            MenuAt, [new MenuItem("rename", "Rename project\u2026", StartRename, null!)], "Actions on the project", launcher.Window,
+            () =>
+            {
+                MenuAt = null;
+                desk.Say(desk.Message);
+            }),
+        RenameDialog())
+    {
+        Width = 232,
+        FlexShrink = 0,
+        OnPointerDown = press =>
+        {
+            if (press.Button == PointerButton.Secondary)
+            {
+                press.PreventDefault();
+                MenuAt = press.WindowPosition;
+                desk.Say("");
+            }
+        },
+    };
+
+    private Blob RenameDialog()
+    {
+        if (!Renaming)
+        {
+            return new Column();
+        }
+
+        void Finish(bool keep) => _ = Kit.Run(desk, () => FinishRenameAsync(keep));
+        var box = new Column(
+            new TextField(ProjectName, text => ProjectName = text, "Project name")
+            {
+                Handle = nameBox, AccessibilityName = "Project name", OnSubmit = _ => Finish(true),
+            },
+            Kit.Muted("Its folder gets the same name."))
+        {
+            Gap = 6,
+        };
+        return new Goo.Widgets.Dialog(true, "Rename project", box, open =>
+        {
+            if (!open)
+            {
+                Finish(false);
+            }
+        })
+        {
+            Preset = DialogPreset.Confirm,
+            ConfirmText = "Rename",
+            InitialFocus = nameBox,
+            OnConfirm = () => Finish(true),
+            OnCancel = () => Finish(false),
+        };
+    }
+
     /// <summary>What the status line says about saving.</summary>
     public string SaveState => Workspace.SaveFailure is { } failure
         ? $"Not saved: {failure}"
@@ -48,11 +146,40 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
         : desk.Document is { } open && Workspace.Status(open) != SaveStatus.Saved ? Look.Waiting
         : Look.Good;
 
-    public Task UndoAsync() => Workspace.Undoable is [var newest, ..]
+    private bool textUndone;
+
+    private bool UndoesText => desk.Pane?.Buffer.CanUndo == true && (desk.TextIsNewest || Workspace.Undoable.Count == 0);
+
+    private bool RedoesText => desk.Pane?.Buffer.CanRedo == true && (textUndone || Workspace.Redoable.Count == 0);
+
+    /// <summary>What a press of undo would take back.</summary>
+    public string UndoName => UndoesText ? "Undo typing"
+        : Workspace.Undoable is [var newest, ..] ? $"Undo: {newest.Name}" : "Nothing to undo";
+
+    public string RedoName => RedoesText ? "Redo typing"
+        : Workspace.Redoable is [var newest, ..] ? $"Redo: {newest.Name}" : "Nothing to redo";
+
+    /// <summary>Takes back the newest change: typing in the open document, or a change to the project.</summary>
+    public Task UndoAsync()
+    {
+        textUndone = UndoesText;
+        return textUndone ? Typing(TextCommandKind.Undo, "Undid typing.") : UndoActionAsync();
+    }
+
+    public Task RedoAsync() => RedoesText ? Typing(TextCommandKind.Redo, "Redid typing.") : RedoActionAsync();
+
+    private Task Typing(TextCommandKind kind, string done)
+    {
+        desk.Pane!.Controller.Execute(new TextCommand(kind, false));
+        desk.Say(done);
+        return Task.CompletedTask;
+    }
+
+    private Task UndoActionAsync() => Workspace.Undoable is [var newest, ..]
         ? ApplyAsync(newest, "Undid", confirmed => Workspace.UndoAsync(newest.ActionId, confirmed))
         : Nothing("There is nothing to undo.");
 
-    public Task RedoAsync() => Workspace.Redoable is [var newest, ..]
+    private Task RedoActionAsync() => Workspace.Redoable is [var newest, ..]
         ? ApplyAsync(newest, "Redid", confirmed => Workspace.RedoAsync(newest.ActionId, confirmed))
         : Nothing("There is nothing to redo.");
 
@@ -154,7 +281,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
 
     public bool Key(KeyEvent key)
     {
-        // Typing has its own undo, so these are for the structure of the project.
+        // A focused text handles these itself.
         if (key.TargetEditsText || !key.Modifiers.HasPrimary)
         {
             return false;
@@ -186,6 +313,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
         }
 
         items.Add(Kit.Press(desk, "Export", ExportAsync, ButtonVariant.Primary));
+        var extra = desk.Actions.Menu();
         items.Add(new MenuButton(
             "Project",
             [
@@ -198,7 +326,9 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
                 Do("backup", "Back up now", BackupAsync),
                 Do("restore", "Restore a backup\u2026", RestoreAsync),
                 Do("copy", "Save a copy of unsaved text\u2026", SaveCopyAsync),
+                .. extra.Count > 0 ? extra.Prepend(MenuItem.Divider("modules")) : [],
                 MenuItem.Divider("closing"),
+                new MenuItem("rename", "Rename project\u2026", StartRename, null!),
                 Do("close", "Close project", launcher.CloseAsync),
             ],
             null!,

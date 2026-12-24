@@ -75,14 +75,11 @@ internal sealed class PreviewView(Desk desk)
         }
     }
 
-    public Blob Section()
+    public IEnumerable<Blob> Items()
     {
         var items = new List<Blob>
         {
-            Kit.Line(
-                Kit.Press(desk, "Preview", Preview), Kit.Press(desk, "Title on/off", ToggleHeading),
-                Kit.Press(desk, "Relink image…", RelinkAsync)),
-            Kit.Line(Kit.Press(desk, "Export as Word…", ExportWordAsync)),
+            Kit.Line(Kit.Press(desk, "Preview", Preview), Kit.Press(desk, "Export as Word…", ExportWordAsync)),
         };
         if (Frozen is { } frozen)
         {
@@ -93,9 +90,24 @@ internal sealed class PreviewView(Desk desk)
             }
 
             items.AddRange(Warnings.Select(Kit.Muted));
+            if (desk.Selected is { } id && desk.Workspace.Nodes.FirstOrDefault(n => n.NodeId == id) is { } chosen)
+            {
+                items.Add(new Goo.Widgets.Checkbox(
+                    desk.Retitled.Contains(id), _ => ToggleHeading(),
+                    chosen.Kind == Larik.Contracts.NodeKinds.Folder ? $"Leave out the title “{chosen.Title}”" : $"Add the title “{chosen.Title}”")
+                {
+                    Density = Goo.Widgets.Density.Compact,
+                });
+            }
+
+            if (Warnings.Count > 0)
+            {
+                items.Add(Kit.Line(Kit.Press(desk, "Find a missing image…", RelinkAsync, Goo.Widgets.ButtonVariant.Ghost)));
+            }
+
             items.Add(Kit.Line(Kit.Press(desk, "Export this preview…", ExportAsync, Goo.Widgets.ButtonVariant.Primary)));
         }
 
-        return Kit.Section("Publication preview", "The order and headings of the next export.", items);
+        return [Kit.Muted("The order and headings of the next export."), .. items];
     }
 }

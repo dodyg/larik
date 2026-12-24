@@ -78,6 +78,8 @@ public sealed class ThemeTests
         var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Georgia", "Segoe UI" };
         await Assert.That(Themes.Family("Source Serif 4", installed)).IsEqualTo("Georgia");
         await Assert.That(Themes.Family("Segoe UI", installed)).IsEqualTo("Segoe UI");
+        // Goo draws nothing for a letter that no named face has, so an Arabic face is always named.
+        await Assert.That(Themes.Families("Georgia", serif: true)).IsEqualTo("Georgia, Amiri, Segoe UI");
         Directory.Delete(folder, true);
     }
 
@@ -130,7 +132,7 @@ public sealed class ThemeTests
         foreach (var preset in Themes.Presets)
         {
             var colors = Look.Controls(Themes.Resolve(Appearance.Default with { Theme = preset.Name }, SystemLook.Unknown));
-            foreach (var surface in new[] { "canvas", "raised", "sunken", "panel", "hover", "pressed", "active", "selection" })
+            foreach (var surface in new[] { "canvas", "raised", "overlay", "field", "sunken", "panel", "hover", "pressed", "active", "selection" })
             {
                 await Assert.That(Themes.Contrast(colors["text"], colors[surface])).IsGreaterThanOrEqualTo(4.5)
                     .Because($"{preset.Name}: text on {surface}");

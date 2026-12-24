@@ -458,7 +458,7 @@ public sealed partial class Project : ICommitSource
                 // Details and the asset catalog are kept in the log and checkpoints.
                 case NodeDetailsChanged or AssetFolderAdded or AssetAdded or AssetDescribed or AssetRemoved or SourceSaved or SourceRemoved or SpellingSet:
                     break;
-                case ActionUndone or ActionRedone:
+                case ActionUndone or ActionRedone or ChangesApplied:
                     break;
                 // Threads are kept only in the log and checkpoints, apart from the text tables.
                 case ThreadOpened or ThreadReplied or ThreadResolved or ThreadAssigned or ThreadReattached:

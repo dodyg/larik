@@ -1,6 +1,7 @@
 /// Project undo of structural changes. The history is built from the committed events themselves, so
 /// it survives reopening, checkpoints and pruned payloads. An action can be reversed while nothing
-/// newer has changed the same title or place of the same item; other work does not block it.
+/// newer has changed the same title or place of the same item; other work does not block it. A group
+/// is reversed part by part from its last, and only as a whole.
 module internal Larik.Core.Undo
 
 open System
@@ -14,31 +15,29 @@ let private stamped (shared: Shared) (id: Guid) (change: Change) (stamp: Guid) =
     let node =
         match change with
         | Renamed _ -> { node with TitleStamp = stamp }
-        | Placed _ -> { node with PlaceStamp = stamp }
+        | Placed _
+        | Created _ -> { node with PlaceStamp = stamp }
         // Text is recognised by its digest, not by a stamp, and details by their values.
         | Restructured _
+        | Rewritten _
+        | Grouped _
         | Detailed _ -> node
 
     { shared with
         Nodes = shared.Nodes.Add(id, node) }
 
-let private push (before: Shared) (after: Shared) (operation: Guid) (name: string) (nodeId: Guid) (change: Change) =
+let private action (before: Shared) (operation: Guid) (name: string) (nodeId: Guid) (change: Change) =
     let previous =
         match change with
         | Renamed _ -> before.Nodes[nodeId].TitleStamp
         | Placed _ -> before.Nodes[nodeId].PlaceStamp
-        | Restructured _
-        | Detailed _ -> Guid.Empty
+        | _ -> Guid.Empty
 
-    let action =
-        { Id = operation
-          Name = name
-          NodeId = nodeId
-          Change = change
-          PreviousStamp = previous }
-
-    { stamped after nodeId change operation with
-        Done = action :: after.Done }
+    { Id = operation
+      Name = name
+      NodeId = nodeId
+      Change = change
+      PreviousStamp = previous }
 
 let private sideOf (shared: Shared) (id: Guid) =
     let node = shared.Nodes[id]
@@ -47,22 +46,24 @@ let private sideOf (shared: Shared) (id: Guid) =
       Position = node.Position
       Trashed = shared.Trashed.TryFind id }
 
-/// Notes what an ordinary event did. A purge forgets the actions on what it deleted.
-let record (before: Shared) (after: Shared) (operation: Guid) (event: ProjectEvent) =
+/// What an ordinary event did, if undo can take it back.
+let private describe (before: Shared) (after: Shared) (operation: Guid) (event: ProjectEvent) =
+    let action = action before operation
+
     let placed verb (id: Guid) =
         let name = verb + " " + quoted before.Nodes[id].Title
-        push before after operation name id (Placed(sideOf before id, sideOf after id))
+        Some(action name id (Placed(sideOf before id, sideOf after id)))
 
     match event with
     | :? NodeRenamed as renamed ->
         let name = "Rename " + quoted renamed.PreviousTitle + " to " + quoted renamed.Title
-        push before after operation name renamed.NodeId (Renamed(renamed.PreviousTitle, renamed.Title))
+        Some(action name renamed.NodeId (Renamed(renamed.PreviousTitle, renamed.Title)))
     | :? NodeMoved as moved -> placed "Move" moved.NodeId
     | :? NodeTrashed as trashed -> placed "Move to Trash" trashed.NodeId
     | :? NodeRestored as restored -> placed "Restore" restored.NodeId
     | :? NodeDetailsChanged as changed ->
         let name = "Change details of " + quoted before.Nodes[changed.NodeId].Title
-        push before after operation name changed.NodeId (Detailed(changed.Previous, changed.Details))
+        Some(action name changed.NodeId (Detailed(changed.Previous, changed.Details)))
     | :? DocumentSplit as split ->
         let join =
             { SecondId = split.NewNodeId
@@ -72,8 +73,7 @@ let record (before: Shared) (after: Shared) (operation: Guid) (event: ProjectEve
               First = split.Sha256
               Second = split.NewSha256 }
 
-        let name = "Split " + quoted before.Nodes[split.NodeId].Title
-        push before after operation name split.NodeId (Restructured join)
+        Some(action ("Split " + quoted before.Nodes[split.NodeId].Title) split.NodeId (Restructured join))
     | :? DocumentsMerged as merged ->
         let join =
             { SecondId = merged.SecondId
@@ -86,20 +86,60 @@ let record (before: Shared) (after: Shared) (operation: Guid) (event: ProjectEve
         let name =
             "Merge " + quoted before.Nodes[merged.SecondId].Title + " into " + quoted before.Nodes[merged.NodeId].Title
 
-        push before after operation name merged.NodeId (Restructured join)
+        Some(action name merged.NodeId (Restructured join))
+    | _ -> None
+
+/// A step of a group. Unlike on their own, a new item and a new text can be taken back here.
+let part (before: Shared) (after: Shared) (operation: Guid) (event: ProjectEvent) =
+    let rewritten (id: Guid) (replacements: TextReplacement list) =
+        let change = Rewritten(replacements, Structure.digest before id, Structure.digest after id)
+        Some(action before operation "Change text" id change)
+
+    match event with
+    | :? NodeCreated as created ->
+        Some(action before operation "Add" created.NodeId (Created(sideOf after created.NodeId)))
+    | :? BodyReplaced as replaced ->
+        rewritten replaced.NodeId [ TextReplacement(0, Structure.source before replaced.NodeId, replaced.Source) ]
+    | :? BodyEdited as edited -> rewritten edited.NodeId (List.ofSeq edited.Replacements)
+    | _ -> describe before after operation event
+
+let stampPart (shared: Shared) (part: HistoryAction) =
+    stamped shared part.NodeId part.Change part.Id
+
+let group (shared: Shared) (operation: Guid) (title: string) (parts: HistoryAction list) =
+    let whole =
+        { Id = operation
+          Name = title
+          NodeId = parts.Head.NodeId
+          Change = Grouped parts
+          PreviousStamp = Guid.Empty }
+
+    { shared with
+        Done = whole :: shared.Done }
+
+let rec private touches (gone: Set<Guid>) (action: HistoryAction) =
+    match action.Change with
+    | Restructured join when gone.Contains join.SecondId -> true
+    | Grouped parts -> List.exists (touches gone) parts
+    | _ -> gone.Contains action.NodeId
+
+/// Notes what an ordinary event did. A purge forgets the actions on what it deleted.
+let record (before: Shared) (after: Shared) (operation: Guid) (event: ProjectEvent) =
+    match event with
     | :? NodePurged as purged ->
         let gone = Set.ofSeq purged.Removed
 
-        let kept =
-            List.filter (fun action ->
-                match action.Change with
-                | Restructured join when gone.Contains join.SecondId -> false
-                | _ -> not (gone.Contains action.NodeId))
+        let kept = List.filter (touches gone >> not)
 
         { after with
             Done = kept after.Done
             Undone = kept after.Undone }
-    | _ -> after
+    | _ ->
+        match describe before after operation event with
+        | Some action ->
+            { stampPart after action with
+                Done = action :: after.Done }
+        | None -> after
 
 let find (shared: Shared) (redo: bool) (actionId: Guid) =
     (if redo then shared.Undone else shared.Done)
@@ -164,6 +204,43 @@ let compensation
 
         match action.Change with
         | Restructured join -> rejoin shared id join (join.JoinedAfter = redo) revision at
+        // The parts of a group are taken one at a time.
+        | Grouped _ -> Error Rejection.UnknownAction
+        | Rewritten(replacements, before, after) ->
+            let current, target = if redo then before, after else after, before
+
+            if Structure.digest shared id <> current then
+                Error Rejection.ChangedSince
+            elif Tree.isInTrash shared id then
+                Error Rejection.AlreadyInTrash
+            else
+                let steps =
+                    if redo then
+                        replacements
+                    else
+                        replacements
+                        |> List.rev
+                        |> List.map (fun step -> TextReplacement(step.Start, step.Inserted, step.Removed))
+
+                Ok(BodyEdited(id, revision, Array.ofList steps, target))
+        | Created side ->
+            // What was put into the new item since would go to Trash with it.
+            let untouched =
+                node.PlaceStamp = expected && Tree.childCount shared id = 0 && Structure.source shared id = ""
+
+            if not untouched then
+                Error Rejection.ChangedSince
+            elif redo then
+                let position = min side.Position (Tree.childCount shared side.ParentId)
+
+                match Tree.restore shared id side.ParentId position with
+                | Ok _ -> Ok(NodeRestored(id, shared.TrashId, node.Position, side.ParentId, position))
+                | Error _ -> Error Rejection.ParentMissing
+            else
+                Tree.trash shared id at
+                |> Result.map (fun next ->
+                    NodeTrashed(id, node.ParentId, node.Position, shared.TrashId, next.Nodes[id].Position, at)
+                    :> ProjectEvent)
         | Detailed(before, after) ->
             let current, target = if redo then before, after else after, before
 
@@ -207,10 +284,8 @@ let compensation
                     |> Result.map (fun _ ->
                         NodeMoved(id, node.ParentId, node.Position, target.ParentId, position) :> ProjectEvent)
 
-/// Moves the action between the lists once its compensation is applied.
-let settle (shared: Shared) (redo: bool) (action: HistoryAction) =
-    let without = List.filter (fun other -> other.Id <> action.Id)
-
+/// Puts the stamps and the Trash entry right after one action or part was compensated.
+let settlePart (shared: Shared) (redo: bool) (action: HistoryAction) =
     // Undoing a restore brings back the Trash entry as it was, not as of now.
     let shared =
         match action.Change with
@@ -219,8 +294,11 @@ let settle (shared: Shared) (redo: bool) (action: HistoryAction) =
                 Trashed = shared.Trashed.Add(action.NodeId, entry) }
         | _ -> shared
 
-    let shared =
-        stamped shared action.NodeId action.Change (if redo then action.Id else action.PreviousStamp)
+    stamped shared action.NodeId action.Change (if redo then action.Id else action.PreviousStamp)
+
+/// Moves the action between the lists once all of it is compensated.
+let settle (shared: Shared) (redo: bool) (action: HistoryAction) =
+    let without = List.filter (fun other -> other.Id <> action.Id)
 
     if redo then
         { shared with

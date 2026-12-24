@@ -1,6 +1,7 @@
 using Goo;
 using Larik.Contracts;
 using Larik.Editor;
+using Larik.Markdown;
 
 namespace Larik.Desktop;
 
@@ -26,6 +27,8 @@ internal sealed class Desk
     public Desk(Workspace workspace, IPicker picker)
     {
         (Workspace, Picker) = (workspace, picker);
+        Folds = new(() => Changed?.Invoke());
+        Actions = new(this);
         Selected = workspace.LastDocument;
         Refresh();
     }
@@ -46,6 +49,16 @@ internal sealed class Desk
 
     public EditorPane? Right { get; private set; }
 
+    /// <summary>The pane last written in. Commands on the text go there.</summary>
+    public EditorPane? Pane => inRight && Right?.Handle.IsMounted == true ? Right : Left;
+
+    /// <summary>Whether the newest change was to text rather than to the project, which is what undo takes back first.</summary>
+    public bool TextIsNewest { get; private set; }
+
+    private bool inRight;
+    private EditorBuffer? watched;
+    private Guid? newestAction;
+
     public Inspector? Inspector { get; private set; }
 
     /// <summary>Why the last action did nothing, or what it did.</summary>
@@ -61,6 +74,12 @@ internal sealed class Desk
     /// <summary>Folders whose title the next export leaves out, and documents whose title it adds.</summary>
     public HashSet<Guid> Retitled { get; } = [];
 
+    /// <summary>Which groups of the side column are open.</summary>
+    public Folds Folds { get; }
+
+    /// <summary>What modules add to the menus, and the proposal waiting for an answer.</summary>
+    public ModuleActions Actions { get; }
+
     /// <summary>What a view holds open for this project, released when it closes.</summary>
     public List<IDisposable> Owned { get; } = [];
 
@@ -70,6 +89,41 @@ internal sealed class Desk
         Message = "";
         Refresh();
     }
+
+    public void Use(EditorPane pane) => inRight = ReferenceEquals(pane, Right);
+
+    /// <summary>Formats the selection of the pane last written in, or says why it cannot.</summary>
+    public bool Format(FormatKind kind)
+    {
+        if (Pane is not { } pane)
+        {
+            Say("Open a document first.");
+            return false;
+        }
+
+        if (pane.Controller.Composition is not null)
+        {
+            Say("Finish the word being composed first.");
+            return false;
+        }
+
+        var text = pane.Buffer.Text;
+        var (start, end) = pane.Range;
+        var edit = Formatting.Edit(text, start, end - start, kind);
+        if (!Metadata.Kept(text, string.Concat(text.AsSpan(0, edit.Start), edit.Inserted, text.AsSpan(edit.Start + edit.Length))))
+        {
+            Say("Not formatted: that would change or detach private metadata.");
+            return false;
+        }
+
+        pane.Buffer.Patch(edit.Start, edit.Length, edit.Inserted);
+        pane.Controller.Selection = new(
+            new Goo.TextPosition(edit.SelectionStart), new Goo.TextPosition(edit.SelectionStart + edit.SelectionLength));
+        Say("");
+        return true;
+    }
+
+    private void Typed() => TextIsNewest = true;
 
     public void Say(string message)
     {
@@ -110,6 +164,11 @@ internal sealed class Desk
     public void Refresh()
     {
         var nodes = Workspace.Nodes;
+        if (Workspace.Undoable.FirstOrDefault()?.ActionId is var newest && newest != newestAction)
+        {
+            (newestAction, TextIsNewest) = (newest, false);
+        }
+
         bool IsDocument(Guid? id) => id is { } known && nodes.Any(n => n.NodeId == known && n.Kind == NodeKinds.Document);
 
         var next = IsDocument(Selected) ? Selected
@@ -128,12 +187,33 @@ internal sealed class Desk
                 Inspector = new Inspector(Workspace, found, title);
             }
 
+            Inspector.BinderTitle = title;
+
             Left = Workspace.Show(0, found);
             Right = Workspace.Show(1, found);
         }
         else
         {
             (Left, Right, Inspector) = (null, null, null);
+        }
+
+        if (watched != Left?.Buffer)
+        {
+            if (watched is not null)
+            {
+                watched.Changed -= Typed;
+            }
+
+            watched = Left?.Buffer;
+            if (watched is not null)
+            {
+                watched.Changed += Typed;
+            }
+        }
+
+        if (next is { } arrived && Document != arrived)
+        {
+            Workspace.TellSelected(arrived);
         }
 
         Document = next;
@@ -153,6 +233,9 @@ internal sealed class Desk
         Rejection.ParentNotWritable => "Nothing can be put there.",
         Rejection.InvalidText => "That text cannot be used. A title is one short line and not empty.",
         Rejection.StaleRevision or Rejection.StaleVersion => "The text changed or could not be saved. Try again.",
+        Rejection.LinksWouldBreak => "A link points to a place in it, and that link would break.",
+        Rejection.MetadataWouldMove => "That would expose, change or detach private metadata.",
+        Rejection.ChangedSince => "Part of it changed since. Nothing was altered.",
         _ => $"Not done: {rejection}.",
     };
 }

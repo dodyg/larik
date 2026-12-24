@@ -150,14 +150,17 @@ internal sealed class EditableView(Desk desk)
         }
     }
 
-    public Blob Section()
+    public IEnumerable<Blob> Items()
     {
         var items = new List<Blob>
         {
-            Kit.Line(Kit.Press(desk, "Preview", PreviewAsync), Kit.Press(desk, "Import bundle…", ImportAsync)),
+            Kit.Line(Kit.Press(desk, "Show the files", PreviewAsync), Kit.Press(desk, "Import a copy…", ImportAsync, Goo.Widgets.ButtonVariant.Ghost)),
         };
-        items.AddRange(EditableFields.All.Select(field => Kit.Line(Kit.Press(
-            desk, Fields.Contains(field) ? $"With {field}" : $"Without {field}", () => ToggleAsync(field)))));
+        items.AddRange(EditableFields.All.Select(field => (Blob)new Goo.Widgets.Checkbox(
+            Fields.Contains(field), on => { _ = Kit.Run(desk, () => ToggleAsync(field)); }, $"With {field}")
+        {
+            Density = Goo.Widgets.Density.Compact,
+        }));
         if (Preview is { } preview)
         {
             items.AddRange(preview.Diagnostics.Select(d => Kit.Muted(d.Message)));
@@ -168,6 +171,6 @@ internal sealed class EditableView(Desk desk)
             }
         }
 
-        return Kit.Section("Editable copy", "Markdown files that can be imported again.", items);
+        return [Kit.Muted("Markdown files that can be imported again."), .. items];
     }
 }

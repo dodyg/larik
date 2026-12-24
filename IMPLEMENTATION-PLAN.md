@@ -59,6 +59,7 @@ Added at the owner's request so that what O01–O11 built can be used from the w
 - [ ] U02 (U01) Desktop/Commands.cs. Expose undo and redo, Markdown export with exclusions, backup, save a copy and archive restore. Show save state and failures. Verify each against a disposable project, confirm before replacing a file and report a blocked action instead of doing nothing.
 - [ ] U03 (U02) Desktop/Revise.cs. Expose split and merge, review threads, synopsis, status, target and inclusion editing, folder cards, named drafts, preview, compare and restore. Verify unchanged Markdown outside the chosen change, private threads absent from export and keyboard-only use.
 - [ ] U04 (U03) Desktop/Library.cs. Expose the Assets view with picker, drop and paste, placement editing and usage, project search and in-document replace, link picker and backlinks, and module enable and disable. Verify invalid input leaves nothing behind, results open the right match among duplicate titles and nothing is fetched.
+- [ ] U05 (U04) Editor/Formatting.cs and Desktop/FormatBar.cs. Format Markdown from a bar, shortcuts and a right-click menu. Add metadata fields through a form, rename by right click and undo the newest change of either kind. Verify exact source outside the chosen edit, private metadata left alone and no pause in a long document.
 
 ## Publication and public release
 
@@ -225,3 +226,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • R10 • [evidence](evidence/R10/result.md) • not signed off. Health check, repair into a new copy and independent verifier. R10 3/3 and related tests pass.
 - 2026-12-24 • R11 • [evidence](evidence/R11/result.md) • not signed off. Sleep handling, one window per project, signed updates and rollback, installer scripts, history controls. R11 3/3 pass. No signing certificate or publisher key.
 - 2026-12-24 • R12 • [evidence](evidence/R12/result.md) • not signed off. Scenario tests, invariant register and a release gate. Release blocked: 99 items, including scenario 6, clean targets, fixtures, soak and accessibility runs.
+- 2026-12-24 • U05 • [evidence](evidence/U05/result.md) • not signed off. Formatting, metadata form, right-click menus and one undo. U05 41/41 and related tests pass. Not operated by a person.

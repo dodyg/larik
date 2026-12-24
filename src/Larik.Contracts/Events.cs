@@ -32,6 +32,7 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(SourceSaved), "sourceSaved")]
 [JsonDerivedType(typeof(SourceRemoved), "sourceRemoved")]
 [JsonDerivedType(typeof(SpellingSet), "spellingSet")]
+[JsonDerivedType(typeof(ChangesApplied), "changesApplied")]
 public abstract record ProjectEvent;
 
 public sealed record ProjectCreated(string Name, Guid ManuscriptId, Guid ResearchId, Guid TrashId) : ProjectEvent;
@@ -140,3 +141,6 @@ public sealed record SourceSaved(BibliographySource Source) : ProjectEvent;
 public sealed record SourceRemoved(Guid SourceId) : ProjectEvent;
 
 public sealed record SpellingSet(SpellingSettings Settings) : ProjectEvent;
+
+/// <summary>Opens a batch whose other events were accepted together and are undone together.</summary>
+public sealed record ChangesApplied(string Title) : ProjectEvent;

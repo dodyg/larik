@@ -102,7 +102,7 @@ internal sealed class ImportView(Desk desk)
         desk.Report(Rejection.None, $"Imported {documents} documents. {string.Join(" ", added.Problems.Take(5))}");
     }
 
-    public Blob Section()
+    public IEnumerable<Blob> Items()
     {
         var items = new List<Blob>
         {
@@ -139,6 +139,6 @@ internal sealed class ImportView(Desk desk)
                 Kit.Press(desk, "Import", ApplyAsync, Goo.Widgets.ButtonVariant.Primary), Kit.Press(desk, "Cancel", Cancel)));
         }
 
-        return Kit.Section("Import Markdown", "A file or a folder, added to the end of Manuscript.", items);
+        return [Kit.Muted("A file or a folder, added to the end of Manuscript."), .. items];
     }
 }

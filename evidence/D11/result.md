@@ -6,4 +6,6 @@ Date: 2026-12-24. Built on D10. Windows 11 ARM64. Synthetic data. Started at the
 
 Run: the 10 D11 test cases: conflicting shortcut, failed and hanging activation, incompatible IDs and versions, safe mode, slow and throwing listeners, disable, and data surviving a restore without its module. Not run: the rest of the suite, full checks, native builds, CI.
 
+Later the same day the window came to use the host; see O11. As of D11 itself:
+
 Limits: nothing in the window or `Workspace` uses the host yet, and there is no bundled module, palette or menu. Extension data is written directly, not as operations in the log, so replay does not rebuild it and revisions do not capture it, which is short of architecture section 5. The `extension_state` table is made on first write and is not in `schema/v1.sql`. Listeners and commands run in process; a command that never returns is not stopped.
