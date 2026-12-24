@@ -1,0 +1,160 @@
+# Larik implementation plan
+
+Status at intake • documentation only. Start at P01. No runtime, dependency compatibility, proof or timing result is established.
+
+Read [AGENTS.md](AGENTS.md), [requirements](long-form-writing-requirements.md) §§1–6, [architecture](long-form-writing-architecture.md) §§1–8 and the [format](larik-project-format.md), [dialect](larik-markdown-spec.md), [invariants](larik-domain-invariants.md) and [validation](larik-validation-strategy.md) contracts. Use §7 of the requirements only for separately authorized later work. Product acceptance controls scope, specialist contracts supply mechanics. Record conflicts and stop affected work for a decision.
+
+## Execution contract
+
+Each row names its immediate prerequisite, proposed module/file under src/Larik.* and an observable test. Execute in order within each chain. For every linked requirement below, turn the **entire acceptance cell** into a separate failing case in tests/Larik.Tests/<task>/, then implement one behavior at a time. Use manual scripts under evidence/<task>/ for physical input and machine checks. Keep the ID in test names and reports. Re-run earlier cases with each new consumer. Early tasks can use fixtures for downstream inputs, but cannot sign off downstream integration. The release gate repeats every launch case end to end.
+
+Run the guide commands after each change once available. Attach a redacted evidence/<task>/result.md with commit/build, platform, versions, input seed and hashes, commands, expected vs observed, test counts, failures and next consumer. On failure preserve a minimized synthetic reproduction, keep the box open and block dependents. No skipped, unavailable, timed-out or unreviewed result counts. Update the handoff at the end of this file. Paths are planning choices. Confirm actual package APIs against pinned source and compiling probes.
+
+## P0 • feasibility only
+
+- [ ] P01 (start) Run `git status --short --branch`, `dotnet --info`, `dotnet --list-sdks` and `Get-Command cl.exe,link.exe` in a Windows native tools shell on each target. Record Windows build, SDK, Windows SDK, C++ target tools and proposed reference hardware in evidence/P01/result.md. Inventory architecture dependencies, versions, licenses and availability. Record draft decisions on segmentation and citation style. If .NET 11 or native tools are missing, list exact gaps and provision an approved runner before proceeding.
+- [ ] P02 (P01) Pin verified SDK in global.json and candidate versions centrally in Directory.Packages.props. Create Larik.slnx, Contracts, Core, Desktop and test projects per guide. Add both native publish jobs to CI. Pass a fixed create command through generated JSON, the F# decision and apply functions, a temporary committed store and event replay. Compare IDs, order and canonical state on clean offline targets. Reject stale base without increment. Capture binary sizes, allocations and every trim/AOT warning.
+- [ ] P03 (P02) In tests/Larik.Tests and tests/Proofs verify TUnit discovery with a deliberate failure, FsCheck shrink and seed replay, and DotNetProve on a supported predicate and false variant. Demonstrate CI rejects missing reports. Restore passing fixtures and inspect shipping files for development dependencies. Record actual runner commands in guide.
+- [ ] P04 (P03) Prototype Editor, Desktop and Reactive. Pin Goo pair and R3 1.3.1 candidate. Share one buffer across two panes, switch fonts and themes, cancel background styling and dispose subscriptions on close. Exercise 1k, 20k and 100k words styled and plain with simulated saves. Measure typing, scrolling, paste and allocations. Test clipboard, Arabic bidi, IME, keyboard, screen reader, undo after eviction and late dispatch. Stop on input loss.
+- [ ] P05 (P04) Prototype Storage and Search on disposable projects. Race two writers, kill migration and commit at each intent phase, replay old events, drop and rebuild LeanCorpus, restore a verified archive independently. Compare source bytes and receipts against uninterrupted control.
+- [ ] P06 (P05) Prototype Markdown and Publishing with pinned CommonMark cases, Markdig, bounded VYaml, Mermaider, rasterizer and Open XML. Compare source, diagnostics, rendered pixels and normalized DOCX parts on both targets. Reject ambiguous private input. Test offline CSL-JSON round trip, licensed pinned author–date style, duplicate authors, missing dates, mixed scripts, locators, ordering and native footnotes. Reject silent loss.
+- [ ] P07 (P06) Rebuild combined probe and rerun all six validation gates on both native machines. Attach license inventory and reviewed warning dispositions. Record accepted processor/style, segmentation examples including hyphens, contractions and unspaced scripts, hardware and fixture baselines. Resolve failures by isolating the adapter and repeating affected gates. Require reviewed decisions before adopting dependencies or expanding shell.
+
+## Durable offline slice
+
+- [ ] D01 (P07) Contracts/Events.cs and Core/Decisions.fs. Define versioned envelopes per architecture §4 with caller-supplied IDs and time. Separate decision from deterministic apply. Create roots, folders and bodies, reject invalid permissions, stale versions and exhausted counters. Compare unchanged preimages and sequence (I01).
+- [ ] D02 (D01) Storage/Intents.cs. Before file changes persist ID, phase, relative paths and digests under exclusive lock, using parent for creation and upgrade. Stage, verify, install, commit receipt, acknowledge and clean owned temporaries. Inject each format crash point. Resume by receipt, preserve ambiguous copies and defer deletion until pins clear.
+- [ ] D03 (D02) Storage/Open.cs and schema/v1.sql. Validate location and lock before recovery. Cross-check manifest, features, UUID and versions with SQLite. Preserve optional fields, reject unsupported writes and offer only understood read-only views. Create template fixtures and LarikSourceV1. Upgrade a verified copy, reopen before swap and test rollback.
+- [ ] D04 (D03) Storage/Writer.cs. Serialize expected-version writes with WAL and synchronous FULL. Atomically commit source, generation, revisions, batch, receipt and pending index work. Enforce unique operation and project/replica sequence. Notify after commit. Kill before and after commit and verify all or none.
+- [ ] D05 (D04) Core/Replay.fs and Storage/Checkpoints.cs. Start full, apply sequential UTF-16 replacements at grapheme boundaries against exact bases or store smaller full replacements. Byte-check digest matches. Replay committed order without handlers. Skip identical duplicates, stop before conflict, gap, unknown payload or missing dependency. Compare complete state (I04). Exercise 1,000 batches or 64 MiB, two verified checkpoints and 30-day undo floor. Replay oldest before pruning and retain all dependencies and receipts.
+- [ ] D06 (D05) Application/SaveCoordinator.cs and Reactive/Timers.cs. Track generation per dirty buffer. Flush after 750 ms idle or two seconds from first dirty edit, immediately on switch/close. Coalesce without crossing structural barriers. Fake-clock continuous input and late acknowledgements (I05). On full disk retain edits, show failure and offer retry/copy. Never close silently.
+- [ ] D07 (D06) Desktop/Workspace.cs and Editor/Buffers.cs. Wire templates, open and close, wrapped raw editing, two independent selections and remembered positions. Share typing undo per document across eviction, clear redo on edit and explain invalidation on replacement/close. Verify exact pasted bytes after reopen and second writer refusal.
+- [ ] D08 (D07) Storage/Archives.cs. Flush and pin consistent SQLite backup and retained originals. Stage inventory and check paths, collisions, links, expansion, hashes and integrity before extraction. Rotate seven successful changed-day backups separately from manual copies. Test failed rotation. Restore disconnected under fresh replica, duplicate under new project and baseline. Strip queued actions (I13).
+- [ ] D09 (D08) Markdown/Parser.cs. Implement dialect precedence over original UTF-8 with UTF-16 span map. Bound YAML, protect code, escape HTML, keep queries inert. Diagnose malformed private regions and unknown syntax. Fuzz truncated blocks, BOM, CRLF and link collisions. Block ambiguous disclosure (I12).
+- [ ] D10 (D09) Core/Compile.fs and Publishing/Markdown.cs. Traverse binder depth first with inherited exclusion. Project eligible bodies only through private-span filter before joining with blank lines. Stage UTF-8, confirm replacement and recover failed swaps. Test empty selection, locked output and private sentinels (I08).
+- [ ] D11 (D10) Plugin.Abstractions and Plugin.Hosting. Register static compatible modules into scoped command/event registries. Dispose on failure and disable optional modules in safe mode. Persist namespaced data separately from preferences. Test collisions, slow listeners, failed activation and restore without module.
+- [ ] D12 (D11) Integrations.Abstractions and Application/Assignments.cs. Use implicit personal workspace and separate local catalog for briefs. Link by connection and external ID, allow local self-assignment. Test two desks, retries, absent catalog and inactive restored links with memory provider.
+- [ ] D13 (D12) RemoteContent/Mapping.cs. Model versioned capabilities, source representation and independent site mappings. Simulate read-only and writable sites. Deny unsupported commands and verify zero writes on save, replay, restore, review or hostile metadata.
+- [ ] D14 (D13) Run offline create → type continuously → switch → kill → reopen → export → restore on second machine. Compare exact acknowledged generations, maximum five seconds recent loss under normal storage, lock behavior and zero traffic. Stop before more views if any discrepancy.
+
+## Organize and revise
+
+- [ ] O01 (D14) Core/Tree.fs. Validate parent, area and sibling order by ID. Move subtrees atomically. Trash with original location, prompt for missing parent, require confirmation and dependency scan before permanent purge and clean baseline. Generate duplicate-title moves and cycles (I02).
+- [ ] O02 (O01) Core/Undo.fs. Record named inverse batches with preimages, pins and version checks. Append compensation and invalidate incompatible typing history. Reopen and undo a move after unrelated edits. Compare on stale redo without partial effects (I06). Exclude purge and external sends.
+- [ ] O03 (O02) Markdown/Metadata.cs and Desktop/Inspector.cs. Apply exact next-paragraph directive rules and frontmatter precedence. Reject aliases, duplicate keys and unsafe structures. Patch only verified spans and reparse against base. Show fallback on key removal. Test mixed-script comments, detached directives and stale patches.
+- [ ] O04 (O03) Core/Structure.fs. Split at valid boundary and merge adjacent siblings with preview and retained originals. Carry paragraph directives, link anchors and offset maps in batch. Block ambiguous remaps. Generate exact split/rejoin tests including CRLF and emphasis (I03).
+- [ ] O05 (O04) Core/Review.fs. Store private threads separately. Transform half-open grapheme-aligned UTF-16 ranges through committed mappings. Detach crossing or lost targets. Reattach only unique exact context or explicit action. Replay and restore repeated passages and check no disclosure.
+- [ ] O06 (O05) Markdown/Counts.cs and Desktop/Outline.cs. Apply reviewed segmentation to visible prose. Track footnotes and captions separately (I09). Bind cards, inspector, tree and outline to one ordered model. Verify keyboard/drag moves and exclusion update totals without changing descendant flags.
+- [ ] O07 (O06) Assets/Import.cs. Validate supported types and safe SVG, decode off UI thread, hash and compare bytes, install by intent. Build tagged catalog and disposable previews. Simulate invalid paste and interrupted duplicate import.
+- [ ] O08 (O07) Assets/Usage.cs. Parse stable placements and independent captions. Scan live, Trash, history and pins before deletion. Test shared and unused originals across archive recovery and every crash phase (I07). Require digest match for relink.
+- [ ] O09 (O08) Search/Index.cs. Consume pending committed work into external LeanCorpus cache with field scope and source offsets. Invalidate stale queries immediately, debounce 200 ms and switch to latest. Test duplicate paragraphs, asset metadata, private notes, diacritics and index rebuild. Route current-document replace through undo.
+- [ ] O10 (O09) Application/Links.cs and Desktop/Compare.cs. Build ID picker and backlink cache. Test duplicate titles through rename, split, Trash and restore. Pin named revisions and auto-snapshot before restore. Diff words, paragraphs and metadata. Apply selected changes as one checked inverse-capable batch.
+- [ ] O11 (O10) Desktop/Modules.cs. Exercise reading-time and custom view modules. Disable and reopen as editable Markdown, preserve unknown state and cancel staged import. Feed sample exporter only authorized projection. Stop on missing privacy-sensitive syntax support.
+
+## Publication and public release
+
+- [ ] R01 (O11) Application/Import.cs. Stage files and nested folders, preview order and missing links, require consent outside root, rewrite only validated local image destinations. Commit once. Test cancel, crash, remote links and explicit reimport.
+- [ ] R02 (R01) Publishing/References.cs. Manage offline CSL-JSON sources and insertion. Resolve local footnotes before combining, reject ambiguous citation keys and deduplicate included references by identity. Check reordered multilingual chapters against approved style (I10).
+- [ ] R03 (R02) Markdown/Diagrams.cs. Render Mermaid locally from versioned fenced blocks, discard stale results and show block errors. Test invalid diagram during typing, unchanged Markdown and disposable preview.
+- [ ] R04 (R03) Publishing/Plan.cs. Freeze preview order and heading options. Resolve approved links to anchors or bookmarks, warn and offer labels for excluded targets. Preflight included images only. Stage companion assets and captions. Preserve previous output on missing bytes. Verify moved bundle offline.
+- [ ] R05 (R04) Publishing/Word.cs. Register DOCX exporter. Map supported blocks and runs to native editable parts, footnotes, bibliography, embedded figures and rendered diagrams. Open in Word and compare normalized parts and relationship targets. Scan metadata, media and all alternate outputs for markers.
+- [ ] R06 (R05) Publishing/Editable.cs. Preview selected fields and write deterministic relative files, original tokens and scoped sidecar. Import into empty project. Compare ID-remapped structure, prose, links, fields, references and bytes. Repeat publication and archive profile isolation tests.
+- [ ] R07 (R06) Desktop/Themes.cs. Apply architecture preset table and licensed fonts, Follow Windows and contrast override. Keep overrides and independent reading/writing profiles local. Test preview cancel, fallback and layout restoration under focus, typewriter and paragraph dimming.
+- [ ] R08 (R07) Desktop/Reader.cs and Editor/Spelling.cs. Map continuous included text to source positions without edits. Select offline dictionaries by paragraph, document then project. Skip nonprose. Verify return across scenes, ignored words, unavailable languages and undo correction.
+- [ ] R09 (R08) Desktop/Navigation.cs and resources. Integrate shortcut conflicts, palette, headings, tabs and history. Separate locale from text language. Exercise keyboard-only RTL, screen reader, IME and 200% reflow.
+- [ ] R10 (R09) tools/Verifier and Storage/Health.cs. Publish schema and migration fixtures. Inspect verified snapshot via LarikSourceV1 independently. Check versions, journal continuity, references and digests. Rebuild caches without revision change (I11). Report missing records and repair only into new copy.
+- [ ] R11 (R10) Desktop/Lifecycle.cs and installer/. Test first launch, multiple projects, sleep, shutdown, cancellation, disk exhaustion, signed update rejection, rollback and uninstall retaining projects. Inspect logs, temporary files, link prompts, history clearing and opt-in report preview. Display protection unavailable until S03.
+- [ ] R12 (R11) tests/Release. Run all launch matrix cases and PRD §6 scenarios 1–7 on both clean targets. Attach I01–I13 register with symbols, domains, bounds, assumptions and results. Run nightly fault matrix and all eight validation fixtures including eight-hour soak, energy, growth and all-theme screenshots. Separate 30 cold and warm trials. Novel p95 must be below 3 s open, 250 ms switch, 1 s search and 50 ms key-to-visible during save. Investigate regressions above 10% without automatic rebasing. Block release on missing evidence, corruption, saved loss, privacy leaks or unexpected traffic.
+
+## Optional solo protection • separate enablement decision
+
+- [ ] S01 (R12) Protection/ design record. Obtain independent review of provider, envelope, authenticated identity, device and offline recovery profiles per architecture. Document residual exposure and test recovery before conversion. Stop without approval or supported native provider.
+- [ ] S02 (S01) Protection/Storage.cs. Use reviewed library and opaque required feature. Encrypt before persistence, migrate verified copy by intent. Test failed authentication and interrupted conversion. Scan database, WAL, backups, caches, history and staging for plaintext.
+- [ ] S03 (S02) Desktop/Lock.cs. Cancel generations and mask views on timeout/manual lock. Seal dirty changes or keep encrypted pending recovery on failure. Deny external surfaces. Require independent offline recovery drill and review before enablement.
+
+## Deferred • each branch needs separate authorization
+
+- [ ] L01 (R12) Scripting.Hosting and Worker. Verify restricted process and fresh Jint isolation before granting scoped access. Preview exact changes and commit checked batches. Kill runaway runs and deny indirect writes without grants.
+- [ ] L02 (L01) Scripting.Editor and Core/Query.fs. Add workspace and bounded read-only research queries. Cancel stale runs and verify no generated results enter source or publication.
+- [ ] L03 (R12) Protocol, Sync and Server. Compare identical serialized desktop and WASM fixtures. Exercise opt-in SharpFlare staging, role revocation, reconnect receipts and resumable digest checks. Require convergence and preserved conflicts before shared editing.
+- [ ] L04 (L03) Core/Review.fs phase 2. Add threads, suggestions and dashboard. Test stale acceptance, one reversible change and unchanged rejected text.
+- [ ] L05 (L04) Server/Reviews phase 3. Freeze guest scopes and test expiry, revocation and no surrounding context.
+- [ ] L06 (L05) Application/Reviews phase 4. Track decisions and deduplicated in-app deadlines. Test outdated rounds and revoked recipients.
+- [ ] L07 (L06) Core/Templates.fs phase 5. Snapshot checklist versions and prove template edits leave active reviews intact.
+- [ ] L08 (R12) Integrations/Desk. Pilot inbox and commissioned work against existing desks. Test tenant isolation, idempotent linking and offline cancellation preserving draft.
+- [ ] L09 (L08) Integrations/Delivery. Freeze submissions, verify signed callbacks and reconcile lost acknowledgements before retry. Reject changed authorization.
+- [ ] L10 (R12) RemoteContent phase 2. Pilot direct CMS without desk or sync. Queue explicit revisions and media receipts. Interrupt transfer and reconcile uncertain results. Disable draft writes that publish.
+- [ ] L11 (L10) RemoteContent phase 3. Compare both revisions and test conditional conflicts and preview without publication.
+- [ ] L12 (L11) RemoteContent phase 4. Recheck permission and exact human confirmation per live action. Test stale and repeated schedules with time zones.
+- [ ] L13 (L12) RemoteContent phase 5. Discover typed schema and preserve unknown fields. Block incompatible drift.
+- [ ] L14 (L09, L12) Integrations/Connectors. Deliver selected assets and frozen approved revisions once. Test approval alone produces no send.
+- [ ] L15 (R12) Application/Approval.cs. Enforce origin across all mutation and export routes. Bind one-use human consent to exact diff, scope and bases. Test indirect, stale, altered, expired and replayed requests before enabling any model.
+- [ ] L16 (L15) AI/Research.cs. Preview disclosure and support read-only evidence-linked chat and findings. Test cancellation, contradictory notes, no fallback and unchanged history.
+- [ ] L17 (L16) AI/Connectors.cs. Scope read-only MCP and discard late responses on revocation. Evaluate optional classification separately. Verify estimates grant no authority.
+
+## Verification index
+
+The source contains 131 distinct IDs. Each ID links to the exact test oracle in the requirements. Task ownership is primary. R12 repeats all D, O, R and P checks. S and L checks gate only their respective features.
+
+| Task | Required cases |
+| --- | --- |
+| D07 | [ORG-01](long-form-writing-requirements.md#L44) · [WRT-01](long-form-writing-requirements.md#L54) · [WRT-02](long-form-writing-requirements.md#L55) · [WRT-04](long-form-writing-requirements.md#L57) |
+| O01 | [ORG-02](long-form-writing-requirements.md#L45) · [ORG-03](long-form-writing-requirements.md#L46) |
+| O06 | [ORG-04](long-form-writing-requirements.md#L47) · [ORG-05](long-form-writing-requirements.md#L48) · [WRT-06](long-form-writing-requirements.md#L59) |
+| O04 | [WRT-03](long-form-writing-requirements.md#L56) · [MET-03](long-form-writing-requirements.md#L184) |
+| R07 | [WRT-05](long-form-writing-requirements.md#L58) · [THM-01](long-form-writing-requirements.md#L201) · [THM-02](long-form-writing-requirements.md#L202) · [THM-03](long-form-writing-requirements.md#L203) · [THM-04](long-form-writing-requirements.md#L204) · [AUT-01](long-form-writing-requirements.md#L253) |
+| O10 | [WRT-07](long-form-writing-requirements.md#L60) · [AUT-04](long-form-writing-requirements.md#L256) · [AUT-05](long-form-writing-requirements.md#L257) |
+| O09 | [RES-01](long-form-writing-requirements.md#L66) · [RES-02](long-form-writing-requirements.md#L67) · [RES-03](long-form-writing-requirements.md#L68) · [MET-04](long-form-writing-requirements.md#L185) |
+| R02 | [RES-04](long-form-writing-requirements.md#L69) · [RES-05](long-form-writing-requirements.md#L70) · [RES-06](long-form-writing-requirements.md#L71) · [FND-06](long-form-writing-requirements.md#L245) |
+| R01 | [IMP-01](long-form-writing-requirements.md#L77) · [IMP-02](long-form-writing-requirements.md#L78) |
+| R04 | [PUB-01](long-form-writing-requirements.md#L83) · [AST-05](long-form-writing-requirements.md#L107) · [AST-06](long-form-writing-requirements.md#L108) |
+| R05 | [PUB-02](long-form-writing-requirements.md#L84) · [PUB-03](long-form-writing-requirements.md#L85) · [DIA-03](long-form-writing-requirements.md#L118) |
+| D10 | [PUB-04](long-form-writing-requirements.md#L86) |
+| D06 | [DAT-01](long-form-writing-requirements.md#L92) |
+| D14 | [DAT-02](long-form-writing-requirements.md#L93) |
+| D08 | [DAT-03](long-form-writing-requirements.md#L94) · [DAT-04](long-form-writing-requirements.md#L95) · [FND-01](long-form-writing-requirements.md#L240) |
+| O07 | [AST-01](long-form-writing-requirements.md#L103) · [AST-02](long-form-writing-requirements.md#L104) |
+| O08 | [AST-03](long-form-writing-requirements.md#L105) · [AST-04](long-form-writing-requirements.md#L106) · [AST-07](long-form-writing-requirements.md#L109) |
+| R03 | [DIA-01](long-form-writing-requirements.md#L116) · [DIA-02](long-form-writing-requirements.md#L117) |
+| D11 | [EXT-01](long-form-writing-requirements.md#L126) · [EXT-05](long-form-writing-requirements.md#L130) · [EXT-06](long-form-writing-requirements.md#L131) |
+| O11 | [EXT-02](long-form-writing-requirements.md#L127) · [EXT-03](long-form-writing-requirements.md#L128) · [EXT-04](long-form-writing-requirements.md#L129) |
+| D01 | [LOG-01](long-form-writing-requirements.md#L140) |
+| D04 | [LOG-02](long-form-writing-requirements.md#L141) |
+| D05 | [LOG-03](long-form-writing-requirements.md#L142) · [FND-03](long-form-writing-requirements.md#L242) |
+| O05 | [REV-01](long-form-writing-requirements.md#L149) · [REV-02](long-form-writing-requirements.md#L150) · [REV-03](long-form-writing-requirements.md#L151) |
+| D12 | [ASN-01](long-form-writing-requirements.md#L160) · [ASN-02](long-form-writing-requirements.md#L161) · [ASN-03](long-form-writing-requirements.md#L162) |
+| O03 | [MET-01](long-form-writing-requirements.md#L182) · [MET-02](long-form-writing-requirements.md#L183) · [MET-05](long-form-writing-requirements.md#L186) |
+| R09 | [THM-05](long-form-writing-requirements.md#L205) · [AUT-06](long-form-writing-requirements.md#L258) · [AUT-09](long-form-writing-requirements.md#L261) |
+| D13 | [CMS-01](long-form-writing-requirements.md#L214) · [CMS-02](long-form-writing-requirements.md#L215) · [CMS-03](long-form-writing-requirements.md#L216) |
+| S02 | [SEC-01](long-form-writing-requirements.md#L225) · [SEC-03](long-form-writing-requirements.md#L227) |
+| S01 | [SEC-02](long-form-writing-requirements.md#L226) · [SEC-07](long-form-writing-requirements.md#L231) |
+| S03 | [SEC-04](long-form-writing-requirements.md#L228) · [SEC-05](long-form-writing-requirements.md#L229) · [SEC-06](long-form-writing-requirements.md#L230) |
+| D02 | [FND-02](long-form-writing-requirements.md#L241) |
+| O02 | [FND-04](long-form-writing-requirements.md#L243) |
+| R06 | [FND-05](long-form-writing-requirements.md#L244) |
+| R11 | [FND-07](long-form-writing-requirements.md#L246) · [AUT-08](long-form-writing-requirements.md#L260) |
+| P07 | [FND-08](long-form-writing-requirements.md#L247) |
+| R08 | [AUT-02](long-form-writing-requirements.md#L254) · [AUT-03](long-form-writing-requirements.md#L255) |
+| R10 | [AUT-07](long-form-writing-requirements.md#L259) |
+| R12 | [AUT-10](long-form-writing-requirements.md#L262) |
+| L01 | [SCR-01](long-form-writing-requirements.md#L319) · [SCR-02](long-form-writing-requirements.md#L320) · [SCR-03](long-form-writing-requirements.md#L321) · [SCR-04](long-form-writing-requirements.md#L322) · [SCR-05](long-form-writing-requirements.md#L323) |
+| L02 | [SCR-06](long-form-writing-requirements.md#L324) · [SCR-07](long-form-writing-requirements.md#L325) |
+| L03 | [SYN-01](long-form-writing-requirements.md#L343) · [SYN-02](long-form-writing-requirements.md#L344) · [SYN-03](long-form-writing-requirements.md#L345) · [SYN-04](long-form-writing-requirements.md#L346) · [SYN-05](long-form-writing-requirements.md#L347) · [SYN-06](long-form-writing-requirements.md#L348) |
+| L04 | [REV-04](long-form-writing-requirements.md#L361) · [REV-05](long-form-writing-requirements.md#L362) · [REV-06](long-form-writing-requirements.md#L363) |
+| L05 | [REV-07](long-form-writing-requirements.md#L364) · [REV-08](long-form-writing-requirements.md#L365) |
+| L06 | [REV-09](long-form-writing-requirements.md#L366) · [REV-10](long-form-writing-requirements.md#L367) |
+| L07 | [REV-11](long-form-writing-requirements.md#L368) |
+| L08 | [ASN-04](long-form-writing-requirements.md#L379) · [ASN-05](long-form-writing-requirements.md#L380) · [ASN-06](long-form-writing-requirements.md#L381) |
+| L09 | [ASN-07](long-form-writing-requirements.md#L382) · [ASN-08](long-form-writing-requirements.md#L383) |
+| L14 | [ASN-09](long-form-writing-requirements.md#L384) |
+| L16 | [AIR-01](long-form-writing-requirements.md#L393) · [AIR-02](long-form-writing-requirements.md#L394) · [AIR-03](long-form-writing-requirements.md#L395) |
+| L15 | [AIR-04](long-form-writing-requirements.md#L396) · [AIR-05](long-form-writing-requirements.md#L397) |
+| L17 | [AIR-06](long-form-writing-requirements.md#L398) · [AIR-07](long-form-writing-requirements.md#L399) |
+| L10 | [CMS-04](long-form-writing-requirements.md#L408) · [CMS-05](long-form-writing-requirements.md#L409) · [CMS-06](long-form-writing-requirements.md#L410) |
+| L11 | [CMS-07](long-form-writing-requirements.md#L411) |
+| L12 | [CMS-08](long-form-writing-requirements.md#L412) |
+| L13 | [CMS-09](long-form-writing-requirements.md#L413) |
+
+## Handoff
+
+Initial state • P01 ready. No implementation tasks attempted. Append dated entries with task, evidence path, pass/fail, outstanding decision and next eligible ID.
