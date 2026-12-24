@@ -10,6 +10,7 @@ internal enum Side
     Metadata,
     Revise,
     Library,
+    Look,
 }
 
 /// <summary>The window: the launcher, or the binder, editors and inspector of one project.</summary>
@@ -26,10 +27,20 @@ internal sealed class WorkspaceWindow : Cell
     private bool outlining;
     private bool splitting;
     private bool beside = true;
+    private bool binding = true;
+    private bool header = true;
+    private bool reading;
+    private readonly FocusMode focus = new();
+    private ThemeService? themes;
+    private ThemeView? looks;
+    private Window? watched;
 
-    internal WorkspaceWindow(Launcher launcher)
+    private static readonly IReadOnlySet<string> Installed =
+        SkiaSharp.SKFontManager.Default.FontFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    internal WorkspaceWindow(Launcher launcher, ThemeService? themes = null)
     {
-        this.launcher = launcher;
+        (this.launcher, this.themes) = (launcher, themes);
         launcher.Changed += Rebuild;
     }
 
@@ -68,7 +79,7 @@ internal sealed class WorkspaceWindow : Cell
             Size = Preferred,
             MinSize = new LayoutSize(900, 560),
             InitiallyVisible = false,
-            Root = new WorkspaceWindow(launcher),
+            Root = new WorkspaceWindow(launcher, new ThemeService(services.PreferencesDirectory)),
         };
         picker.Window = window;
         launcher.Window = window;
@@ -123,7 +134,35 @@ internal sealed class WorkspaceWindow : Cell
         window.Y = (int)(room.Y + ((room.Height - (size.Height * scale)) / 2));
     }
 
-    protected override Blob Build() => Theme.Scope(Look.Theme, Framed, null!, "window");
+    protected override Blob Build()
+    {
+        if (themes is not null)
+        {
+            Watch();
+            Look.Use(themes.Snapshot);
+        }
+
+        return Theme.Scope(Look.Theme, Framed, null!, "window");
+    }
+
+    /// <summary>Follows the Windows theme, contrast mode and text size.</summary>
+    private void Watch()
+    {
+        if (launcher.Window is not { } window)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(watched, window))
+        {
+            watched = window;
+            window.PreferencesChanged += _ => Rebuild();
+        }
+
+        var preferences = window.Preferences;
+        themes!.System = new(
+            preferences.Theme == SystemTheme.Dark, preferences.HighContrast == true, preferences.TextScaleFactor ?? 1);
+    }
 
     /// <summary>The title bar with its minimize, maximize and close buttons, over everything else.</summary>
     private Blob Framed() => new Column(
@@ -148,6 +187,7 @@ internal sealed class WorkspaceWindow : Cell
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
             (revise, side) = (new ReviseView(desk), Side.Metadata);
             library = new LibraryView(desk);
+            looks = themes is null ? null : new ThemeView(themes, Rebuild);
             desk.Workspace.SaveStateChanged += Rebuild;
         }
 
@@ -160,8 +200,8 @@ internal sealed class WorkspaceWindow : Cell
             }
             : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
         return new Column(
-            Header(desk),
-            new Row(binder!.View(), new Column(center) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0 })
+            header ? Header(desk) : new Column(),
+            new Row(binding ? binder!.View() : new Column(), new Column(center) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0 })
             {
                 FlexGrow = 1,
                 FlexBasis = 0,
@@ -173,8 +213,50 @@ internal sealed class WorkspaceWindow : Cell
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = desk.Theme.Canvas,
-            OnKeyDown = key => commands!.Key(key) || revise!.Key(key),
+            OnKeyDown = key => Aid(desk, key) || commands!.Key(key) || revise!.Key(key),
         };
+    }
+
+    /// <summary>Focus mode and the writing aids, by function key so that they work while typing.</summary>
+    private bool Aid(Desk desk, KeyEvent key)
+    {
+        if (key.Key == Goo.Key.F11)
+        {
+            var next = focus.Toggle(new(splitting, beside, outlining, binding, header));
+            (splitting, beside, outlining, binding, header) = (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header);
+        }
+        else if (themes is not null && key.Key == Goo.Key.F12)
+        {
+            themes.Save(themes.Current with { Typewriter = !themes.Current.Typewriter });
+        }
+        else if (themes is not null && key.Key == Goo.Key.F4)
+        {
+            themes.Save(themes.Current with { ParagraphFocus = !themes.Current.ParagraphFocus });
+        }
+        else
+        {
+            return false;
+        }
+
+        Rebuild();
+        Follow(desk);
+        return true;
+    }
+
+    /// <summary>After the caret moves: dim the other paragraphs and keep its line in place.</summary>
+    private void Follow(Desk desk)
+    {
+        if (themes is null || desk.Left is not { } pane)
+        {
+            return;
+        }
+
+        var (current, snapshot) = (themes.Current, themes.Snapshot);
+        pane.DimOthers(current.ParagraphFocus ? Themes.Color(Themes.Faded(snapshot, current.Dim)) : null);
+        if (current.Typewriter)
+        {
+            pane.CenterCaret(current.CaretHeight);
+        }
     }
 
     private Blob Header(Desk desk)
@@ -213,6 +295,7 @@ internal sealed class WorkspaceWindow : Cell
             new Column { FlexGrow = 1 },
             Kit.Picture(Icon.Columns, "Two views of the document", () => Flip(ref splitting), splitting, !writing),
             Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside, !writing),
+            Kit.Picture(Icon.Book, reading ? "Use the writing text settings" : "Use the reading text settings", () => Flip(ref reading), reading, !writing || themes is null),
             commands!.View())
         {
             Gap = 8,
@@ -230,8 +313,13 @@ internal sealed class WorkspaceWindow : Cell
         // The text keeps a readable measure in a wide window.
         Blob Page(EditorPane pane)
         {
+            pane.OnCommand(() => desk.Workspace.Ui.Post(() => Follow(desk)));
             var view = pane.CreateView(desk.Theme, styled: false);
-            (view.FontSize, view.LineHeight, view.MaxWidth) = (17, 1.6, 760);
+            view.Handle = pane.Handle;
+            var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
+            view.FontFamily = Themes.Family(profile.Font, Installed);
+            (view.FontSize, view.FontWeight) = (Look.Size(profile.Size), profile.Weight);
+            (view.LineHeight, view.MaxWidth) = (profile.LineHeight, Look.Size(profile.Size) * profile.Width * 0.5);
             view.Padding = new Edges(28, 32);
             view.Placeholder = "Start writing\u2026";
             view.PlaceholderColor = desk.Theme.Secondary;
@@ -283,6 +371,7 @@ internal sealed class WorkspaceWindow : Cell
         {
             Side.Revise => revise!.View(),
             Side.Library => library!.View(launcher.Window),
+            Side.Look when looks is not null => looks.View(),
             _ => InspectorView.Build(desk.Inspector!, desk.Theme, Rebuild),
         })
     {

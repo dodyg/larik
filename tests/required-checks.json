@@ -288,7 +288,13 @@
     "Larik.Tests.R05.WordTests.A_diagram_that_cannot_be_drawn_is_located_and_the_old_document_stays",
     "Larik.Tests.R06.EditableTests.A_bundle_is_deterministic_relative_and_holds_only_what_was_chosen",
     "Larik.Tests.R06.EditableTests.Import_into_an_empty_project_gives_the_same_book_with_new_identities",
-    "Larik.Tests.R06.EditableTests.A_folder_with_files_or_a_path_that_leaves_the_bundle_is_refused"
+    "Larik.Tests.R06.EditableTests.A_folder_with_files_or_a_path_that_leaves_the_bundle_is_refused",
+    "Larik.Tests.R07.ThemeTests.Sixteen_presets_are_readable_and_match_the_stated_contrast",
+    "Larik.Tests.R07.ThemeTests.Windows_is_followed_and_its_contrast_mode_overrides_every_choice",
+    "Larik.Tests.R07.ThemeTests.A_preview_is_cancelled_without_loss_and_an_unreadable_variation_is_explained",
+    "Larik.Tests.R07.ThemeTests.Writing_and_reading_profiles_are_independent_and_broken_preferences_fall_back",
+    "Larik.Tests.R07.ThemeTests.Focus_mode_hides_everything_and_puts_the_same_layout_back",
+    "Larik.Tests.R07.ThemeTests.Typewriter_and_paragraph_focus_change_no_text_and_dimmed_text_stays_readable"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

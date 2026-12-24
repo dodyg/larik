@@ -2,7 +2,7 @@ using Goo;
 
 namespace Larik.Editor;
 
-/// <summary>Two of the architecture presets, enough to prove switching. R07 adds the rest.</summary>
+/// <summary>The colors the editor draws with.</summary>
 public sealed class EditorTheme
 {
     public static readonly EditorTheme Light = new("Light", 0xFFFFFF, 0x20242B, 0x505D6B, 0x145DA0);
@@ -25,6 +25,9 @@ public sealed class EditorTheme
         emphasis = new Style { FontStyle = FontStyle.Italic };
         code = new Style { Color = Secondary, FontFamily = "Consolas" };
     }
+
+    public static EditorTheme Create(string name, int canvas, int body, int secondary, int accent) =>
+        new(name, canvas, body, secondary, accent);
 
     public string Name { get; }
 

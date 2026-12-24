@@ -27,46 +27,68 @@ internal enum Icon
 /// <summary>Colours, spacing and icons shared by the whole window.</summary>
 internal static class Look
 {
-    private static readonly EditorTheme Editor = EditorTheme.Light;
     private static readonly ConcurrentDictionary<(Icon Icon, Color Tint), SvgSource> Drawn = [];
+    private static ThemeSnapshot snapshot = Themes.Resolve(Appearance.Default, SystemLook.Unknown);
 
-    public static readonly Color Panel = Color.Rgb(0xF5, 0xF6, 0xF8);
-    public static readonly Color Border = Color.Rgb(0xDD, 0xE1, 0xE6);
-    public static readonly Color Good = Color.Rgb(0x1E, 0x7B, 0x4B);
-    public static readonly Color Waiting = Color.Rgb(0x9A, 0x67, 0x00);
-    public static readonly Color Bad = Color.Rgb(0xB4, 0x23, 0x18);
+    public static ThemeSnapshot Current => snapshot;
 
-    public static Theme Theme { get; } = Build();
+    public static EditorTheme Editor { get; private set; } = EditorTheme.Light;
 
-    public static Color Body => Editor.Body;
+    public static Color Panel => Role("panel");
 
-    public static Color Muted => Editor.Secondary;
+    public static Color Border => Role("border");
 
-    private static Theme Build()
+    public static Color Good => Role("good");
+
+    public static Color Waiting => Role("waiting");
+
+    public static Color Bad => Role("diagnostic");
+
+    public static Theme Theme { get; private set; } = Build(snapshot);
+
+    public static Color Body => Role("text");
+
+    public static Color Muted => Role("secondary");
+
+    public static double Size(double size) => size * snapshot.Scale;
+
+    /// <summary>Switches every part of the window at once. The next build draws with these.</summary>
+    public static void Use(ThemeSnapshot next)
     {
-        var theme = new Theme { Color = Editor.Body, FontFamily = "Segoe UI", FontSize = 13 };
+        snapshot = next;
+        Theme = Build(next);
+        Editor = EditorTheme.Create(next.Name, next["canvas"], next["text"], next["secondary"], next["accent"]);
+    }
+
+    private static Color Role(string role) => Themes.Color(snapshot[role]);
+
+    private static Theme Build(ThemeSnapshot from)
+    {
+        Color Of(string role) => Themes.Color(from[role]);
+        var onAccent = Themes.Contrast(from["accent"], 0xFFFFFF) >= 4.5 ? Color.White : Color.Black;
+        var theme = new Theme { Color = Of("text"), FontFamily = "Segoe UI", FontSize = 13 * from.Scale };
         return theme
-            .SetColor("canvas", Editor.Canvas)
-            .SetColor("panel", Panel)
-            .SetColor("raised", Editor.Canvas)
-            .SetColor("sunken", Color.Rgb(0xEC, 0xEE, 0xF2))
-            .SetColor("text", Editor.Body)
-            .SetColor("muted-text", Editor.Secondary)
-            .SetColor("border", Border)
+            .SetColor("canvas", Of("canvas"))
+            .SetColor("panel", Of("panel"))
+            .SetColor("raised", Of("canvas"))
+            .SetColor("sunken", Of("sunken"))
+            .SetColor("text", Of("text"))
+            .SetColor("muted-text", Of("secondary"))
+            .SetColor("border", Of("border"))
             // Control edges need more contrast than dividers do.
-            .SetColor("input-border", Color.Rgb(0x87, 0x91, 0x9E))
-            .SetColor("hover", Color.Rgb(0xE8, 0xEB, 0xF0))
-            .SetColor("selection", Color.Rgb(0xDC, 0xE9, 0xF6))
-            .SetColor("accent", Editor.Accent)
-            .SetColor("accent-hover", Color.Rgb(0x10, 0x4C, 0x85))
-            .SetColor("accent-pressed", Color.Rgb(0x0C, 0x3C, 0x6A))
-            .SetColor("on-accent", Color.White)
-            .SetColor("focus", Editor.Accent);
+            .SetColor("input-border", Of("input-border"))
+            .SetColor("hover", Of("hover"))
+            .SetColor("selection", Of("selection"))
+            .SetColor("accent", Of("accent"))
+            .SetColor("accent-hover", Of("accent"))
+            .SetColor("accent-pressed", Of("accent"))
+            .SetColor("on-accent", onAccent)
+            .SetColor("focus", Of("focus"));
     }
 
     public static Blob Draw(Icon icon, Color? color = null)
     {
-        var tint = color ?? Editor.Secondary;
+        var tint = color ?? Muted;
         var source = Drawn.GetOrAdd((icon, tint), static key => SvgSource.Parse(
             $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"{Path(key.Icon)}\" fill=\"none\" "
             + $"stroke=\"#{key.Tint.R:X2}{key.Tint.G:X2}{key.Tint.B:X2}\" stroke-width=\"{(key.Icon == Icon.More ? 3 : 1.8)}\" "
@@ -98,9 +120,9 @@ internal static class Kit
 {
     public static Blob Label(string text) => new Text(text) { Color = Look.Body };
 
-    public static Blob Muted(string text) => new Text(text) { Color = Look.Muted, FontSize = 12 };
+    public static Blob Muted(string text) => new Text(text) { Color = Look.Muted, FontSize = Look.Size(12) };
 
-    public static Blob Strong(string text, double size = 13) => new Text(text) { Color = Look.Body, FontSize = size, FontWeight = 600 };
+    public static Blob Strong(string text, double size = 13) => new Text(text) { Color = Look.Body, FontSize = Look.Size(size), FontWeight = 600 };
 
     public static Blob Press(string text, Action action, ButtonVariant variant = ButtonVariant.Outline) =>
         new ActionButton(text, action, variant) { Density = Density.Compact };

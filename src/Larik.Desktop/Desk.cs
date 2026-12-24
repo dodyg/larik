@@ -34,7 +34,7 @@ internal sealed class Desk
 
     public IPicker Picker { get; }
 
-    public EditorTheme Theme { get; } = EditorTheme.Light;
+    public EditorTheme Theme => Look.Editor;
 
     /// <summary>The item chosen in the binder: a document, a folder or one of the three roots.</summary>
     public Guid? Selected { get; private set; }
