@@ -39,4 +39,8 @@ Date: 2026-12-24. Built on the D01 branch. Windows 11 ARM64, .NET 11.0.1. Synthe
 - The history scan matches the digest as text. It can keep a file longer than needed.
 - Pins last only as long as the process.
 - Process kill only. No power loss, full disk or other file-system faults. Directory entries are not flushed.
-- Not run on CI or x64 Windows 11.
+- Not run on x64 Windows 11.
+
+## CI
+
+[PR 6](https://github.com/dodyg/larik/pull/6): three jobs passed and one windows-2025 x64 job failed in `A_database_lost_during_the_swap_comes_back_from_the_complete_copy` with SQLite error 10. The test checkpointed and moved the database while the killed process's handles were still closing. It now retries that step for two seconds; production code is unchanged.
