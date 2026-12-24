@@ -20,7 +20,8 @@ dotnet build Larik.slnx -c Release --no-restore
 ./tools/Test-ReportGate.ps1
 # On x64 use win-x64. On ARM64 use win-arm64.
 $rid = 'win-x64'
-dotnet publish src/Larik.Desktop/Larik.Desktop.csproj -c Release -r $rid --self-contained true -p:PublishAot=true -p:PublishTrimmed=true -o "artifacts/$rid"
+# Fails on any trim or AOT diagnostic not listed in tools/accepted-ilc-warnings.json.
+./tools/Publish-Native.ps1 -Rid $rid
 # Published smoke path. The directory must be new or empty.
 & "artifacts/$rid/Larik.exe" probe "artifacts/probe-$rid-$(Get-Random)"
 ~~~
