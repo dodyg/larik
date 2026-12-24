@@ -11,6 +11,7 @@ internal enum Side
     Revise,
     Library,
     Look,
+    Go,
 }
 
 /// <summary>The window: the launcher, or the binder, editors and inspector of one project.</summary>
@@ -32,6 +33,7 @@ internal sealed class WorkspaceWindow : Cell
     private bool reading;
     private ReaderView? reader;
     private bool continuous;
+    private Navigator? navigator;
     private readonly FocusMode focus = new();
     private ThemeService? themes;
     private ThemeView? looks;
@@ -190,6 +192,8 @@ internal sealed class WorkspaceWindow : Cell
             (revise, side) = (new ReviseView(desk), Side.Metadata);
             library = new LibraryView(desk);
             (reader, continuous) = (new ReaderView(desk), false);
+            navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory);
+            navigator.Elsewhere = command => Aid(desk, command);
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
             desk.Workspace.SaveStateChanged += Rebuild;
         }
@@ -203,6 +207,12 @@ internal sealed class WorkspaceWindow : Cell
                 JustifyContent = JustifyContent.Center,
             }
             : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
+        navigator!.Observe();
+        if (!continuous && !outlining && header && navigator.Tabs.Count > 1)
+        {
+            center = new Column(TabStrip(desk), center) { FlexGrow = 1, MinHeight = 0 };
+        }
+
         return new Column(
             header ? Header(desk) : new Column(),
             new Row(binding ? binder!.View() : new Column(), new Column(center) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0 })
@@ -217,23 +227,53 @@ internal sealed class WorkspaceWindow : Cell
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = desk.Theme.Canvas,
-            OnKeyDown = key => Aid(desk, key) || commands!.Key(key) || revise!.Key(key),
+            OnKeyDown = key => Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key),
+            Direction = UiText.RightToLeft(navigator!.Locale) ? Direction.RightToLeft : Direction.LeftToRight,
         };
     }
 
-    /// <summary>Focus mode and the writing aids, by function key so that they work while typing.</summary>
-    private bool Aid(Desk desk, KeyEvent key)
+    private Blob TabStrip(Desk desk)
     {
-        if (key.Key == Goo.Key.F11)
+        var strip = (Row)Kit.Line([.. navigator!.Tabs.Select(id => Kit.Press(
+            (navigator.Pinned.Contains(id) ? "• " : "") + navigator.Title(id),
+            () => navigator.Open(id), id == desk.Document ? ButtonVariant.Primary : ButtonVariant.Ghost))]);
+        strip.Padding = new Edges(8, 4);
+        return strip;
+    }
+
+    private bool Shortcut(Desk desk, KeyEvent key)
+    {
+        var modifiers = key.Modifiers;
+        if (navigator!.Keys.Match(key.Key, modifiers.HasCtrl, modifiers.HasShift, modifiers.HasAlt) is not { } command
+            || key.IsComposing && command is not ("focusMode" or "typewriter" or "paragraphFocus"))
+        {
+            return false;
+        }
+
+        navigator.Run(command);
+        if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent")
+        {
+            (side, beside) = (Side.Go, true);
+            Rebuild();
+            desk.Workspace.Ui.Post(() => navigator.Field.Focus());
+        }
+
+        return true;
+    }
+
+    /// <summary>Focus mode and the writing aids.</summary>
+    private bool Aid(Desk desk, string command)
+    {
+        if (command == "focusMode")
         {
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header));
             (splitting, beside, outlining, binding, header) = (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header);
         }
-        else if (themes is not null && key.Key == Goo.Key.F12)
+        else if (themes is not null && command == "typewriter")
         {
             themes.Save(themes.Current with { Typewriter = !themes.Current.Typewriter });
         }
-        else if (themes is not null && key.Key == Goo.Key.F4)
+        else if (themes is not null && command == "paragraphFocus")
         {
             themes.Save(themes.Current with { ParagraphFocus = !themes.Current.ParagraphFocus });
         }
@@ -395,6 +435,7 @@ internal sealed class WorkspaceWindow : Cell
             Side.Revise => revise!.View(),
             Side.Library => library!.View(launcher.Window),
             Side.Look when looks is not null => looks.View(),
+            Side.Go => navigator!.View(),
             _ => InspectorView.Build(desk.Inspector!, desk.Theme, Rebuild),
         })
     {

@@ -15,6 +15,8 @@ internal sealed partial class Workspace
 
     public Guid ResearchId => Engine.Research(session.State);
 
+    public Guid ProjectId => session.State.ProjectId;
+
     public Guid TrashId => Engine.Trash(session.State);
 
     public IReadOnlyList<Guid> Roots => [ManuscriptId, ResearchId, TrashId];

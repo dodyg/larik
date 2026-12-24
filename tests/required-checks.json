@@ -298,7 +298,12 @@
     "Larik.Tests.R08.ReaderAndSpellingTests.Only_prose_is_checked_in_the_paragraph_language_and_missing_dictionaries_are_named",
     "Larik.Tests.R08.ReaderAndSpellingTests.A_correction_can_be_undone_and_the_project_keeps_its_words_and_language",
     "Larik.Tests.R08.ReaderAndSpellingTests.Reading_crosses_scenes_and_returns_to_the_paragraph_without_changing_anything",
-    "Larik.Tests.R08.ReaderAndSpellingTests.The_Windows_dictionary_knows_English_and_says_when_a_language_is_missing"
+    "Larik.Tests.R08.ReaderAndSpellingTests.The_Windows_dictionary_knows_English_and_says_when_a_language_is_missing",
+    "Larik.Tests.R09.NavigationTests.Shortcuts_are_remapped_kept_and_collisions_are_named",
+    "Larik.Tests.R09.NavigationTests.Lines_headings_history_and_the_last_edit_are_reached_by_command",
+    "Larik.Tests.R09.NavigationTests.The_interface_locale_is_separate_from_the_text_which_is_never_normalized",
+    "Larik.Tests.R07.ThemeTests.Every_surface_a_control_draws_on_keeps_its_text_readable_in_every_theme",
+    "Larik.Tests.R09.NavigationTests.Documents_opened_any_way_become_tabs_and_pinned_ones_stay_first"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

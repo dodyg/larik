@@ -221,3 +221,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • R06 • [evidence](evidence/R06/result.md) • not signed off. Editable bundle export and reimport with new identities. R06 3/3 and related tests pass.
 - 2026-12-24 • R07 • [evidence](evidence/R07/result.md) • not signed off. Sixteen presets, Follow Windows, personal themes, profiles, focus and typewriter. R07 6/6. No bundled fonts (owner approval needed).
 - 2026-12-24 • R08 • [evidence](evidence/R08/result.md) • not signed off. Continuous reader and prose spelling with Windows dictionaries. R08 4/4 and related tests pass. No bundled dictionaries.
+- 2026-12-24 • R09 • [evidence](evidence/R09/result.md) • not signed off. Navigation, shortcuts, tabs and navigation locale. R09 4/4 and related tests pass. RTL, screen reader, IME and reflow not exercised.

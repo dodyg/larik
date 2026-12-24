@@ -126,6 +126,8 @@ internal sealed partial class Workspace : IDisposable
         }
     }
 
+    public string PreferencesDirectory => services.PreferencesDirectory;
+
     public Guid CreateDocument(string title) => Add(session.State.RootId, NodeKinds.Document, title);
 
     /// <summary>Shows a document in pane 0 or 1, saving what the pane leaves behind.</summary>
