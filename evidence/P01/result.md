@@ -59,6 +59,6 @@ Deferred branches (Jint, Microsoft.Extensions.AI, MCP SDK, SharpFlare) are not i
 
 **Citation style.** Chicago author-date, from a pinned commit of the CSL styles repository (CC BY-SA 3.0, which needs attribution). The exact file, edition, hash and processor are still open. P06 has to show that the processor renders it offline.
 
-## Next
+## Decision, 2026-12-24
 
-Choose how to obtain x64 Windows 11 evidence. Then finish P01 and start P02.
+The project owner chose to continue P02 and later work on ARM64. x64 is cross-compiled locally and built by CI. P01 and P02 stay unchecked until native x64 Windows 11 evidence exists. No acceptance gate is weakened.

@@ -160,3 +160,4 @@ The source contains 131 distinct IDs. Each ID links to the exact test oracle in 
 Initial state • P01 ready. No implementation tasks attempted. Append dated entries with task, evidence path, pass/fail, outstanding decision and next eligible ID.
 
 - 2026-12-24 • P01 • [evidence](evidence/P01/result.md) • not passed. ARM64 preflight and dependency inventory recorded. Outstanding: x64 Windows 11 native runner. Next eligible: P01.
+- 2026-12-24 • Owner decision: continue on ARM64 while the x64 Windows 11 gate is open. P01 stays unchecked, and so does every task that needs x64 evidence. Next: P02.
