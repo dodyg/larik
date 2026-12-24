@@ -50,4 +50,4 @@ Reproduced locally by killing the helper and reopening at once: extended code 15
 - The inventory detects accidental damage, not forgery.
 - No allocation or timing figures were taken.
 - Intent phases other than those listed, and `probe-data` under kill, were not exercised.
-- Not yet run on CI. x64 Windows 11 native evidence is missing, so P05 stays unchecked.
+- CI passed on both runners at `34bffb3` ([run 51581051152](https://github.com/dodyg/larik/actions/runs/51581051152)). Its x64 runner is Windows Server, and x64 Windows 11 native evidence is missing, so P05 stays unchecked.
