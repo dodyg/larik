@@ -163,7 +163,15 @@
     "Larik.Tests.D12.AssignmentTests.Status_moves_only_along_allowed_steps",
     "Larik.Tests.D12.AssignmentTests.Only_an_asked_for_report_leaves_and_it_holds_the_status_alone",
     "Larik.Tests.D12.AssignmentTests.A_restored_copy_opens_without_the_catalog_and_its_link_waits_to_be_bound",
-    "Larik.Tests.D12.AssignmentTests.A_catalog_from_a_newer_version_is_not_replaced"
+    "Larik.Tests.D12.AssignmentTests.A_catalog_from_a_newer_version_is_not_replaced",
+    "Larik.Tests.D13.MappingTests.A_read_only_site_offers_no_write_and_refuses_one_asked_anyway",
+    "Larik.Tests.D13.MappingTests.Publishing_is_never_offered_and_an_unknown_capability_version_offers_nothing",
+    "Larik.Tests.D13.MappingTests.Two_sites_with_the_same_remote_id_keep_their_own_mappings",
+    "Larik.Tests.D13.MappingTests.No_edit_returns_the_original_and_an_edit_changes_only_the_body",
+    "Larik.Tests.D13.MappingTests.Private_parts_and_header_claims_never_reach_the_site",
+    "Larik.Tests.D13.MappingTests.A_live_or_changed_item_is_not_written_and_a_repeated_request_writes_once",
+    "Larik.Tests.D13.MappingTests.An_item_without_one_certain_body_is_not_mapped",
+    "Larik.Tests.D13.MappingTests.Saving_replaying_restoring_and_requesting_review_write_nothing_remote"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

@@ -187,3 +187,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • D10 • [evidence](evidence/D10/result.md) • not signed off. Compile and Markdown export pass the D10 tests; P06 publishing tests not rerun. Next: D11.
 - 2026-12-24 • D11 • [evidence](evidence/D11/result.md) • not signed off. Module hosting passes the D11 tests; no UI wiring, and extension data is outside the operation log. Next: D12.
 - 2026-12-24 • D12 • [evidence](evidence/D12/result.md) • not signed off. Personal catalog and links pass the D12 tests; no UI. Next: D13.
+- 2026-12-24 • D13 • [evidence](evidence/D13/result.md) • not signed off. Remote mapping passes the D13 tests with simulated sites; nothing persisted or wired to the app. Next: D14.
