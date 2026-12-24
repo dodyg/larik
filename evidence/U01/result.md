@@ -25,3 +25,11 @@ Operated in a live window of a Release (not native) build, through Goo's own poi
 Not verified: a person's use, a real drag, Trash and restore from the menu, file choosers in the restyled window, screen readers, win-x64.
 
 Published natively for win-arm64 with only accepted diagnostics (50). The published app opened a new disposable project and closed with exit 0; its controls were not operated.
+
+## Window buttons
+
+2026-12-24. On this Windows 11 preview build (26300) a real click on a system-drawn minimize or maximize button does nothing, in Larik and in Character Map alike, with PowerToys running or closed. Larik now draws its own title bar. It also opens at no more than 75% by 80% of the display, so that restoring a maximized window is visible. In the published win-arm64 app, simulated mouse clicks on minimize, maximize, restore and close each worked at 150% scaling.
+
+The icon cache was not safe across threads, which failed two U01 tests in 3 of 8 runs. With a concurrent cache U01 passed 20 of 20 runs.
+
+Not verified: dragging and edge resizing with the new title bar, Snap Layouts, the 100% monitors, win-x64.

@@ -62,9 +62,21 @@ internal sealed class WorkspaceWindow : Cell
             }
         }
 
-        var window = new Window { Title = "Larik", Size = new LayoutSize(1200, 800), MinSize = new LayoutSize(900, 560), Root = new WorkspaceWindow(launcher) };
+        var window = new Window
+        {
+            Title = "Larik",
+            Size = Preferred,
+            MinSize = new LayoutSize(900, 560),
+            InitiallyVisible = false,
+            Root = new WorkspaceWindow(launcher),
+        };
         picker.Window = window;
         launcher.Window = window;
+        // Some Windows builds take a click on the system's own caption buttons and then do nothing.
+        WindowChrome.ReplaceTitlebar(window);
+        window.Open();
+        Place(window);
+        window.Show(true);
         Goo.Application.Run(window);
 
         if (launcher.Desk is not { Workspace: var workspace })
@@ -87,7 +99,41 @@ internal sealed class WorkspaceWindow : Cell
         return 0;
     }
 
-    protected override Blob Build() => Theme.Scope(Look.Theme, Content, null!, "window");
+    private static LayoutSize Preferred => new(1200, 800);
+
+    /// <summary>
+    /// The normal size on a display with this much room, in layout units. It stays clearly smaller
+    /// than the display, or restoring a maximized window would look as if nothing happened.
+    /// </summary>
+    internal static LayoutSize Fit(double width, double height) =>
+        new(Math.Min(Preferred.Width, width * 0.75), Math.Min(Preferred.Height, height * 0.8));
+
+    /// <summary>The display is known only once the window is open, so it opens hidden and is placed then.</summary>
+    private static void Place(Window window)
+    {
+        if (window.GetCurrentDisplay() is not { UsableBounds: { } room } || window.PixelScale <= 0)
+        {
+            return;
+        }
+
+        var scale = window.PixelScale;
+        var size = Fit(room.Width / scale, room.Height / scale);
+        window.Size = size;
+        window.X = (int)(room.X + ((room.Width - (size.Width * scale)) / 2));
+        window.Y = (int)(room.Y + ((room.Height - (size.Height * scale)) / 2));
+    }
+
+    protected override Blob Build() => Theme.Scope(Look.Theme, Framed, null!, "window");
+
+    /// <summary>The title bar with its minimize, maximize and close buttons, over everything else.</summary>
+    private Blob Framed() => new Column(
+        new WindowChrome { Title = "Larik", Style = new Style { BackgroundColor = Look.Panel, FlexShrink = 0 } },
+        new Column(Content()) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0 })
+    {
+        Width = Length.Percent(100),
+        Height = Length.Percent(100),
+        BackgroundColor = Look.Panel,
+    };
 
     private Blob Content()
     {

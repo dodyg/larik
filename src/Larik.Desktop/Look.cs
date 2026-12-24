@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Goo;
 using Goo.Widgets;
 using Larik.Editor;
@@ -27,7 +28,7 @@ internal enum Icon
 internal static class Look
 {
     private static readonly EditorTheme Editor = EditorTheme.Light;
-    private static readonly Dictionary<(Icon, Color), SvgSource> Drawn = [];
+    private static readonly ConcurrentDictionary<(Icon Icon, Color Tint), SvgSource> Drawn = [];
 
     public static readonly Color Panel = Color.Rgb(0xF5, 0xF6, 0xF8);
     public static readonly Color Border = Color.Rgb(0xDD, 0xE1, 0xE6);
@@ -66,13 +67,10 @@ internal static class Look
     public static Blob Draw(Icon icon, Color? color = null)
     {
         var tint = color ?? Editor.Secondary;
-        if (!Drawn.TryGetValue((icon, tint), out var source))
-        {
-            Drawn[(icon, tint)] = source = SvgSource.Parse(
-                $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"{Path(icon)}\" fill=\"none\" "
-                + $"stroke=\"#{tint.R:X2}{tint.G:X2}{tint.B:X2}\" stroke-width=\"{(icon == Icon.More ? 3 : 1.8)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>");
-        }
-
+        var source = Drawn.GetOrAdd((icon, tint), static key => SvgSource.Parse(
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"{Path(key.Icon)}\" fill=\"none\" "
+            + $"stroke=\"#{key.Tint.R:X2}{key.Tint.G:X2}{key.Tint.B:X2}\" stroke-width=\"{(key.Icon == Icon.More ? 3 : 1.8)}\" "
+            + "stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"));
         return new Goo.Svg(source) { Width = 16, Height = 16, FlexShrink = 0 };
     }
 
