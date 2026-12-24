@@ -1,12 +1,19 @@
-# P06 Markdown and publishing prototype — not passed: publish diagnostics unaccepted
+# P06 Markdown and publishing prototype — local checks pass, not signed off
 
 Date: 2026-12-24. Windows 11 ARM64, Snapdragon X Elite. .NET 11.0.1. Markdig 1.8.0, VYaml 1.6.2, Mermaider 0.20.2, Svg.Skia 6.0.0 (SkiaSharp 4.151.1), DocumentFormat.OpenXml 3.5.1, Fsharp.Citeproc 1.1.0 (commit a7f5a862). Synthetic data. Test files and their hashes: [third-party fixtures](../../tests/fixtures/third-party/README.md).
 
-## Blocker
+## Accepted publish diagnostics
 
-`tools/Publish-Native.ps1` fails on both targets with 47 trim and AOT diagnostics, all in `Microsoft.FSharp.*` (FSharp.Core's reflection-based text formatting). They appear with `Fsharp.Citeproc`; earlier publishes did not have them. The accepted list is unchanged, so **CI fails on this branch** until this is decided. `Larik.exe` also grows from 20.3 MB to 67 MB.
+With `Fsharp.Citeproc`, publishing raises 47 trim and AOT diagnostics on each target, all in `Microsoft.FSharp.*` (FSharp.Core's reflection-based text formatting). The project owner accepted them on 2026-12-24. They are 27 distinct code and member pairs in [accepted-ilc-warnings.json](../../tools/accepted-ilc-warnings.json); both targets give the same set, and the gate now reports 50 accepted with Goo's three.
 
-The published binaries still run: the publication probe output below matches the managed build. That covers only the paths this sample exercises, so it does not show that the warned code is safe.
+Recorded risk:
+
+- Under Native AOT, code that formats F# values by reflection may throw or print less than the managed build. A likely place is an error message from the citation processor.
+- The published output matched the managed arm64 build for the sample manuscript. Other styles, inputs and error paths were not exercised.
+- An entry matches by code and member, so it also accepts the same diagnostic if other code, `Larik.Core` included, causes it later.
+- `Larik.exe` grows from 20.3 MB to 67 MB. The cause of the growth was not measured separately.
+
+Review this again at P07, and whenever FSharp.Core or the citation processor changes.
 
 ## What was built
 
@@ -16,7 +23,7 @@ The published binaries still run: the publication probe output below matches the
 
 ## Results
 
-89 tests pass (45 registered, 2 proofs), 0 build warnings.
+91 tests pass (47 registered, 2 proofs), 0 build warnings, both native publishes pass the gate. This includes the P05 reopen fix, merged from its branch.
 
 | Case | Observed |
 | --- | --- |
