@@ -32,4 +32,6 @@ public enum Rejection
     ParentMissing,
     NotConfirmed,
     DependentsChanged,
+    UnknownAction,
+    ChangedSince,
 }

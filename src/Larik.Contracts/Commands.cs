@@ -129,3 +129,27 @@ public sealed record PurgeNodeCommand(
     Guid NodeId,
     bool Confirmed,
     IReadOnlyList<Guid> Dependents);
+
+/// <summary>Reverses the named structural action.</summary>
+public sealed record UndoCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ActionId,
+    bool ConfirmedForPublication = false);
+
+/// <summary>Applies an undone action again.</summary>
+public sealed record RedoCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ActionId,
+    bool ConfirmedForPublication = false);

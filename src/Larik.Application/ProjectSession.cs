@@ -24,6 +24,10 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(PurgeNodeCommand command) => Commit(Engine.Decide(State, command, role));
 
+    public Rejection Execute(UndoCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(RedoCommand command) => Commit(Engine.Decide(State, command, role));
+
     private readonly SemaphoreSlim saving = new(1, 1);
 
     /// <summary>

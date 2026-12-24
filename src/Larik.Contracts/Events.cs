@@ -12,6 +12,8 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(NodeTrashed), "nodeTrashed")]
 [JsonDerivedType(typeof(NodeRestored), "nodeRestored")]
 [JsonDerivedType(typeof(NodePurged), "nodePurged")]
+[JsonDerivedType(typeof(ActionUndone), "actionUndone")]
+[JsonDerivedType(typeof(ActionRedone), "actionRedone")]
 public abstract record ProjectEvent;
 
 public sealed record ProjectCreated(string Name, Guid ManuscriptId, Guid ResearchId, Guid TrashId) : ProjectEvent;
@@ -46,6 +48,11 @@ public sealed record NodeRestored(Guid NodeId, Guid TrashId, int FromPosition, G
 
 /// <summary><see cref="Removed"/> is the whole subtree, the entry included.</summary>
 public sealed record NodePurged(Guid NodeId, Guid TrashId, int FromPosition, IReadOnlyList<Guid> Removed) : ProjectEvent;
+
+// Each is followed in its batch by the one structural event that compensates or repeats the action.
+public sealed record ActionUndone(Guid ActionId) : ProjectEvent;
+
+public sealed record ActionRedone(Guid ActionId) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>

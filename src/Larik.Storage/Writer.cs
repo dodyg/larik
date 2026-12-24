@@ -378,6 +378,9 @@ public sealed partial class Project : ICommitSource
                     }
 
                     break;
+                // The event after it writes the change.
+                case ActionUndone or ActionRedone:
+                    break;
                 case NodePurged purged:
                     Purge(purged);
                     break;

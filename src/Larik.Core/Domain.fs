@@ -7,13 +7,34 @@ type internal Node =
       ParentId: Guid
       Position: int
       Kind: string
-      Title: string }
+      Title: string
+      /// The action that last set the title, and the one that last set the place. Empty since creation.
+      TitleStamp: Guid
+      PlaceStamp: Guid }
 
 /// Where an item in Trash was. Only the root of a trashed subtree has one.
 type internal TrashEntry =
     { FormerParent: Guid
       FormerPosition: int
       DeletedAt: DateTimeOffset }
+
+/// Where an item sat. Trashed is set when it was the root of a Trash entry.
+type internal Side =
+    { ParentId: Guid
+      Position: int
+      Trashed: TrashEntry option }
+
+type internal Change =
+    | Renamed of before: string * after: string
+    | Placed of before: Side * after: Side
+
+/// One reversible structural change, named by the operation that made it.
+type internal HistoryAction =
+    { Id: Guid
+      Name: string
+      NodeId: Guid
+      Change: Change
+      PreviousStamp: Guid }
 
 type internal Shared =
     {
@@ -30,6 +51,9 @@ type internal Shared =
         Schema: int
         Nodes: Map<Guid, Node>
         Trashed: Map<Guid, TrashEntry>
+        /// Newest first. Undone holds what redo can apply again.
+        Done: HistoryAction list
+        Undone: HistoryAction list
         /// Every applied operation with the digest of its batch.
         Operations: Map<Guid, string>
         ReplicaSequences: Map<Guid, int64>

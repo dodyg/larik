@@ -17,6 +17,48 @@ type Application internal (rejection: Rejection, state: ProjectState) =
     member _.Rejection = rejection
     member _.State = state
 
+module private Checkpointing =
+    let private side (nodeId: Guid) (side: Side) =
+        let trashed : CheckpointTrash | null =
+            match side.Trashed with
+            | Some entry -> CheckpointTrash(nodeId, entry.FormerParent, entry.FormerPosition, entry.DeletedAt)
+            | None -> null
+
+        CheckpointSide(side.ParentId, side.Position, trashed)
+
+    let action (undone: bool) (action: HistoryAction) =
+        let (titleBefore: string | null), (titleAfter: string | null), (before: CheckpointSide | null), (after: CheckpointSide | null) =
+            match action.Change with
+            | Renamed(before, after) -> before, after, null, null
+            | Placed(before, after) -> null, null, side action.NodeId before, side action.NodeId after
+
+        CheckpointAction(
+            action.Id, action.Name, action.NodeId, action.PreviousStamp,
+            titleBefore, titleAfter, before, after, undone)
+
+    let private restoredSide (side: CheckpointSide) =
+        { ParentId = side.ParentId
+          Position = side.Position
+          Trashed =
+            match side.Trashed with
+            | null -> None
+            | entry ->
+                Some
+                    { FormerParent = entry.FormerParentId
+                      FormerPosition = entry.FormerPosition
+                      DeletedAt = entry.DeletedAt } }
+
+    let restored (action: CheckpointAction) =
+        { Id = action.ActionId
+          Name = action.Name
+          NodeId = action.NodeId
+          PreviousStamp = action.PreviousStamp
+          Change =
+            match action.Before, action.After with
+            | null, _
+            | _, null -> Renamed(string action.TitleBefore, string action.TitleAfter)
+            | before, after -> Placed(restoredSide before, restoredSide after) }
+
 /// .NET facade over the deterministic engine. No clock, I/O or generated identity.
 [<AbstractClass; Sealed>]
 type Engine private () =
@@ -31,6 +73,8 @@ type Engine private () =
               Schema = 1
               Nodes = Map.empty
               Trashed = Map.empty
+              Done = []
+              Undone = []
               Operations = Map.empty
               ReplicaSequences = Map.empty
               Bodies = Map.empty
@@ -145,6 +189,68 @@ type Engine private () =
 
         decision (Decisions.decidePurge state.Shared header role command)
 
+    static member Decide(state: ProjectState, command: UndoCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (
+            Decisions.decideHistory state.Shared header role false command.ActionId command.ConfirmedForPublication
+        )
+
+    static member Decide(state: ProjectState, command: RedoCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (
+            Decisions.decideHistory state.Shared header role true command.ActionId command.ConfirmedForPublication
+        )
+
+    /// What undo can reverse, newest first.
+    static member Undoable(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ProjectAction> =
+        Array.ofList [ for action in state.Shared.Done -> ProjectAction(action.Id, action.Name, action.NodeId) ]
+
+    /// What redo can apply again, the last undone first.
+    static member Redoable(state: ProjectState) : System.Collections.Generic.IReadOnlyList<ProjectAction> =
+        Array.ofList [ for action in state.Shared.Undone -> ProjectAction(action.Id, action.Name, action.NodeId) ]
+
+    /// Null for an action that is in neither list.
+    static member Compare(state: ProjectState, actionId: Guid) : ActionComparison | null =
+        let shared = state.Shared
+
+        let found =
+            match Undo.find shared false actionId with
+            | Some action -> Some(false, action)
+            | None -> Undo.find shared true actionId |> Option.map (fun action -> true, action)
+
+        match found with
+        | None -> null
+        | Some(redo, action) ->
+            let node = shared.Nodes[action.NodeId]
+
+            let title, parent =
+                match action.Change with
+                | Renamed(before, after) -> (if redo then before else after), node.ParentId
+                | Placed(before, after) -> node.Title, (if redo then before else after).ParentId
+
+            let reason =
+                match Undo.compensation shared redo action DateTimeOffset.UnixEpoch with
+                | Ok _ -> Rejection.None
+                | Error rejection -> rejection
+
+            ActionComparison(action.Id, action.Name, action.NodeId, title, node.Title, parent, node.ParentId, reason)
+
     /// The documents that link into what a purge of this entry would delete.
     static member Dependents(state: ProjectState, nodeId: Guid) : System.Collections.Generic.IReadOnlyList<Guid> =
         Array.ofList (Tree.dependents state.Shared nodeId)
@@ -185,7 +291,8 @@ type Engine private () =
             shared.TrashId,
             shared.Name,
             shared.Version,
-            [| for node in shared.Nodes.Values -> CheckpointNode(node.Id, node.ParentId, node.Position, node.Kind, node.Title) |],
+            [| for node in shared.Nodes.Values ->
+                   CheckpointNode(node.Id, node.ParentId, node.Position, node.Kind, node.Title, node.TitleStamp, node.PlaceStamp) |],
             [| for KeyValue(id, sha) in shared.Operations -> CheckpointOperation(id, sha) |],
             [| for KeyValue(id, sequence) in shared.ReplicaSequences -> CheckpointReplica(id, sequence) |],
             [| for KeyValue(id, source) in shared.Bodies -> CheckpointBody(id, source) |],
@@ -195,11 +302,25 @@ type Engine private () =
                  null
              else
                  [| for KeyValue(id, entry) in shared.Trashed ->
-                        CheckpointTrash(id, entry.FormerParent, entry.FormerPosition, entry.DeletedAt) |])
+                        CheckpointTrash(id, entry.FormerParent, entry.FormerPosition, entry.DeletedAt) |]),
+            (if shared.Done.IsEmpty && shared.Undone.IsEmpty then
+                 null
+             else
+                 // Oldest first, so that reading them back by prepending restores the order.
+                 [| for action in List.rev shared.Done -> Checkpointing.action false action
+                    for action in List.rev shared.Undone -> Checkpointing.action true action |])
         )
 
     /// The state a checkpoint holds. The caller has verified the checkpoint's digest.
     static member Restore(checkpoint: CheckpointState) =
+        let history undone =
+            match checkpoint.History with
+            | null -> []
+            | actions ->
+                actions
+                |> Seq.filter (fun action -> action.Undone = undone)
+                |> Seq.fold (fun list action -> Checkpointing.restored action :: list) []
+
         ProjectState(
             { ProjectId = checkpoint.ProjectId
               RootId = checkpoint.RootId
@@ -216,7 +337,11 @@ type Engine private () =
                             ParentId = node.ParentId
                             Position = node.Position
                             Kind = node.Kind
-                            Title = node.Title } ]
+                            Title = node.Title
+                            TitleStamp = node.TitleStamp
+                            PlaceStamp = node.PlaceStamp } ]
+              Done = history false
+              Undone = history true
               Trashed =
                 match checkpoint.Trashed with
                 | null -> Map.empty

@@ -180,7 +180,16 @@
     "Larik.Tests.O01.TreeTests.A_missing_former_folder_asks_for_a_destination",
     "Larik.Tests.O01.TreeTests.A_purge_needs_confirmation_and_the_current_list_of_links",
     "Larik.Tests.O01.TreeTests.A_purge_removes_the_content_from_the_project_files_even_if_interrupted",
-    "Larik.Tests.O01.TreeTests.Random_changes_with_repeated_titles_keep_the_tree_sound_and_replayable"
+    "Larik.Tests.O01.TreeTests.Random_changes_with_repeated_titles_keep_the_tree_sound_and_replayable",
+    "Larik.Tests.O02.UndoTests.A_move_is_undone_after_reopen_and_unrelated_edits",
+    "Larik.Tests.O02.UndoTests.A_stale_redo_changes_nothing_and_can_be_compared",
+    "Larik.Tests.O02.UndoTests.Changes_to_one_item_are_undone_newest_first",
+    "Larik.Tests.O02.UndoTests.Undoing_a_restore_puts_the_item_back_in_trash_as_it_was",
+    "Larik.Tests.O02.UndoTests.Undo_into_a_missing_folder_or_out_of_research_is_refused",
+    "Larik.Tests.O02.UndoTests.A_purge_is_not_undoable_and_forgets_what_it_deleted",
+    "Larik.Tests.O02.UndoTests.History_survives_a_checkpoint_in_the_same_order",
+    "Larik.Tests.O02.UndoTests.Undoing_everything_returns_the_starting_tree",
+    "Larik.Tests.O02.UndoTests.Replay_refuses_an_undo_that_does_not_match_the_history"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

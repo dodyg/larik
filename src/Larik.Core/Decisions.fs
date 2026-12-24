@@ -119,6 +119,11 @@ let private accept (shared: Shared) (header: Header) (change: ProjectEvent) (bas
         )
     )
 
+let private withEvents (events: ProjectEvent array) (batch: EventBatch) =
+    EventBatch(
+        batch.SchemaVersion, batch.OperationId, batch.ProjectId, batch.ActorId, batch.ReplicaId, batch.Timestamp,
+        batch.BaseVersion, batch.Sequence, events, batch.ReplicaSequence, batch.BaseRevisionIds)
+
 let decideProject (shared: Shared) (header: Header) (role: ActorRole) (command: CreateProjectCommand) =
     match admit shared header (role = ActorRole.Owner) with
     | Rejection.None ->
@@ -257,6 +262,34 @@ let decidePurge (shared: Shared) (header: Header) (role: ActorRole) (command: Pu
             accept shared header purged [||]
     | rejection -> Error rejection
 
+/// Undo and redo are new batches: a marker and the one event that reverses or repeats the action.
+let decideHistory
+    (shared: Shared)
+    (header: Header)
+    (role: ActorRole)
+    (redo: bool)
+    (actionId: Guid)
+    (confirmed: bool)
+    =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match Undo.find shared redo actionId with
+        | None -> Error Rejection.UnknownAction
+        | Some action ->
+            match Undo.compensation shared redo action header.Timestamp with
+            | Error rejection -> Error rejection
+            | Ok(:? NodeMoved as moved) when
+                not confirmed && Tree.leavesResearch shared moved.NodeId moved.ParentId
+                ->
+                Error Rejection.NotConfirmed
+            | Ok change ->
+                let marker: ProjectEvent =
+                    if redo then ActionRedone actionId else ActionUndone actionId
+
+                accept shared header marker [||]
+                |> Result.map (fun batch -> batch |> withEvents [| marker; change |])
+    | rejection -> Error rejection
+
 let private revise (shared: Shared) (bases: Guid list) (nodeId: Guid) (revision: Guid) (source: string) =
     match checkBody shared nodeId source, checkRevision shared revision, bases with
     | Rejection.None, Rejection.None, expected :: rest when expected = currentRevision shared nodeId ->
@@ -301,7 +334,9 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
                   ParentId = created.ParentId
                   Position = created.Position
                   Kind = created.NodeKind
-                  Title = created.Title }
+                  Title = created.Title
+                  TitleStamp = Guid.Empty
+                  PlaceStamp = Guid.Empty }
 
             Ok(
                 { shared with
@@ -368,6 +403,19 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
             Tree.purge shared purged.NodeId |> Result.map (fun next -> next, bases)
     | _ -> Error Rejection.UnknownEvent
 
+/// An undo or redo batch must hold exactly what the history calls for.
+let private replayHistory (shared: Shared) (batch: EventBatch) (redo: bool) (actionId: Guid) =
+    match Undo.find shared redo actionId with
+    | _ when batch.Events.Count <> 2 -> Error Rejection.UnknownEvent
+    | None -> Error Rejection.UnknownAction
+    | Some action ->
+        match Undo.compensation shared redo action batch.Timestamp with
+        | Ok expected when expected.Equals(batch.Events[1]) ->
+            evolve batch.SchemaVersion (shared, []) batch.Events[1]
+            |> Result.map (fun (next, bases) -> Undo.settle next redo action, bases)
+        | Ok _ -> Error Rejection.StaleRevision
+        | Error rejection -> Error rejection
+
 /// Applies a whole batch or nothing. Never runs command handlers or checks permissions.
 let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
     let schema = batch.SchemaVersion
@@ -390,10 +438,16 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
             | null -> []
             | ids -> List.ofSeq ids
 
-        batch.Events
-        |> Seq.fold
-            (fun result event -> Result.bind (fun current -> evolve schema current event) result)
-            (Ok(shared, bases))
+        let step (current: Shared, unused) (event: ProjectEvent) =
+            evolve schema (current, unused) event
+            |> Result.map (fun (next, rest) -> Undo.record current next batch.OperationId event, rest)
+
+        match batch.Events[0] with
+        | :? ActionUndone as undone when schema > 1 -> replayHistory shared batch false undone.ActionId
+        | :? ActionRedone as redone when schema > 1 -> replayHistory shared batch true redone.ActionId
+        | _ ->
+            batch.Events
+            |> Seq.fold (fun result event -> Result.bind (fun current -> step current event) result) (Ok(shared, bases))
         |> Result.bind (fun (next, unused) ->
             if not unused.IsEmpty then
                 Error Rejection.StaleRevision
