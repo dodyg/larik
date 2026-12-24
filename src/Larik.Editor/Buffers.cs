@@ -8,6 +8,42 @@ public sealed class BufferWorkspace : IDisposable
     private readonly Dictionary<string, EditorBuffer> buffers = new(StringComparer.Ordinal);
     private readonly List<EditorPane> panes = [];
 
+    /// <summary>Says why a document's typing history is gone.</summary>
+    public event Action<string, string>? Invalidated;
+
+    /// <summary>
+    /// Puts a buffer with new text in place of the old one. Its panes are closed and its typing
+    /// history cannot apply to the new text, so it goes with them.
+    /// </summary>
+    public void Replace(string documentId, string text)
+    {
+        if (!buffers.TryGetValue(documentId, out var old))
+        {
+            return;
+        }
+
+        foreach (var pane in panes.Where(pane => pane.Buffer == old).ToList())
+        {
+            Close(pane);
+        }
+
+        old.Layer?.Dispose();
+        buffers[documentId] = new EditorBuffer(text);
+        if (old.CanUndo || old.CanRedo)
+        {
+            Invalidated?.Invoke(documentId, "Typing undo ended because the text was replaced.");
+        }
+    }
+
+    /// <summary>The buffer of an opened document, evicted or not.</summary>
+    public EditorBuffer? Find(string documentId) => buffers.GetValueOrDefault(documentId);
+
+    public void Close(EditorPane pane)
+    {
+        pane.Dispose();
+        panes.Remove(pane);
+    }
+
     /// <summary><paramref name="text"/> is used only the first time the document is opened.</summary>
     public EditorPane OpenPane(string documentId, string text)
     {
@@ -45,8 +81,13 @@ public sealed class BufferWorkspace : IDisposable
             pane.Dispose();
         }
 
-        foreach (var buffer in buffers.Values)
+        foreach (var (documentId, buffer) in buffers)
         {
+            if (buffer.CanUndo || buffer.CanRedo)
+            {
+                Invalidated?.Invoke(documentId, "Typing undo ended because the project was closed.");
+            }
+
             buffer.Layer?.Dispose();
             buffer.Layer = null;
         }
