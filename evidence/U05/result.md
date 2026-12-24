@@ -81,6 +81,12 @@ Tried in a live window on a disposable project: dragging before a card and into 
 
 Run: U05 59/59, U01, U02, U03, O06, O11 and R07 pass. Not tried in a window: opening a folder card, dragging near the edge to scroll, touch, right-to-left cards in a window, light themes. Native publish, x64, full checks: not run.
 
+## Recent projects
+
+The start screen lists the ten projects opened last, with their folder and day. The list is `recent.json` among the preferences of this device and holds folders and times only; it is not in the project, an export or a backup. A project can be taken off it and the list can be cleared, neither of which touches a project. Whether a folder still exists is looked at when it is chosen. FND-07 asks for clearing or turning off; clearing is there.
+
+Tried in a live window: opening from the list, a missing project, and ten entries in the smallest window. Run: U05 62/62 and U01 pass. Native publish, x64, full checks: not run.
+
 ## Not met or not verified
 
 - Placing an image and editing its description, the menu of a thread, and typing a new shortcut were not tried in the window.

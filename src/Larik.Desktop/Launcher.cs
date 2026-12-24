@@ -21,6 +21,9 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
     public string Message { get; private set; } = "";
 
+    /// <summary>The projects opened last on this device.</summary>
+    public Recents Recent { get; } = new(services.PreferencesDirectory, services.Time);
+
     public Desk? Desk { get; private set; }
 
     /// <summary>The open window, for the clipboard. None in tests.</summary>
@@ -70,6 +73,25 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         }
 
         Start(() => Workspace.Open(directory, services));
+    }
+
+    public void OpenRecent(RecentProject project)
+    {
+        // Looked at only now: a drive that is off can take long to answer.
+        if (!Directory.Exists(project.Folder))
+        {
+            Say($"{project.Name} is not there any more. It may have been moved, or its drive is not connected.");
+            return;
+        }
+
+        Open(project.Folder);
+    }
+
+    /// <summary>Takes a project off the list. The project itself is not touched.</summary>
+    public void Forget(RecentProject project)
+    {
+        Recent.Remove(project.Folder);
+        Say("");
     }
 
     /// <summary>Restores a backup into a new folder. Nothing that exists is written over.</summary>
@@ -164,6 +186,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         try
         {
             Workspace.Move(from, to, services);
+            Recent.Remove(from);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -182,6 +205,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             // The bundled modules start at once, so this does not stall the window.
             workspace.RestoreModulesAsync().Wait(TimeSpan.FromSeconds(5));
             Desk = new Desk(workspace, picker);
+            Recent.Add(workspace.Folder);
             workspace.Notice += text => Desk?.Say(text);
             Desk.Changed += () => Changed?.Invoke();
             Say("");
@@ -237,22 +261,61 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             rows.Add(new Banner(Message, Tone.Info));
         }
 
-        return new Column(new Column([.. rows])
+        Blob Panel(double width, IEnumerable<Blob> items) => new Column([.. items])
         {
             Gap = 12,
             Padding = 32,
-            Width = 460,
+            Width = width,
+            FlexShrink = 0,
             BackgroundColor = Look.Canvas,
             BorderWidth = 1,
             BorderColor = Look.Border,
             BorderRadius = 10,
-        })
+        };
+
+        var start = Panel(Recent.Projects.Count > 0 ? 420 : 460, rows);
+        var page = new Column(Recent.Projects.Count > 0
+            ? new Row(Panel(400, RecentList()), start) { Gap = 16, AlignItems = AlignItems.Stretch, FlexShrink = 0 }
+            : start)
+        {
+            MinHeight = Length.Percent(100),
+            Padding = 16,
+            FlexShrink = 0,
+            AlignItems = AlignItems.Center,
+            JustifyContent = JustifyContent.Center,
+        };
+        // In a small window it scrolls instead of running over the title bar.
+        return new Column(page)
         {
             Width = Length.Percent(100),
             Height = Length.Percent(100),
-            AlignItems = AlignItems.Center,
-            JustifyContent = JustifyContent.Center,
+            OverflowY = Overflow.Scroll,
             BackgroundColor = Look.Panel,
         };
+    }
+
+    private IEnumerable<Blob> RecentList()
+    {
+        yield return new Row(
+            new Column(Kit.Strong("Recent projects", 15)) { FlexGrow = 1 },
+            Kit.Press("Clear list", () =>
+            {
+                Recent.Clear();
+                Say("");
+            }, ButtonVariant.Ghost))
+        {
+            AlignItems = AlignItems.Center, FlexShrink = 0,
+        };
+        var list = Kit.Scroll(Recent.Projects.Select(project => new Row(
+            new Column(new Tooltip(project.Folder, Kit.Pick(project.Name, project.Place, () => OpenRecent(project), Recent.When(project))))
+            {
+                FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
+            },
+            Kit.Picture(Icon.Close, $"Take {project.Name} off this list", () => Forget(project)))
+        {
+            Key = project.Folder, Gap = 4, AlignItems = AlignItems.Center, FlexShrink = 0,
+        }));
+        list.Gap = 2;
+        yield return list;
     }
 }
