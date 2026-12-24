@@ -56,6 +56,9 @@ internal sealed class Desk
 
     public event Action? Changed;
 
+    /// <summary>What a view holds open for this project, released when it closes.</summary>
+    public List<IDisposable> Owned { get; } = [];
+
     public void Select(Guid id)
     {
         Selected = id;

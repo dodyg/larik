@@ -8,6 +8,7 @@ internal enum Side
 {
     Metadata,
     Revise,
+    Library,
 }
 
 /// <summary>The window: the launcher, or the binder, editors and inspector of one project.</summary>
@@ -19,6 +20,7 @@ internal sealed class WorkspaceWindow : Cell
     private CommandBar? commands;
     private ReviseView? revise;
     private Side side;
+    private LibraryView? library;
     private double split = 0.5;
     private bool outlining;
 
@@ -59,6 +61,7 @@ internal sealed class WorkspaceWindow : Cell
 
         var window = new Window { Title = "Larik", Size = new LayoutSize(1200, 800), Root = new WorkspaceWindow(launcher) };
         picker.Window = window;
+        launcher.Window = window;
         Goo.Application.Run(window);
 
         if (launcher.Desk is not { Workspace: var workspace })
@@ -93,6 +96,7 @@ internal sealed class WorkspaceWindow : Cell
         {
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
             (revise, side) = (new ReviseView(desk), Side.Metadata);
+            library = new LibraryView(desk);
             desk.Workspace.SaveStateChanged += Rebuild;
         }
 
@@ -101,7 +105,6 @@ internal sealed class WorkspaceWindow : Cell
         var state = desk.Document is { } open
             ? string.Join("  ", [commands!.SaveState, .. workspace.ModuleStatus(open)])
             : "";
-        var timing = workspace.Modules.Active.Contains(ReadingTimeModule.Id);
         Blob center = outlining
             ? OutlineView.Build(workspace, theme, desk.Refresh)
             : desk.Left is null
@@ -112,7 +115,12 @@ internal sealed class WorkspaceWindow : Cell
                     split = value;
                     Rebuild();
                 }),
-                side == Side.Revise ? revise!.View() : InspectorView.Build(desk.Inspector!, theme, Rebuild))
+                side switch
+                {
+                    Side.Revise => revise!.View(),
+                    Side.Library => library!.View(launcher.Window),
+                    _ => InspectorView.Build(desk.Inspector!, theme, Rebuild),
+                })
             {
                 FlexGrow = 1,
                 MinHeight = 0,
@@ -124,12 +132,9 @@ internal sealed class WorkspaceWindow : Cell
                     outlining = !outlining;
                     Rebuild();
                 }),
-                Kit.Press(desk, timing ? "Hide reading time" : "Reading time", () => ToggleReadingTime(desk, timing)),
-                Kit.Press(desk, side == Side.Revise ? "Metadata" : "Revise", () =>
-                {
-                    side = side == Side.Revise ? Side.Metadata : Side.Revise;
-                    Rebuild();
-                }),
+                Kit.Press(desk, "Metadata", () => Show(Side.Metadata)),
+                Kit.Press(desk, "Revise", () => Show(Side.Revise)),
+                Kit.Press(desk, "Library", () => Show(Side.Library)),
                 Kit.Press(desk, "Close project", launcher.CloseAsync)),
             commands!.View(),
             new Row(binder!.View(), new Column(center) { FlexGrow = 1, MinWidth = 0, MinHeight = 0 })
@@ -147,13 +152,9 @@ internal sealed class WorkspaceWindow : Cell
         };
     }
 
-    /// <summary>The bundled modules finish at once, so waiting here does not stall the window.</summary>
-    private void ToggleReadingTime(Desk desk, bool on)
+    private void Show(Side chosen)
     {
-        var change = on
-            ? desk.Workspace.Modules.DisableAsync(ReadingTimeModule.Id)
-            : desk.Workspace.Modules.ActivateAsync(new ReadingTimeModule());
-        change.Wait(TimeSpan.FromSeconds(1));
+        side = chosen;
         Rebuild();
     }
 }

@@ -14,6 +14,9 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
     public Desk? Desk { get; private set; }
 
+    /// <summary>The open window, for the clipboard. None in tests.</summary>
+    public Window? Window { get; set; }
+
     public event Action? Changed;
 
     public async Task CreateAsync()
@@ -103,6 +106,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
         if (await open.Workspace.CloseAsync())
         {
+            open.Owned.ForEach(held => held.Dispose());
             Desk = null;
             Say("");
         }
