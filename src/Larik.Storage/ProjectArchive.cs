@@ -18,12 +18,13 @@ public static partial class ProjectArchive
         var staging = archivePath + ".staging";
         var temporary = archivePath + ".tmp";
         Directory.CreateDirectory(Path.Combine(staging, "assets", "originals"));
+        using var pin = project.Pin();
         try
         {
             project.BackupDatabase(Path.Combine(staging, "project.sqlite"));
             File.Copy(Path.Combine(project.DirectoryPath, "manifest.json"), Path.Combine(staging, "manifest.json"));
             var names = new List<string> { "manifest.json", "project.sqlite" };
-            foreach (var (digest, extension) in project.ReadAssets())
+            foreach (var (digest, extension) in project.ReadRetained())
             {
                 var name = $"assets/originals/{digest}.{extension}";
                 var copy = Path.Combine(staging, name);
@@ -63,7 +64,7 @@ public static partial class ProjectArchive
     }
 
     /// <summary>Checks every entry name, then every byte, before the destination appears.</summary>
-    public static void Restore(string archivePath, string destination)
+    public static void Restore(string archivePath, string destination, Action<string>? reached = null)
     {
         if (Directory.Exists(destination))
         {
@@ -95,43 +96,28 @@ public static partial class ProjectArchive
             throw new InvalidDataException("The inventory and the archive differ.");
         }
 
-        var staging = destination + ".restoring";
-        if (Directory.Exists(staging))
-        {
-            throw new IOException("A restore staging directory is already present.");
-        }
+        // The same archive gives the same intent ID, so running an interrupted restore again succeeds.
+        var intent = new Guid(Convert.FromHexString(StorageFiles.DigestFile(archivePath))[..16]);
+        DirectoryInstall.Run(destination, intent, "restore", staging => Extract(zip, inventory, staging), reached);
+    }
 
+    private static void Extract(ZipArchive zip, Inventory inventory, string staging)
+    {
         Directory.CreateDirectory(Path.Combine(staging, "assets", "originals"));
-        var installed = false;
-        try
+        foreach (var file in inventory.Files)
         {
-            foreach (var file in inventory.Files)
+            var path = Path.Combine(staging, file.Path);
+            zip.GetEntry(file.Path)!.ExtractToFile(path);
+            if (new FileInfo(path).Length != file.Size || StorageFiles.DigestFile(path) != file.Sha256)
             {
-                var path = Path.Combine(staging, file.Path);
-                zip.GetEntry(file.Path)!.ExtractToFile(path);
-                if (new FileInfo(path).Length != file.Size || StorageFiles.DigestFile(path) != file.Sha256)
-                {
-                    throw new InvalidDataException("An archived file does not match the inventory.");
-                }
+                throw new InvalidDataException("An archived file does not match the inventory.");
             }
-
-            using (var connection = Project.Connect(Path.Combine(staging, "project.sqlite"), SqliteOpenMode.ReadOnly))
-            {
-                if (Project.Scalar<string>(connection, "PRAGMA integrity_check") != "ok")
-                {
-                    throw new InvalidDataException("The archived database failed its integrity check.");
-                }
-            }
-
-            Directory.Move(staging, destination);
-            installed = true;
         }
-        finally
+
+        using var connection = Project.Connect(Path.Combine(staging, "project.sqlite"), SqliteOpenMode.ReadOnly);
+        if (Project.Scalar<string>(connection, "PRAGMA integrity_check") != "ok")
         {
-            if (!installed)
-            {
-                Directory.Delete(staging, recursive: true);
-            }
+            throw new InvalidDataException("The archived database failed its integrity check.");
         }
     }
 

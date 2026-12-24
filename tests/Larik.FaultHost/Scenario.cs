@@ -57,6 +57,11 @@ public static class Scenario
         project.Upgrade(UpgradeIntent);
     }
 
+    /// <summary>A further body change on top of the current state.</summary>
+    public static ReplaceBodyCommand Replace(ProjectState state, Guid revision, string source) => new(
+        ContractVersion.Current, Guid.NewGuid(), ProjectId, Actor, Replica, Time, state.Version, DocumentId, source,
+        revision, Engine.Revision(state, DocumentId));
+
     public static ProjectState Replayed(Project project)
     {
         var (rejection, state) = ProjectSession.Replay(project, project.ProjectId, project.RootId);

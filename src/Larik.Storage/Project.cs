@@ -10,11 +10,11 @@ public sealed class ProjectLockedException(IOException? cause = null) : IOExcept
 public sealed class UnsupportedProjectException(string reason) : IOException(reason);
 
 /// <summary>
-/// P05 prototype of the .larik directory: one writer, a committed log with current-state tables,
-/// and intent-recorded file changes. Use only on disposable projects; D02 to D04 own the format.
+/// Prototype of the .larik directory: one writer, a committed log with current-state tables, and
+/// intent-recorded file changes (Intents.cs). D03 and D04 still own the format and the writer.
 /// <c>reached</c> reports named phases so that tests can kill the process there.
 /// </summary>
-public sealed class Project : IProjectStore, ISearchSource, IDisposable
+public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
 {
     public const int CurrentSchema = 2;
 
@@ -46,53 +46,34 @@ public sealed class Project : IProjectStore, ISearchSource, IDisposable
     /// <summary>Builds the project beside its destination and renames it into place.</summary>
     public static Project Create(string directory, Guid projectId, Guid rootId, Action<string>? reached = null)
     {
-        if (Directory.Exists(directory))
-        {
-            throw new IOException("The destination already exists.");
-        }
+        DirectoryInstall.Run(directory, projectId, "create", staging => Build(staging, projectId, rootId), reached);
+        return Open(directory, reached);
+    }
 
-        var staging = directory + ".creating";
-        var marker = Path.Combine(staging, "creating.txt");
-        if (Directory.Exists(staging))
-        {
-            // Remove only a staging directory that this same operation started.
-            if (!File.Exists(marker) || File.ReadAllText(marker) != projectId.ToString("D"))
-            {
-                throw new IOException("An unrelated staging directory is in the way.");
-            }
-
-            Directory.Delete(staging, recursive: true);
-        }
-
-        Directory.CreateDirectory(staging);
-        File.WriteAllText(marker, projectId.ToString("D"));
+    private static void Build(string staging, Guid projectId, Guid rootId)
+    {
         Directory.CreateDirectory(Path.Combine(staging, "assets", "originals"));
         var manifest = new Manifest("larik", 1, 1, projectId, 1, []);
         StorageFiles.WriteDurably(
             Path.Combine(staging, "manifest.json"),
             JsonSerializer.SerializeToUtf8Bytes(manifest, StorageJson.Default.Manifest));
-        using (var store = SqliteProjectStore.Open(Path.Combine(staging, "project.sqlite"), projectId))
-        {
-            Run(store.Connection, """
-                BEGIN;
-                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-                CREATE TABLE nodes (
-                    node_id TEXT PRIMARY KEY, parent_id TEXT NOT NULL, position INTEGER NOT NULL,
-                    kind TEXT NOT NULL, title TEXT NOT NULL, markdown TEXT) STRICT;
-                CREATE TABLE assets (digest TEXT PRIMARY KEY, extension TEXT NOT NULL) STRICT;
-                CREATE TABLE search_pending (node_id TEXT PRIMARY KEY, generation INTEGER NOT NULL) STRICT;
-                CREATE VIEW LarikSourceV1 AS SELECT node_id, parent_id, position, title, markdown FROM nodes;
-                PRAGMA user_version = 1;
-                COMMIT;
-                """);
-            Run(store.Connection, "INSERT INTO meta VALUES ('project_id', $project), ('root_id', $root)",
-                ("$project", projectId.ToString("D")), ("$root", rootId.ToString("D")));
-        }
-
-        reached?.Invoke("create:staged");
-        File.Delete(marker);
-        Directory.Move(staging, directory);
-        return Open(directory, reached);
+        using var store = SqliteProjectStore.Open(Path.Combine(staging, "project.sqlite"), projectId);
+        Run(store.Connection, """
+            BEGIN;
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+            CREATE TABLE nodes (
+                node_id TEXT PRIMARY KEY, parent_id TEXT NOT NULL, position INTEGER NOT NULL,
+                kind TEXT NOT NULL, title TEXT NOT NULL, markdown TEXT) STRICT;
+            CREATE TABLE assets (digest TEXT PRIMARY KEY, extension TEXT NOT NULL) STRICT;
+            CREATE TABLE removals (digest TEXT PRIMARY KEY, extension TEXT NOT NULL) STRICT;
+            CREATE TABLE receipts (intent_id TEXT PRIMARY KEY, type TEXT NOT NULL, digest TEXT NOT NULL) STRICT;
+            CREATE TABLE search_pending (node_id TEXT PRIMARY KEY, generation INTEGER NOT NULL) STRICT;
+            CREATE VIEW LarikSourceV1 AS SELECT node_id, parent_id, position, title, markdown FROM nodes;
+            PRAGMA user_version = 1;
+            COMMIT;
+            """);
+        Run(store.Connection, "INSERT INTO meta VALUES ('project_id', $project), ('root_id', $root)",
+            ("$project", projectId.ToString("D")), ("$root", rootId.ToString("D")));
     }
 
     public static Project Open(string directory, Action<string>? reached = null)
@@ -108,6 +89,12 @@ public sealed class Project : IProjectStore, ISearchSource, IDisposable
                 throw new UnsupportedProjectException("The manifest needs a newer reader.");
             }
 
+            using (DirectoryInstall.Lock(directory))
+            {
+                DirectoryInstall.Recover(directory);
+            }
+
+            RestoreDatabase(directory);
             var (store, rootId) = OpenDatabase(Path.Combine(directory, "project.sqlite"), manifest.ProjectId);
             var project = new Project(directory, writerLock, store, manifest.ProjectId, rootId, reached);
             try
@@ -257,96 +244,6 @@ public sealed class Project : IProjectStore, ISearchSource, IDisposable
         "DELETE FROM search_pending WHERE node_id = $id AND generation = $generation",
         ("$id", pending.NodeId.ToString("D")), ("$generation", pending.Generation));
 
-    /// <summary>Stages the bytes, installs them under their digest, then commits the catalog row.</summary>
-    public string ImportOriginal(Guid intentId, byte[] bytes, string extension)
-    {
-        if (extension.Length is 0 or > 8 || !extension.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)))
-        {
-            throw new ArgumentException("The extension is not allowed.", nameof(extension));
-        }
-
-        var digest = StorageFiles.Digest(bytes);
-        var staged = StagedPath(intentId);
-        var installed = OriginalPath(digest, extension);
-        if (Count("SELECT COUNT(*) FROM assets WHERE digest = $digest", ("$digest", digest)) == 0)
-        {
-            WriteIntent(new Intent(intentId, "import", "staged", digest));
-            StorageFiles.WriteDurably(staged, bytes);
-            reached?.Invoke("import:staged");
-            if (!File.Exists(installed))
-            {
-                File.Move(staged, installed);
-            }
-            else if (StorageFiles.DigestFile(installed) != digest)
-            {
-                throw new InvalidDataException("A stored original does not match its digest.");
-            }
-
-            WriteIntent(new Intent(intentId, "import", "installed", digest));
-            reached?.Invoke("import:installed");
-            Run(store.Connection, "INSERT INTO assets VALUES ($digest, $extension)", ("$digest", digest), ("$extension", extension));
-            reached?.Invoke("import:committed");
-        }
-
-        File.Delete(staged);
-        File.Delete(IntentPath(intentId));
-        return digest;
-    }
-
-    /// <summary>
-    /// Migrates a verified copy and swaps it in, keeping the old database. The version 2 change is a
-    /// synthetic one that exists to exercise the procedure.
-    /// </summary>
-    public void Upgrade(Guid intentId)
-    {
-        if (SchemaVersion == CurrentSchema)
-        {
-            return;
-        }
-
-        WriteIntent(new Intent(intentId, "upgrade", "staged", null));
-        var copy = StagedPath(intentId);
-        File.Delete(copy);
-        BackupDatabase(copy);
-        reached?.Invoke("upgrade:staged");
-
-        using (var migration = Connect(copy, SqliteOpenMode.ReadWrite))
-        {
-            Run(migration, "BEGIN; ALTER TABLE nodes ADD COLUMN synopsis TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2; COMMIT;");
-        }
-
-        using (var verify = Connect(copy, SqliteOpenMode.ReadOnly))
-        {
-            if (Scalar<string>(verify, "PRAGMA quick_check") != "ok" || Scalar<long>(verify, "PRAGMA user_version") != CurrentSchema)
-            {
-                throw new InvalidDataException("The migrated copy failed verification.");
-            }
-        }
-
-        WriteIntent(new Intent(intentId, "upgrade", "verified", null));
-        reached?.Invoke("upgrade:verified");
-
-        // Closing after a full checkpoint lets SQLite remove its own sidecars before the swap.
-        Run(store.Connection, "PRAGMA wal_checkpoint(TRUNCATE)");
-        store.Dispose();
-        try
-        {
-            if (File.Exists(DatabasePath + "-wal"))
-            {
-                throw new IOException("The log is still in use, so the database was not swapped.");
-            }
-
-            File.Replace(copy, DatabasePath, DatabasePath + ".v1.bak");
-        }
-        finally
-        {
-            store = SqliteProjectStore.Open(DatabasePath, ProjectId);
-        }
-
-        reached?.Invoke("upgrade:swapped");
-        File.Delete(IntentPath(intentId));
-    }
-
     /// <summary>A consistent single-file copy through SQLite's online backup.</summary>
     internal void BackupDatabase(string path)
     {
@@ -375,42 +272,6 @@ public sealed class Project : IProjectStore, ISearchSource, IDisposable
     {
         store.Dispose();
         writerLock.Dispose();
-    }
-
-    /// <summary>Finishes or discards what an interrupted process left, touching only its own files.</summary>
-    private void Recover()
-    {
-        var intents = Path.Combine(directory, "intents");
-        if (!Directory.Exists(intents))
-        {
-            return;
-        }
-
-        foreach (var file in Directory.GetFiles(intents, "*.json"))
-        {
-            var intent = JsonSerializer.Deserialize(File.ReadAllBytes(file), StorageJson.Default.Intent)!;
-            var staged = StagedPath(intent.Id);
-            switch (intent.Type)
-            {
-                case "upgrade":
-                    // The swap is atomic, so the live database is either wholly old or wholly new.
-                    File.Delete(staged);
-                    File.Delete(file);
-                    break;
-                case "import":
-                    var committed = Count("SELECT COUNT(*) FROM assets WHERE digest = $digest", ("$digest", intent.Digest!)) != 0;
-                    if (committed || intent.Phase == "staged")
-                    {
-                        File.Delete(staged);
-                        File.Delete(file);
-                    }
-
-                    // Installed but uncommitted bytes are kept for the retry to reuse.
-                    break;
-                default:
-                    throw new UnsupportedProjectException("An unknown recovery intent is present.");
-            }
-        }
     }
 
     private void Apply(SqliteTransaction transaction, EventBatch batch)
@@ -448,17 +309,6 @@ public sealed class Project : IProjectStore, ISearchSource, IDisposable
         command.Transaction = transaction;
         command.ExecuteNonQuery();
     }
-
-    private void WriteIntent(Intent intent)
-    {
-        Directory.CreateDirectory(Path.Combine(directory, "intents"));
-        Directory.CreateDirectory(Path.Combine(directory, "staging"));
-        StorageFiles.WriteDurably(IntentPath(intent.Id), JsonSerializer.SerializeToUtf8Bytes(intent, StorageJson.Default.Intent));
-    }
-
-    private string IntentPath(Guid id) => Path.Combine(directory, "intents", $"{id:N}.json");
-
-    private string StagedPath(Guid id) => Path.Combine(directory, "staging", $"{id:N}");
 
     private long Count(string sql, params (string Name, object Value)[] parameters)
     {

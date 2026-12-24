@@ -57,7 +57,19 @@
     "Larik.Tests.D01.DecisionTests.Stale_versions_and_revisions_and_reused_identities_change_nothing",
     "Larik.Tests.D01.DecisionTests.Exhausted_counters_change_nothing",
     "Larik.Tests.D01.DecisionTests.A_batch_that_does_not_fit_is_refused_whole",
-    "Larik.Tests.D01.DecisionTests.Generated_commands_either_advance_by_one_or_change_nothing"
+    "Larik.Tests.D01.DecisionTests.Generated_commands_either_advance_by_one_or_change_nothing",
+    "Larik.Tests.D02.IntentTests.Every_crash_point_recovers_to_the_control_and_leaves_no_temporaries",
+    "Larik.Tests.D02.IntentTests.The_intent_is_on_disk_with_relative_paths_and_digest_before_any_file_changes",
+    "Larik.Tests.D02.IntentTests.A_receipt_answers_a_retry_and_refuses_a_different_one",
+    "Larik.Tests.D02.IntentTests.Removal_is_logical_first_and_the_file_waits_for_pins_and_references",
+    "Larik.Tests.D02.IntentTests.A_file_still_named_by_history_is_kept",
+    "Larik.Tests.D02.IntentTests.An_archive_carries_every_retained_original",
+    "Larik.Tests.D02.IntentTests.A_kill_after_logical_removal_keeps_the_record_and_finishes_later",
+    "Larik.Tests.D02.IntentTests.A_destination_beside_a_staged_copy_keeps_both",
+    "Larik.Tests.D02.IntentTests.A_verified_copy_that_changed_is_preserved",
+    "Larik.Tests.D02.IntentTests.A_database_lost_during_the_swap_comes_back_from_the_complete_copy",
+    "Larik.Tests.D02.IntentTests.An_intent_that_points_outside_the_project_touches_nothing",
+    "Larik.Tests.D02.IntentTests.A_killed_restore_can_be_run_again"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
