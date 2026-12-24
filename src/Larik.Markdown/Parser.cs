@@ -79,7 +79,7 @@ public static partial class LarikMarkdown
     }
 
     /// <summary>Splits into lines that keep their terminators, so joining them restores the source.</summary>
-    private static List<string> Lines(string source)
+    internal static List<string> Lines(string source)
     {
         var lines = new List<string>();
         var start = 0;
@@ -137,7 +137,8 @@ public static partial class LarikMarkdown
             return none;
         }
 
-        var fields = RestrictedYaml.Read(string.Concat(lines.Skip(1).Take(close - 1)), out var problem);
+        var lists = new HashSet<string>(StringComparer.Ordinal);
+        var fields = RestrictedYaml.Read(string.Concat(lines.Skip(1).Take(close - 1)), out var problem, lists);
         if (fields is null)
         {
             diagnostics.Add(new("invalid-header", 1, problem));
@@ -145,19 +146,21 @@ public static partial class LarikMarkdown
         }
 
         Array.Fill(removed, true, 0, close + 1);
-        CheckFields(fields, diagnostics);
+        CheckFields(fields, lists, diagnostics);
         return fields;
     }
 
     /// <summary>The fields Larik reads. Others are kept as they are and stay private.</summary>
-    private static void CheckFields(IReadOnlyDictionary<string, IReadOnlyList<string>> fields, List<Diagnostic> diagnostics)
+    private static void CheckFields(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> fields, HashSet<string> lists, List<Diagnostic> diagnostics)
     {
         foreach (var (key, values) in fields)
         {
             var problem = key switch
             {
-                "title" or "language" when values.Count != 1 => "takes one value",
-                "tags" when values.Count == 1 && values[0].Length > 0 => "takes a list",
+                "title" or "language" when values.Count != 1 || lists.Contains(key) => "takes one value",
+                // An empty value counts as no tags.
+                "tags" when !lists.Contains(key) && values is not [""] => "takes a list",
                 "word-target" when values.Count != 1 || !int.TryParse(
                     values[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
                     => "takes a whole number that is not negative",

@@ -6,6 +6,7 @@ using Larik.Application;
 using Larik.Contracts;
 using Larik.Core;
 using Larik.Editor;
+using Larik.Markdown;
 using Larik.Publishing;
 using Larik.Reactive;
 using Larik.Storage;
@@ -170,6 +171,26 @@ internal sealed class Workspace : IDisposable
         }
 
         saves.Flush(documentId);
+    }
+
+    /// <summary>The text of a document as it is being edited, saved or not.</summary>
+    public string Current(Guid documentId) =>
+        buffers.Find(Key(documentId))?.Text ?? Engine.Source(session.State, documentId);
+
+    /// <summary>
+    /// Applies a metadata patch to an opened document as one typing undo step, which saves it like
+    /// any edit. False when the text has changed since the patch was made.
+    /// </summary>
+    public bool Patch(Guid documentId, MetadataPatch patch)
+    {
+        if (buffers.Find(Key(documentId)) is not { } buffer || patch.Apply(buffer.Text) is null)
+        {
+            return false;
+        }
+
+        buffer.Patch(patch.Start, patch.Length, patch.Inserted);
+        saves.Flush(documentId);
+        return true;
     }
 
     public SaveStatus Status(Guid documentId) => saves.Status(documentId);
