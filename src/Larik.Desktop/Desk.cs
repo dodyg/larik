@@ -1,5 +1,4 @@
 using Goo;
-using Goo.Widgets;
 using Larik.Contracts;
 using Larik.Editor;
 
@@ -153,42 +152,4 @@ internal sealed class Desk
         Rejection.StaleRevision or Rejection.StaleVersion => "The text changed or could not be saved. Try again.",
         _ => $"Not done: {rejection}.",
     };
-}
-
-/// <summary>The few controls every part of the window is made of.</summary>
-internal static class Kit
-{
-    public static Blob Label(Desk desk, string text) => new Text(text) { Color = desk.Theme.Body };
-
-    public static Blob Press(Desk desk, string text, Action action) =>
-        new Button(action, Label(desk, text)) { Padding = 6, BorderRadius = 6 };
-
-    public static Blob Press(Desk desk, string text, Func<Task> action) => Press(desk, text, () => { _ = Run(desk, action); });
-
-    public static Blob Field(string value, Action<string> changed, string placeholder) => new TextField(value, changed, placeholder);
-
-    public static Blob Line(params Blob[] items) => new Row(items) { Gap = 6, FlexWrap = FlexWrap.Wrap };
-
-    public static Blob Dialog(Desk desk) => desk.Question is { } question
-        ? new Goo.Widgets.Dialog(true, question.Title, Label(desk, question.Body), _ => { })
-        {
-            Preset = question.Destructive ? DialogPreset.Destructive : DialogPreset.Confirm,
-            OnConfirm = () => { _ = Run(desk, () => desk.AnswerAsync(true)); },
-            OnCancel = () => { _ = Run(desk, () => desk.AnswerAsync(false)); },
-        }
-        : new Column();
-
-    /// <summary>A failed action says so; it never ends the window.</summary>
-    public static async Task Run(Desk desk, Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
-                                          or InvalidOperationException or ArgumentException)
-        {
-            desk.Say($"Not done: {error.Message}");
-        }
-    }
 }

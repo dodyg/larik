@@ -1,8 +1,11 @@
 using Goo;
+using Goo.Widgets;
+using Larik.Application;
 using Larik.Contracts;
 using Larik.Core;
 using Larik.Publishing;
 using Larik.Storage;
+using MenuItem = Goo.Widgets.MenuItem;
 
 namespace Larik.Desktop;
 
@@ -39,6 +42,11 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
     public string SaveState => Workspace.SaveFailure is { } failure
         ? $"Not saved: {failure}"
         : desk.Document is { } open ? Workspace.Status(open).ToString() : "Saved";
+
+    /// <summary>Green only for what is durably saved.</summary>
+    public Color SaveColor => Workspace.SaveFailure is not null ? Look.Bad
+        : desk.Document is { } open && Workspace.Status(open) != SaveStatus.Saved ? Look.Waiting
+        : Look.Good;
 
     public Task UndoAsync() => Workspace.Undoable is [var newest, ..]
         ? ApplyAsync(newest, "Undid", confirmed => Workspace.UndoAsync(newest.ActionId, confirmed))
@@ -165,23 +173,40 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
         }
     }
 
+    /// <summary>What is done to the project as a whole, beside the export button.</summary>
     public Blob View()
     {
-        var items = new List<Blob>
-        {
-            Kit.Press(desk, "Undo", UndoAsync),
-            Kit.Press(desk, "Redo", RedoAsync),
-            Kit.Press(desk, "Export Markdown", ExportAsync),
-            Kit.Press(desk, "Leave out of export", ToggleLeftOut),
-            Kit.Press(desk, "Back up", BackupAsync),
-            Kit.Press(desk, "Save a copy of unsaved text", SaveCopyAsync),
-            Kit.Press(desk, "Restore a backup", RestoreAsync),
-        };
+        var chosen = desk.Selected is { } id ? Workspace.Nodes.FirstOrDefault(n => n.NodeId == id) : null;
+        MenuItem Do(string id, string label, Func<Task> action) => new(id, label, () => { _ = Kit.Run(desk, action); }, null!);
+
+        var items = new List<Blob>();
         if (Workspace.SaveFailure is not null)
         {
-            items.Add(Kit.Press(desk, "Retry saving", Retry));
+            items.Add(Kit.Press(desk, "Retry saving", Retry, ButtonVariant.Danger));
         }
 
-        return Kit.Line([.. items]);
+        items.Add(Kit.Press(desk, "Export", ExportAsync, ButtonVariant.Primary));
+        items.Add(new MenuButton(
+            "Project",
+            [
+                new MenuItem("leave", chosen is null ? "Leave out of the next export" : $"Leave \u201c{chosen.Title}\u201d out of the next export", ToggleLeftOut, null!)
+                {
+                    Checked = chosen is not null && desk.LeftOut.Contains(chosen.NodeId),
+                    Disabled = chosen is null,
+                },
+                MenuItem.Divider("safety"),
+                Do("backup", "Back up now", BackupAsync),
+                Do("restore", "Restore a backup\u2026", RestoreAsync),
+                Do("copy", "Save a copy of unsaved text\u2026", SaveCopyAsync),
+                MenuItem.Divider("closing"),
+                Do("close", "Close project", launcher.CloseAsync),
+            ],
+            null!,
+            ButtonVariant.Outline)
+        {
+            Density = Density.Compact,
+            Placement = PortalPlacement.BottomEnd,
+        });
+        return new Row([.. items]) { Gap = 6, AlignItems = AlignItems.Center };
     }
 }

@@ -1,4 +1,5 @@
 using Goo;
+using Goo.Widgets;
 using Larik.Storage;
 
 namespace Larik.Desktop;
@@ -153,32 +154,55 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
     public Blob View()
     {
-        var theme = Larik.Editor.EditorTheme.Light;
-        Blob Label(string text) => new Text(text) { Color = theme.Body };
-        Blob Press(string text, Action action) => new Button(action, Label(text)) { Padding = 8, BorderRadius = 6 };
+        Blob Wide(string text, Func<Task> action, ButtonVariant variant) => new ActionButton(text, () => { _ = action(); }, variant);
 
-        var templates = Enum.GetValues<ProjectTemplate>().Select(t => Press(
-            (t == Template ? "● " : "○ ") + (t == ProjectTemplate.ResearchPaper ? "Research paper" : t.ToString()),
-            () =>
-            {
-                Template = t;
-                Changed?.Invoke();
-            })).ToArray();
-        return new Column(
-            Label("New project"),
-            Kit.Field(Name, text => Name = text, "Project name"),
-            new Row(templates) { Gap = 6 },
-            Press("Choose a folder and create", () => { _ = CreateAsync(); }),
-            Label("Existing project"),
-            Press("Open a project folder", () => { _ = OpenAsync(); }),
-            Press("Restore a backup", () => { _ = RestoreAsync(); }),
-            Label(Message))
+        var rows = new List<Blob>
         {
-            Gap = 10,
-            Padding = 24,
+            Kit.Strong("Larik", 28),
+            Kit.Strong("New project", 15),
+            new TextField(Name, text => Name = text, "Project name") { Label = "Name" },
+            new ToggleGroup(
+                [
+                    .. Enum.GetValues<ProjectTemplate>().Select(t => new ToggleOption(
+                        t.ToString(), t == ProjectTemplate.ResearchPaper ? "Research paper" : t.ToString(), null!, false)),
+                ],
+                Template.ToString(),
+                id =>
+                {
+                    Template = Enum.Parse<ProjectTemplate>(id);
+                    Changed?.Invoke();
+                })
+            {
+                Stretch = true,
+                AccessibilityName = "Template",
+            },
+            Wide("Choose a folder and create", CreateAsync, ButtonVariant.Primary),
+            new Column { Height = 1, FlexShrink = 0, BackgroundColor = Look.Border, Margin = new Edges(8, 0) },
+            Kit.Strong("Existing project", 15),
+            Wide("Open a project folder", OpenAsync, ButtonVariant.Outline),
+            Wide("Restore a backup", RestoreAsync, ButtonVariant.Outline),
+        };
+        if (Message.Length > 0)
+        {
+            rows.Add(new Banner(Message, Tone.Info));
+        }
+
+        return new Column(new Column([.. rows])
+        {
+            Gap = 12,
+            Padding = 32,
+            Width = 460,
+            BackgroundColor = Color.White,
+            BorderWidth = 1,
+            BorderColor = Look.Border,
+            BorderRadius = 10,
+        })
+        {
             Width = Length.Percent(100),
             Height = Length.Percent(100),
-            BackgroundColor = theme.Canvas,
+            AlignItems = AlignItems.Center,
+            JustifyContent = JustifyContent.Center,
+            BackgroundColor = Look.Panel,
         };
     }
 }

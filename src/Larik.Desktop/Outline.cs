@@ -1,6 +1,6 @@
 using Goo;
+using Goo.Widgets;
 using Larik.Contracts;
-using Larik.Editor;
 using Larik.Markdown;
 
 namespace Larik.Desktop;
@@ -62,40 +62,86 @@ internal sealed record Outline(IReadOnlyList<OutlineRow> Rows, Tally Manuscript,
     public OutlineRow Row(Guid id) => Rows.Single(row => row.NodeId == id);
 }
 
-/// <summary>The outline as a list with keyboard reachable reorder and inclusion buttons.</summary>
+/// <summary>The outline as a table with keyboard reachable reorder and inclusion controls.</summary>
 internal static class OutlineView
 {
-    public static Blob Build(Workspace workspace, EditorTheme theme, Action changed)
+    public static Blob Build(Workspace workspace, Action changed)
     {
-        Blob Label(string text) => new Text(text) { Color = theme.Body };
-
-        Blob Press(string text, Action action) => new Button(
-            () =>
-            {
-                action();
-                changed();
-            },
-            Label(text))
+        Action Then(Action action) => () =>
         {
-            Padding = 4,
-            BorderRadius = 4,
+            action();
+            changed();
+        };
+
+        Blob Cell(double width, Blob content) => new Row(content) { Width = width, FlexShrink = 0, AlignItems = AlignItems.Center };
+
+        Row Line(Blob title, Blob status, Blob words, Blob target, Blob included, Blob order) => new(
+            new Row(title) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, AlignItems = AlignItems.Center },
+            Cell(120, status), Cell(80, words), Cell(80, target), Cell(110, included), Cell(64, order))
+        {
+            Gap = 12,
+            Padding = new Edges(6, 12),
+            AlignItems = AlignItems.Center,
+            FlexShrink = 0,
+            BorderWidth = new Edges(0, 0, 1, 0),
+            BorderColor = Look.Border,
         };
 
         var outline = workspace.Outline();
-        var rows = new List<Blob> { Label($"{outline.Manuscript.Body} words, {outline.Manuscript.Footnotes} in notes") };
+        var rows = new List<Blob>
+        {
+            new Row(
+                Kit.Strong("Outline", 20),
+                Kit.Muted($"{outline.Manuscript.Body:N0} words, {outline.Manuscript.Footnotes:N0} in notes"))
+            {
+                Gap = 12,
+                Padding = new Edges(0, 12, 12, 12),
+                AlignItems = AlignItems.Baseline,
+                FlexShrink = 0,
+            },
+            Line(
+                Kit.Muted("Title"), Kit.Muted("Status"), Kit.Muted("Words"), Kit.Muted("Target"),
+                Kit.Muted("In manuscript"), Kit.Muted("Order")),
+        };
         foreach (var row in outline.Rows)
         {
-            rows.Add(new Row(
-                Label($"{new string(' ', 4 * (row.Level - 1))}{row.Title}  {row.Details.Status}  {row.Total.Body}"),
-                Press("Up", () => workspace.MoveBy(row.NodeId, -1)),
-                Press("Down", () => workspace.MoveBy(row.NodeId, 1)),
-                Press(row.Details.Excluded ? "Include" : "Exclude",
-                    () => workspace.SetDetails(row.NodeId, row.Details with { Excluded = !row.Details.Excluded })))
+            var folder = row.Kind == NodeKinds.Folder;
+            var name = new List<Blob> { folder ? Kit.Strong(row.Title) : Kit.Label(row.Title) };
+            if (row.Details.Synopsis.Length > 0)
             {
-                Gap = 8,
-            });
+                name.Add(Kit.Muted(row.Details.Synopsis));
+            }
+
+            var line = Line(
+                new Row(
+                    Look.Draw(folder ? Icon.Folder : Icon.Document),
+                    new Column([.. name]) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, Gap = 2 })
+                {
+                    Gap = 8,
+                    FlexGrow = 1,
+                    PaddingStart = 20 * (row.Level - 1),
+                    AlignItems = AlignItems.Center,
+                },
+                Kit.Label(row.Details.Status),
+                Kit.Label($"{row.Total.Body:N0}"),
+                Kit.Label(row.Details.Target > 0 ? $"{row.Details.Target:N0}" : ""),
+                new Checkbox(
+                    !row.Details.Excluded,
+                    on => Then(() => workspace.SetDetails(row.NodeId, row.Details with { Excluded = !on }))(),
+                    null!)
+                {
+                    AccessibilityName = $"{row.Title} in the manuscript",
+                },
+                new Row(
+                    Kit.Picture(Icon.Up, $"Move {row.Title} up", Then(() => workspace.MoveBy(row.NodeId, -1))),
+                    Kit.Picture(Icon.Down, $"Move {row.Title} down", Then(() => workspace.MoveBy(row.NodeId, 1)))));
+            line.HoverStyle = new Style { BackgroundColor = Look.Panel };
+            line.Key = row.NodeId.ToString("N");
+            rows.Add(line);
         }
 
-        return new Column([.. rows]) { Gap = 2, Padding = 8, FlexGrow = 1 };
+        var page = Kit.Scroll(rows);
+        page.Padding = new Edges(24, 28);
+        return page;
     }
 }

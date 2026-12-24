@@ -2,6 +2,7 @@ using Goo;
 using Goo.Widgets;
 using Larik.Contracts;
 using Larik.Core;
+using MenuItem = Goo.Widgets.MenuItem;
 
 namespace Larik.Desktop;
 
@@ -60,6 +61,11 @@ internal sealed class BinderPanel(Desk desk)
 
     public List<string> Expanded { get; } = [];
 
+    /// <summary>Whether the title of the chosen item is being typed.</summary>
+    public bool Renaming { get; private set; }
+
+    private readonly ElementHandle titleBox = new();
+
     private Workspace Workspace => desk.Workspace;
 
     public static string Id(Guid node) => node.ToString("N");
@@ -71,14 +77,17 @@ internal sealed class BinderPanel(Desk desk)
         IReadOnlyList<TreeNode> Under(Guid parent) =>
         [
             .. children[parent].OrderBy(n => n.Position).Select(n => new TreeNode(
-                Id(n.NodeId), n.Title, n.Kind == NodeKinds.Folder || children[n.NodeId].Any() ? Under(n.NodeId) : null, false)),
+                Id(n.NodeId), n.Title, n.Kind == NodeKinds.Folder || children[n.NodeId].Any() ? Under(n.NodeId) : null, false)
+            {
+                Leading = Look.Draw(n.Kind == NodeKinds.Folder ? Icon.Folder : Icon.Document),
+            }),
         ];
 
         return
         [
-            new TreeNode(Id(Workspace.ManuscriptId), "Manuscript", Under(Workspace.ManuscriptId), false),
-            new TreeNode(Id(Workspace.ResearchId), "Research", Under(Workspace.ResearchId), false),
-            new TreeNode(Id(Workspace.TrashId), "Trash", Under(Workspace.TrashId), false),
+            new TreeNode(Id(Workspace.ManuscriptId), "Manuscript", Under(Workspace.ManuscriptId), false) { Leading = Look.Draw(Icon.Book) },
+            new TreeNode(Id(Workspace.ResearchId), "Research", Under(Workspace.ResearchId), false) { Leading = Look.Draw(Icon.Search) },
+            new TreeNode(Id(Workspace.TrashId), "Trash", Under(Workspace.TrashId), false) { Leading = Look.Draw(Icon.Trash) },
         ];
     }
 
@@ -111,6 +120,32 @@ internal sealed class BinderPanel(Desk desk)
         {
             desk.Report(Workspace.Rename(item.NodeId, Title.Trim()));
         }
+    }
+
+    /// <summary>Asks for a new title of the chosen item.</summary>
+    public void StartRename()
+    {
+        if (Chosen() is { } item)
+        {
+            (Title, Renaming) = (item.Title, true);
+            desk.Say("");
+        }
+    }
+
+    public void FinishRename(bool keep)
+    {
+        if (!Renaming)
+        {
+            return;
+        }
+
+        Renaming = false;
+        if (keep)
+        {
+            Rename();
+        }
+
+        desk.Say(desk.Message);
     }
 
     public void MoveBy(int delta)
@@ -333,32 +368,119 @@ internal sealed class BinderPanel(Desk desk)
                 desk.Say(desk.Message);
             },
             OnDrop = Drop,
+            OnRename = id =>
+            {
+                Select(id);
+                StartRename();
+            },
             Virtualize = false,
+            Density = Density.Compact,
             AccessibilityName = "Binder",
+            Style = new Style { BorderWidth = 0, BackgroundColor = Color.Transparent },
         };
         return new Column(
-            Kit.Line(
-                Kit.Press(desk, "New document", () => Add(NodeKinds.Document)),
-                Kit.Press(desk, "New folder", () => Add(NodeKinds.Folder))),
-            Kit.Field(Title, text => Title = text, "Title"),
-            Kit.Line(
-                Kit.Press(desk, "Rename", Rename),
-                Kit.Press(desk, "Up", () => MoveBy(-1)),
-                Kit.Press(desk, "Down", () => MoveBy(1)),
-                Kit.Press(desk, "In", Indent),
-                Kit.Press(desk, "Out", Outdent)),
-            Kit.Line(
-                Kit.Press(desk, "Trash", TrashAsync),
-                Kit.Press(desk, "Restore", () => RestoreAsync()),
-                Kit.Press(desk, "Restore to Manuscript", () => RestoreAsync(intoManuscript: true)),
-                Kit.Press(desk, "Delete for good", RequestPurge)),
-            new Column(tree) { FlexGrow = 1, MinHeight = 0, OverflowY = Overflow.Scroll })
+            new Row(
+                new Column(Kit.Strong("Binder")) { FlexGrow = 1 },
+                Kit.Picture(Icon.NewDocument, "New document", () => Add(NodeKinds.Document)),
+                Kit.Picture(Icon.NewFolder, "New folder", () => Add(NodeKinds.Folder)),
+                new MenuButton
+                {
+                    Trigger = new Row(Look.Draw(Icon.More))
+                    {
+                        Width = 28,
+                        Height = 28,
+                        AlignItems = AlignItems.Center,
+                        JustifyContent = JustifyContent.Center,
+                    },
+                    Items = Actions(),
+                    Variant = ButtonVariant.Ghost,
+                    Density = Density.Compact,
+                    Placement = PortalPlacement.BottomEnd,
+                    AccessibilityName = "Actions on the chosen item",
+                })
+            {
+                Gap = 2,
+                Padding = new Edges(8, 8, 4, 14),
+                AlignItems = AlignItems.Center,
+                FlexShrink = 0,
+            },
+            new Column(tree) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0, Padding = new Edges(0, 6), OverflowY = Overflow.Scroll },
+            RenameDialog())
         {
-            Width = 280,
-            Gap = 6,
-            Padding = 8,
+            Width = 260,
+            FlexShrink = 0,
             MinHeight = 0,
+            BackgroundColor = Look.Panel,
+            BorderWidth = new Edges(0, 1, 0, 0),
+            BorderColor = Look.Border,
             OnKeyDown = Key,
+        };
+    }
+
+    /// <summary>What can be done to the chosen item. What does not apply to it is greyed out.</summary>
+    private IReadOnlyList<MenuItem> Actions()
+    {
+        var item = desk.Selected is { } id ? Workspace.Nodes.FirstOrDefault(n => n.NodeId == id) : null;
+        var trashed = item is not null && InTrash(item);
+        var written = item is not null && !trashed;
+        MenuItem Do(string id, string label, Action action, bool enabled, string? shortcut = null) =>
+            new(id, label, action, shortcut!) { Disabled = !enabled };
+
+        return
+        [
+            Do("rename", "Rename", StartRename, written, "F2"),
+            MenuItem.Divider("moving"),
+            Do("up", "Move up", () => MoveBy(-1), written, "Alt+Up"),
+            Do("down", "Move down", () => MoveBy(1), written, "Alt+Down"),
+            Do("in", "Move into the folder above", Indent, written, "Alt+Right"),
+            Do("out", "Move out of its folder", Outdent, written, "Alt+Left"),
+            MenuItem.Divider("trashing"),
+            Do("trash", "Move to Trash", () => { _ = Kit.Run(desk, TrashAsync); }, written, "Del"),
+            Do("restore", "Restore", () => { _ = Kit.Run(desk, () => RestoreAsync()); }, trashed),
+            Do("manuscript", "Restore to Manuscript", () => { _ = Kit.Run(desk, () => RestoreAsync(intoManuscript: true)); }, trashed),
+            Do("purge", "Delete for good", RequestPurge, trashed),
+        ];
+    }
+
+    private bool InTrash(NodeSnapshot item)
+    {
+        for (NodeSnapshot? at = item; at is not null; at = Workspace.Nodes.FirstOrDefault(n => n.NodeId == at.ParentId))
+        {
+            if (at.ParentId == Workspace.TrashId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private Blob RenameDialog()
+    {
+        if (!Renaming)
+        {
+            return new Column();
+        }
+
+        var box = new TextField(Title, text => Title = text, "Title")
+        {
+            Handle = titleBox,
+            AccessibilityName = "Title",
+            OnSubmit = _ => FinishRename(keep: true),
+        };
+        return new Dialog(true, "Rename", box, open =>
+        {
+            if (!open)
+            {
+                FinishRename(keep: false);
+            }
+        })
+        {
+            Preset = DialogPreset.Confirm,
+            ConfirmText = "Rename",
+            InitialFocus = titleBox,
+            OnConfirm = () => FinishRename(keep: true),
+            OnCancel = () => FinishRename(keep: false),
         };
     }
 }
