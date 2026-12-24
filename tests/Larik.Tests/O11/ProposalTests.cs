@@ -35,6 +35,7 @@ public sealed class ProposalTests
     {
         using var window = new Window();
         var (ran, able) = (0, true);
+        Task Ran(int times) => Eventually.IsAsync(() => ran, times);
         await window.Workspace.Modules.ActivateAsync(new Sample("dev.larik.tests.count", c =>
         {
             c.AddCommand(new("dev.larik.tests.count.run", "Count it", () => ran++, "Ctrl+Shift+J", () => able ? null : "Not now."));
@@ -48,21 +49,22 @@ public sealed class ProposalTests
         var menu = actions.Menu();
         await Assert.That(menu.Select(i => i.Label)).Contains("Count it");
         menu.Single(i => i.Label == "Count it").OnClick!();
-        await Assert.That(ran).IsEqualTo(1);
+        await Ran(1);
         navigator.Run("commandSearch");
         navigator.Query = "count it";
         await Assert.That(navigator.Entries().Single().Keys).IsEqualTo("Ctrl+Shift+J");
         navigator.Choose();
         await Assert.That(actions.Press(Goo.Key.J, ctrl: true, shift: true, alt: false)).IsTrue();
-        await Assert.That(ran).IsEqualTo(3);
+        await Ran(3);
 
         // A shortcut of the app stays its own.
         await Assert.That(actions.Press(Goo.Key.P, ctrl: true, shift: false, alt: false)).IsFalse();
         able = false;
         actions.Press(Goo.Key.J, ctrl: true, shift: true, alt: false);
-        await Assert.That((ran, window.Desk.Message)).IsEqualTo((3, "Not now."));
+        await Eventually.IsAsync(() => window.Desk.Message, "Not now.");
+        await Ran(3);
         menu.Single(i => i.Label == "Bad").OnClick!();
-        await Assert.That(window.Desk.Message).Contains("failed");
+        await Eventually.TrueAsync(() => window.Desk.Message.Contains("failed", StringComparison.Ordinal));
 
         await window.Workspace.Modules.DisableAsync("dev.larik.tests.count");
         await Assert.That(actions.Menu()).IsEmpty();

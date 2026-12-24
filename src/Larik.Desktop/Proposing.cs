@@ -38,7 +38,7 @@ internal sealed partial class Workspace
     /// </summary>
     public async Task<StagedProposal> StageProposalAsync(string proposerId, Guid documentId)
     {
-        StagedProposal Refuse(string problem) => new(proposerId, "", "", [], 0, false, [], problem);
+        StagedProposal Refuse(string problem) => Refused(proposerId, problem);
 
         if (Modules.Proposers.FirstOrDefault(p => p.Id == proposerId) is not { } proposer)
         {
@@ -50,19 +50,58 @@ internal sealed partial class Workspace
             return Refuse("Some changes are not saved yet.");
         }
 
-        var before = Nodes;
-        var items = before.Where(n => !Trashed(before, n.NodeId)).Select(n => new ProjectItem(
-            n.NodeId, n.ParentId, n.Position, n.Kind == NodeKinds.Folder, n.Title)).ToList();
+        var seen = session.State;
+        var items = Items(seen);
         if (items.FirstOrDefault(item => item.Id == documentId && !item.IsFolder) is not { } document)
         {
             return Refuse("Choose a document first.");
         }
 
-        var proposal = Modules.Run(
-            proposer.Id, () => proposer.Propose(new(document, Engine.Source(session.State, documentId), items)), null!);
+        var proposal = await Modules.RunAsync<Proposal?>(
+            proposer, () => proposer.Propose(new(document, Engine.Source(seen, documentId), items)), null);
+        return Stage(proposerId, seen, proposal);
+    }
+
+    /// <summary>Works out what a maker adds under a name. It is refused when it does more than add.</summary>
+    public async Task<StagedProposal> StageMakingAsync(string makerId, string name)
+    {
+        if (Modules.Makers.FirstOrDefault(m => m.Id == makerId) is not { } maker)
+        {
+            return Refused(makerId, "Its module may be turned off.");
+        }
+
+        if (!ProposalLimits.IsTitle(name))
+        {
+            return Refused(makerId, "Type a name on one short line.");
+        }
+
+        if (!await saves.FlushAllAsync())
+        {
+            return Refused(makerId, "Some changes are not saved yet.");
+        }
+
+        var seen = session.State;
+        var staged = Stage(makerId, seen, await Modules.RunAsync<Proposal?>(maker, () => maker.Make(name), null));
+        var added = staged.Changes.OfType<AddItemChange>().Select(add => add.NodeId).ToHashSet();
+        return staged.Changes.All(change => change is AddItemChange || (change is ReplaceTextChange text && added.Contains(text.NodeId)))
+            ? staged
+            : Refused(makerId, "The module tried to change more than what is new.");
+    }
+
+    private static StagedProposal Refused(string id, string problem) => new(id, "", "", [], 0, false, [], problem);
+
+    private StagedProposal Stage(string proposerId, ProjectState seen, Proposal? proposal)
+    {
+        StagedProposal Refuse(string problem) => Refused(proposerId, problem);
+
         if (proposal is null)
         {
             return Refuse("The module failed.");
+        }
+
+        if (session.State.Version != seen.Version)
+        {
+            return Refuse("The project changed meanwhile. Try again.");
         }
 
         if (proposal.Changes.Count == 0)
@@ -103,7 +142,8 @@ internal sealed partial class Workspace
     /// <summary>Makes all the changes the writer saw, or none when the project is no longer what it was.</summary>
     public async Task<Rejection> ApplyProposalAsync(StagedProposal staged)
     {
-        if (staged.Problem is not null || Modules.Proposers.All(p => p.Id != staged.ProposerId))
+        if (staged.Problem is not null || (Modules.Proposers.All(p => p.Id != staged.ProposerId)
+            && Modules.Makers.All(m => m.Id != staged.ProposerId)))
         {
             return Rejection.NotConfirmed;
         }
@@ -127,19 +167,6 @@ internal sealed partial class Workspace
         TrashItem trash => new TrashItemChange(trash.Id),
         _ => throw new InvalidOperationException("The module proposed an unknown change."),
     };
-
-    private bool Trashed(IReadOnlyList<NodeSnapshot> nodes, Guid id)
-    {
-        for (var at = nodes.FirstOrDefault(n => n.NodeId == id); at is not null; at = nodes.FirstOrDefault(n => n.NodeId == at.ParentId))
-        {
-            if (at.ParentId == TrashId)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     /// <summary>What differs between the two states, in binder order, inside the folders that hold it.</summary>
     private List<ProposalRow> Rows(ProjectState before, ProjectState after)
@@ -209,13 +236,111 @@ internal sealed class ModuleActions(Desk desk)
 
     private sealed record Item(string Id, string Title, string? Shortcut, Action Run);
 
-    private IEnumerable<Item> Items() => Commands().Concat(Proposers());
+    private IEnumerable<Item> Items() => Commands().Concat(Makers()).Concat(Proposers());
 
     private IEnumerable<Item> Commands() => Workspace.Modules.Commands.Select(c => new Item(
-        c.Id, c.Title, c.Shortcut, () => desk.Say(Workspace.Modules.Invoke(c.Id) ?? "")));
+        c.Id, c.Title, c.Shortcut, () => { _ = Kit.Run(desk, async () => desk.Say(await Workspace.Modules.InvokeAsync(c.Id) ?? "")); }));
 
     private IEnumerable<Item> Proposers() => Workspace.Modules.Proposers.Select(p => new Item(
         p.Id, p.Title, p.Shortcut, () => { _ = Kit.Run(desk, () => ProposeAsync(p.Id)); }));
+
+    private IEnumerable<Item> Makers() => Workspace.Modules.Makers.Select(m => new Item(m.Id, m.Title, m.Shortcut, () => StartMaking(m)));
+
+    /// <summary>The buttons of a module's list.</summary>
+    public IReadOnlyList<Blob> Buttons(IReadOnlyList<string> ids) =>
+        [.. Items().Where(item => ids.Contains(item.Id)).Select(item => Kit.Press(item.Title, item.Run))];
+
+    private readonly ElementHandle nameBox = new();
+
+    /// <summary>What is waiting for a name, and the name typed so far.</summary>
+    public MakerContribution? Making { get; private set; }
+
+    public string MadeName { get; set; } = "";
+
+    private string makingProblem = "";
+    private bool busy;
+
+    public void StartMaking(MakerContribution maker)
+    {
+        (Making, MadeName, makingProblem) = (maker, "", "");
+        desk.Say("");
+    }
+
+    public void StopMaking()
+    {
+        Making = null;
+        desk.Say("");
+    }
+
+    /// <summary>Adds it and opens it, or says why not and keeps the name to be corrected.</summary>
+    public async Task MakeAsync()
+    {
+        // Enter pressed twice adds it once.
+        if (Making is not { } maker || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var staged = await Workspace.StageMakingAsync(maker.Id, MadeName.Trim());
+            if (Making != maker)
+            {
+                return;
+            }
+
+            var problem = staged.Problem;
+            if (problem is null && await Workspace.ApplyProposalAsync(staged) is var rejection and not Rejection.None)
+            {
+                problem = Desk.Explain(rejection);
+            }
+
+            makingProblem = problem ?? "";
+            desk.Say(makingProblem);
+            if (problem is not null)
+            {
+                return;
+            }
+
+            Making = null;
+            if (staged.Changes.OfType<AddItemChange>().FirstOrDefault(add => add.NodeKind == NodeKinds.Document) is { } made)
+            {
+                desk.Select(made.NodeId);
+            }
+
+            desk.Report(Rejection.None, $"Done: {staged.Title}. The undo arrow at the top takes it back.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private Blob NameDialog(MakerContribution maker)
+    {
+        void Make() => _ = Kit.Run(desk, MakeAsync);
+        var field = new TextField(MadeName, text => MadeName = text, maker.Label)
+        {
+            Handle = nameBox, Label = maker.Label, AccessibilityName = maker.Label, OnSubmit = _ => Make(),
+        };
+        return new Goo.Widgets.Dialog(
+            true, maker.Title.TrimEnd('\u2026'), new Column(makingProblem.Length > 0 ? [field, Kit.Label(makingProblem)] : [field]) { Gap = 8 },
+            open =>
+            {
+                if (!open && Making == maker && !busy)
+                {
+                    StopMaking();
+                }
+            })
+        {
+            Preset = DialogPreset.Confirm,
+            ConfirmText = "Create",
+            InitialFocus = nameBox,
+            OnConfirm = Make,
+            OnCancel = StopMaking,
+        };
+    }
 
     private Chord? ChordOf(Item item) => item.Shortcut is { } text && Chord.Parse(text) is { } chord && Keys?.Free(chord) != false ? chord : null;
 
@@ -253,6 +378,7 @@ internal sealed class ModuleActions(Desk desk)
             return;
         }
 
+        desk.Say("Working\u2026");
         var staged = await Workspace.StageProposalAsync(proposerId, chosen);
         Staged = staged.Problem is null ? staged : null;
         desk.Say(staged.Problem is { } problem ? $"Not proposed: {problem}" : "Nothing changes until you accept.");
@@ -280,6 +406,11 @@ internal sealed class ModuleActions(Desk desk)
 
     public Blob Dialog()
     {
+        if (Making is { } maker)
+        {
+            return NameDialog(maker);
+        }
+
         if (Staged is not { } staged)
         {
             return new Column();

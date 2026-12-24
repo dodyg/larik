@@ -1,4 +1,4 @@
-# P03 test and proof tooling
+# P03 test and proof tooling — signed off 2026-12-25
 
 Date: 2026-12-24. Base commit `c19ce69` plus the commit that adds this file. Platform as in [P01](../P01/result.md). TUnit 1.95.10, FsCheck 3.6.0, DotNetProve 0.1.18 (local tool in `dotnet-tools.json`).
 
@@ -38,3 +38,7 @@ SHA-256: `PropertyTests.cs` `d1e2472a…88a088`, `RevisionSpecs.cs` `92f6c4b6…
 ## Next
 
 P04, the Goo editor, Desktop and R3 prototype. Its input, IME, screen reader and clean-machine checks need a person at the hardware.
+
+## Signed off, 2026-12-25
+
+At the owner's request. The full checks passed on `main` at `c8985ea`, [run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433): 536 tests, the proofs, the native publish and its probe, on Windows 11 ARM64 and on native x64 (Windows Server). This replaces "not run on CI" and "stays unchecked" above. The limits above still hold. A run on x64 Windows 11 is owed at R12, which repeats every check on both targets.

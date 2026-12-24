@@ -8,7 +8,11 @@ public static class PluginApi
 
 /// <param name="Id">A reverse-domain name such as <c>dev.larik.reading-time</c>.</param>
 /// <param name="Optional">Optional modules are left out in safe mode.</param>
-public sealed record PluginDescriptor(string Id, Version Version, int MinApi, int MaxApi, bool Optional = true);
+/// <param name="ReadsProject">
+/// Whether it reads the whole project, private metadata and notes included. Such a module cannot export.
+/// </param>
+public sealed record PluginDescriptor(
+    string Id, Version Version, int MinApi, int MaxApi, bool Optional = true, bool ReadsProject = false);
 
 /// <summary>One action, the same from the palette, a menu or a shortcut.</summary>
 /// <param name="Unavailable">Why the command cannot run now, or null when it can.</param>
@@ -44,6 +48,27 @@ public sealed record ImporterContribution(string Id, string Title, Func<byte[], 
 /// <summary>A document or folder outside Trash. The three areas of the project are parents only.</summary>
 public sealed record ProjectItem(Guid Id, Guid ParentId, int Position, bool IsFolder, string Title);
 
+/// <summary>
+/// The project as last saved, without Trash. It never changes, so it can be read at any pace.
+/// </summary>
+/// <param name="Items">In binder order, each folder before what it holds.</param>
+public sealed record ReadableProject(
+    Guid ManuscriptId, Guid ResearchId, IReadOnlyList<ProjectItem> Items, Func<Guid, string> Markdown);
+
+/// <summary>One line of a list in the side panel.</summary>
+/// <param name="Opens">The document that choosing the row opens, or null for a heading or a remark.</param>
+/// <param name="Start">With <paramref name="Length"/>, the text to select there, as offsets in its Markdown.</param>
+/// <param name="Level">How far it is indented.</param>
+public sealed record PanelRow(string Title, string Note = "", Guid? Opens = null, int Start = 0, int Length = 0, int Level = 0);
+
+/// <summary>
+/// A list in the side panel. It is given the document in front, if any, and is made again when that
+/// changes, after a save and when the module asks with <see cref="IPluginContext.Refresh"/>.
+/// </summary>
+/// <param name="Actions">IDs of commands, proposers and makers shown as buttons above the rows.</param>
+public sealed record PanelContribution(
+    string Id, string Title, Func<Guid?, IReadOnlyList<PanelRow>> Rows, IReadOnlyList<string>? Actions = null);
+
 /// <summary>What a proposer is given: the document in front, its Markdown as saved, and where everything is.</summary>
 public sealed record ProposalRequest(ProjectItem Document, string Markdown, IReadOnlyList<ProjectItem> Items);
 
@@ -78,6 +103,15 @@ public sealed record Proposal(string Title, IReadOnlyList<ProposalStep> Changes,
 public sealed record ProposerContribution(
     string Id, string Title, Func<ProposalRequest, Proposal> Propose, string? Shortcut = null);
 
+/// <summary>
+/// Adds something new under a name the writer types, such as a character. It can only add items and
+/// fill them, which the host checks, so there is no preview. The first new document is opened, and
+/// all of it is undone as one step. A proposal without changes says why in its note.
+/// </summary>
+/// <param name="Label">What is asked for, such as "Name".</param>
+public sealed record MakerContribution(
+    string Id, string Title, string Label, Func<string, Proposal> Make, string? Shortcut = null);
+
 /// <summary>A module's own values inside the project. They travel with it, its settings do not.</summary>
 public sealed record ExtensionValue(string Scope, Guid OwnerId, string Key, int SchemaVersion, string Json);
 
@@ -88,6 +122,10 @@ public interface IPluginData
     void Write(ExtensionValue value);
 }
 
+/// <summary>
+/// What a module works with. Everything it registers is called away from the window and within a time
+/// limit. A module that keeps failing, or does not come back, is turned off.
+/// </summary>
 public interface IPluginContext
 {
     /// <summary>Cancelled when the module is disabled or the project closes.</summary>
@@ -95,17 +133,27 @@ public interface IPluginContext
 
     IPluginData Data { get; }
 
+    /// <summary>The project as saved now. Only for a module that says it reads the project.</summary>
+    ReadableProject ReadProject();
+
+    /// <summary>Has what the module shows made again. Ignored while it is being made.</summary>
+    void Refresh();
+
     void AddCommand(CommandContribution command);
 
     void AddStatus(StatusContribution status);
 
     void AddView(ViewContribution view);
 
+    void AddPanel(PanelContribution panel);
+
     void AddExporter(ExporterContribution exporter);
 
     void AddImporter(ImporterContribution importer);
 
     void AddProposer(ProposerContribution proposer);
+
+    void AddMaker(MakerContribution maker);
 
     void Subscribe(Action<PluginEvent> listener);
 }

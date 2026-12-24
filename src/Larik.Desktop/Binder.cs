@@ -72,6 +72,9 @@ internal sealed class BinderPanel(Desk desk)
     /// <summary>Every row is this high, so that a place in the tree tells which row it is.</summary>
     public static double RowHeight => Look.Size(28);
 
+    /// <summary>Told when a row is chosen here, even the one that already was.</summary>
+    public Action Picked { get; set; } = () => { };
+
     private readonly ElementHandle titleBox = new();
     private readonly ElementHandle rows = new();
 
@@ -103,6 +106,7 @@ internal sealed class BinderPanel(Desk desk)
     public void Select(string id)
     {
         var node = Guid.Parse(id);
+        Picked();
         desk.Select(node);
         Title = Workspace.Nodes.FirstOrDefault(n => n.NodeId == node)?.Title ?? "";
         desk.Say("");
@@ -151,7 +155,17 @@ internal sealed class BinderPanel(Desk desk)
             return;
         }
 
-        Select(visible[row].Id);
+        ShowMenu(Guid.Parse(visible[row].Id), at);
+    }
+
+    /// <summary>Opens the menu of an item, chosen here or on the board.</summary>
+    public void ShowMenu(Guid item, Point at)
+    {
+        if (desk.Selected != item)
+        {
+            Select(Id(item));
+        }
+
         MenuAt = at;
         desk.Say("");
     }

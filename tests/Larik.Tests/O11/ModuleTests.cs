@@ -66,8 +66,8 @@ public sealed class ModuleTests
 
         await Assert.That(writing.Workspace.ModuleStatus(writing.Scene)).IsEmpty();
         await Assert.That(await writing.Workspace.Modules.ActivateAsync(new ReadingTimeModule())).IsTrue();
-        await Assert.That(writing.Workspace.ModuleStatus(writing.Scene).Single()).IsEqualTo("3 min");
-        await Assert.That(writing.Workspace.ModuleStatus(second).Single()).IsEqualTo("1 min");
+        await Eventually.IsAsync(() => writing.Workspace.ModuleStatus(writing.Scene).SingleOrDefault(), "3 min");
+        await Eventually.IsAsync(() => writing.Workspace.ModuleStatus(second).SingleOrDefault(), "1 min");
         await writing.Workspace.Modules.DisableAsync(ReadingTimeModule.Id);
 
         await Assert.That(writing.Workspace.ModuleStatus(writing.Scene)).IsEmpty();
@@ -82,7 +82,7 @@ public sealed class ModuleTests
         writing.Type(writing.Scene, source);
         var modules = writing.Workspace.Modules;
         await modules.ActivateAsync(new ChecklistViewModule());
-        await Assert.That(writing.Workspace.ViewOf(writing.Scene, ChecklistViewModule.Id)).Contains("\u2610 Buy rope");
+        await Eventually.TrueAsync(() => writing.Workspace.ViewOf(writing.Scene, ChecklistViewModule.Id)?.Contains("\u2610 Buy rope") == true);
         await Assert.That(writing.Workspace.Current(writing.Scene)).IsEqualTo(source);
 
         await modules.DisableAsync(ChecklistViewModule.Id);
@@ -142,12 +142,12 @@ public sealed class ModuleTests
         var file = Encoding.UTF8.GetBytes("# One\nfirst body\n# Two\nsecond body\n");
         var before = writing.Workspace.Nodes.Count;
 
-        var cancelled = writing.Workspace.StageImport(TextExchangeModule.Id, file);
+        var cancelled = await writing.Workspace.StageImportAsync(TextExchangeModule.Id, file);
         await Assert.That(cancelled.Documents.Select(d => d.Title)).IsEquivalentTo(new[] { "One", "Two" });
         await Assert.That(writing.Workspace.Nodes.Count).IsEqualTo(before);
-        await Assert.That(writing.Workspace.StageImport(TextExchangeModule.Id, [0xFF, 0xFE, 0x00]).Problem).IsNotNull();
+        await Assert.That((await writing.Workspace.StageImportAsync(TextExchangeModule.Id, [0xFF, 0xFE, 0x00])).Problem).IsNotNull();
 
-        var staged = writing.Workspace.StageImport(TextExchangeModule.Id, file);
+        var staged = await writing.Workspace.StageImportAsync(TextExchangeModule.Id, file);
         await Assert.That(await writing.Workspace.ApplyImportAsync(staged)).IsEqualTo(Rejection.None);
         await Assert.That(writing.Workspace.Nodes.Count).IsEqualTo(before + 2);
         var one = writing.Workspace.Nodes.Single(n => n.Title == "One").NodeId;

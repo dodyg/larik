@@ -1,4 +1,4 @@
-# D05 replay and checkpoints — targeted tests pass, not signed off
+# D05 replay and checkpoints — signed off 2026-12-25
 
 Date: 2026-12-24. Built on the D04 branch. Windows 11 ARM64, .NET 11.0.1. Synthetic data in disposable directories only. Started at the owner's request while D04 and its prerequisites are unchecked, so D05 stays unchecked.
 
@@ -32,3 +32,7 @@ The D05 cases were run first and failed to compile. The failed-checkpoint case f
 - Named revisions, review bases and replica dependencies do not exist yet, so pruning does not consider them.
 - No kill test during pruning. No power-loss or real full-disk test.
 - Not run on x64 Windows 11.
+
+## Signed off, 2026-12-25
+
+At the owner's request. The full checks passed on `main` at `c8985ea`, [run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433): 536 tests, the proofs, the native publish and its probe, on Windows 11 ARM64 and on native x64 (Windows Server). This replaces "not run on CI" and "stays unchecked" above. The limits above still hold. A run on x64 Windows 11 is owed at R12, which repeats every check on both targets.

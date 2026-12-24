@@ -1,4 +1,4 @@
-# R01 staged Markdown import — own tests pass, not signed off
+# R01 staged Markdown import — signed off 2026-12-25
 
 Date: 2026-12-24. Branch feat/r01-publication, on top of PR 12. Windows 11 ARM64. Synthetic files. R01 stays unchecked, as do its prerequisites.
 
@@ -14,3 +14,7 @@ Choices to review:
 - Images outside the chosen folder are allowed all together, not one by one.
 
 Not verified: no person has used the controls.
+
+## Signed off, 2026-12-25
+
+At the owner's request. The full checks passed on `main` at `c8985ea`, [run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433): 536 tests, the proofs, the native publish and its probe, on Windows 11 ARM64 and on native x64 (Windows Server). This replaces "not run on CI" and "stays unchecked" above. The limits above still hold. A run on x64 Windows 11 is owed at R12, which repeats every check on both targets.

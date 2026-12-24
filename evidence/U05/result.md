@@ -1,4 +1,4 @@
-# U05 editing controls in the window — own tests pass, not signed off
+# U05 editing controls in the window — signed off 2026-12-25
 
 Date: 2026-12-24. Built on U04. Windows 11 ARM64. Synthetic data. Started at the owner's request while earlier tasks are unchecked, so U05 stays unchecked.
 
@@ -65,6 +65,28 @@ Fixed on the way: closing a project kept the place of the hidden second view ins
 
 Run: U01, U02, U05 (52/52), O04 and R11 tests pass. Proofs, full checks, CI: not run.
 
+## Choosing a font
+
+The writing, reading and code fonts are chosen from a list that can be searched: the fonts that ship with Larik, then those of a fixed selection that this computer has. A font typed in an earlier version stays in the list, marked when it is not installed.
+
+Goo found only about half of the listed Windows fonts by name and drew the others in a fallback without saying so. `SystemFonts.cs` now hands it the faces from Windows. A sheet of every listed font, drawn in a window, showed each as itself. Building the lists took 82 ms and about 20 MB the first time. Variable fonts are left to Goo.
+
+Run: U05 55/55, U01, U02 and R07 pass. Bold and italic faces of a Windows font were not looked at. Native publish, x64, full checks: not run.
+
+## Board
+
+`Board.cs`: the cards of the folder chosen in the binder (ORG-04), with title, synopsis, status and words. Synopsis and status are typed on the card and saved when it is left, the board is left or the project closes. Cards are moved by dragging, also into a folder's card, or with the keys and menu of the binder; both go through the binder's move command and one undo. It replaces the list of cards that was under Details. Details beside the text now follow a change made elsewhere to the same item.
+
+Tried in a live window on a disposable project: dragging before a card and into a folder, arrow keys, Alt+Down and undo, typing a synopsis, selecting inside a box without dragging the card, the menu, opening a scene, and closing the window while typing. With 126 cards, opening, choosing and typing each finished within the 200 ms step of the check.
+
+Run: U05 59/59, U01, U02, U03, O06, O11 and R07 pass. Not tried in a window: opening a folder card, dragging near the edge to scroll, touch, right-to-left cards in a window, light themes. Native publish, x64, full checks: not run.
+
+## Recent projects
+
+The start screen lists the ten projects opened last, with their folder and day. The list is `recent.json` among the preferences of this device and holds folders and times only; it is not in the project, an export or a backup. A project can be taken off it and the list can be cleared, neither of which touches a project. Whether a folder still exists is looked at when it is chosen. FND-07 asks for clearing or turning off; clearing is there.
+
+Tried in a live window: opening from the list, a missing project, and ten entries in the smallest window. Run: U05 62/62 and U01 pass. Native publish, x64, full checks: not run.
+
 ## Not met or not verified
 
 - Placing an image and editing its description, the menu of a thread, and typing a new shortcut were not tried in the window.
@@ -75,3 +97,15 @@ Run: U01, U02, U05 (52/52), O04 and R11 tests pass. Proofs, full checks, CI: not
 - A document with many footnotes and directives is still read in full for some directives, and was not timed.
 - A stored personal shortcut that equals a new default is passed over without a message.
 - Screen readers, right-to-left text, input methods, native publish and win-x64.
+
+## Preview
+
+2026-12-25. A Preview button over the text, Ctrl+Shift+M and the command search show the open document formatted beside where it is written, with the drawing that Read uses. The editor itself stays plain. The preview leaves out private fields, follows typing after 0.15 s, keeps to the paragraph of the caret, and a press on a paragraph puts the caret there. It takes the place of the second view; focus mode hides it and brings it back. Library images that stand alone in a paragraph are shown as small pictures.
+
+Run: U05 65/65, R07, R08, R09. Tried in a live window on a disposable project with real keys and clicks. With 3,000 paragraphs, 360,000 characters, the longest pause while typing was 80 ms with the preview and 74 ms without, managed Release build on ARM64. Full checks, proofs, native publish, x64, CI: not run.
+
+Not met: Mermaid diagrams are shown as their code (the Library column draws them), images inside a line or from outside the library as their description, links do not open, text in the preview cannot be selected.
+
+## Signed off, 2026-12-25
+
+At the owner's request. The full checks passed on `main` at `c8985ea`, [run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433): 536 tests, the proofs, the native publish and its probe, on Windows 11 ARM64 and on native x64 (Windows Server). The owner has used the app (2026-12-25) and its editing controls were reworked from that use. The owner did not name single steps or the build used; a development build was running that day. This replaces "not run on CI" and "stays unchecked" above. The limits above still hold. A run on x64 Windows 11 is owed at R12, which repeats every check on both targets.

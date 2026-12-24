@@ -10,6 +10,7 @@ internal enum Icon
 {
     Undo,
     Redo,
+    Close,
     Columns,
     Panel,
     NewDocument,
@@ -43,6 +44,8 @@ internal static class Look
     public static Color Canvas => Role("canvas");
 
     public static Color Panel => Role("panel");
+
+    public static Color Accent => Role("accent");
 
     public static Color Border => Role("border");
 
@@ -115,6 +118,7 @@ internal static class Look
     private static string Path(Icon icon) => icon switch
     {
         Icon.Undo => "M8 4 L3 9 L8 14 M3 9 H14 A6 6 0 0 1 14 21 H9",
+        Icon.Close => "M7 7 L17 17 M17 7 L7 17",
         Icon.Redo => "M16 4 L21 9 L16 14 M21 9 H10 A6 6 0 0 0 10 21 H15",
         Icon.Columns => "M4 4 H20 V20 H4 Z M12 4 V20",
         Icon.Panel => "M4 4 H20 V20 H4 Z M15 4 V20",

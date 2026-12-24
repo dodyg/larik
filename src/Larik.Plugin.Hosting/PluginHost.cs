@@ -13,25 +13,58 @@ public interface IExtensionStore
     void WriteExtension(string moduleId, ExtensionValue value);
 }
 
-/// <summary>What went wrong, without any project content.</summary>
-public sealed record PluginFailure(string ModuleId, string Category, string Detail);
+/// <summary>What went wrong and how often, without any project content.</summary>
+public sealed record PluginFailure(string ModuleId, string Category, string Detail, int Count = 1);
 
 /// <summary>
 /// Activates the bundled modules. A module's registrations appear all together or not at all, its
-/// listeners run apart from the publisher, and a failure in it stays in it.
+/// listeners run apart from the publisher, and a failure in it stays in it. None of its code runs on
+/// the caller's thread. A module that keeps failing or does not come back in time is turned off.
 /// </summary>
 public sealed partial class PluginHost(
-    IExtensionStore store, bool safeMode, TimeProvider? time = null, TimeSpan? activationLimit = null) : IAsyncDisposable
+    IExtensionStore store, bool safeMode, TimeProvider? time = null, TimeSpan? activationLimit = null,
+    TimeSpan? workLimit = null, Func<ReadableProject>? read = null) : IAsyncDisposable
 {
     private const int QueuedEvents = 64;
 
+    /// <summary>Failures in a row of one contribution after which its module is turned off.</summary>
+    public const int Patience = 3;
+
+    private const int KeptFailures = 100;
+
+    /// <summary>Set while a module makes something to show, when asking to show it again would never end.</summary>
+    [ThreadStatic]
+    private static bool showing;
+
     private readonly TimeProvider time = time ?? TimeProvider.System;
     private readonly TimeSpan activationLimit = activationLimit ?? TimeSpan.FromSeconds(5);
+    private readonly TimeSpan workLimit = workLimit ?? TimeSpan.FromSeconds(10);
+    private readonly TimeSpan releaseLimit = TimeSpan.FromSeconds(2);
     private readonly Lock gate = new();
     private readonly Dictionary<string, Module> modules = new(StringComparer.Ordinal);
-    private readonly ConcurrentQueue<PluginFailure> failures = new();
+    private readonly List<PluginFailure> failures = [];
+    private long revision;
 
-    public IReadOnlyList<PluginFailure> Failures => [.. failures];
+    /// <summary>Each kind of failure once, with how often it happened.</summary>
+    public IReadOnlyList<PluginFailure> Failures
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. failures];
+            }
+        }
+    }
+
+    /// <summary>Grows when a module asks for what it shows to be made again.</summary>
+    public long Revision => Interlocked.Read(ref revision);
+
+    /// <summary>A module asked for what it shows to be made again. Raised on any thread.</summary>
+    public event Action? Refreshed;
+
+    /// <summary>A module was turned off because it failed. Raised on any thread.</summary>
+    public event Action<string>? TurnedOff;
 
     public IReadOnlyList<string> Active
     {
@@ -59,26 +92,125 @@ public sealed partial class PluginHost(
 
     public IReadOnlyList<ViewContribution> Views => Contributions(module => module.Views, c => c.Id);
 
+    public IReadOnlyList<PanelContribution> Panels => Contributions(module => module.Panels, c => c.Id);
+
     public IReadOnlyList<ExporterContribution> Exporters => Contributions(module => module.Exporters, c => c.Id);
 
     public IReadOnlyList<ImporterContribution> Importers => Contributions(module => module.Importers, c => c.Id);
 
     public IReadOnlyList<ProposerContribution> Proposers => Contributions(module => module.Proposers, c => c.Id);
 
+    public IReadOnlyList<MakerContribution> Makers => Contributions(module => module.Makers, c => c.Id);
+
     /// <summary>
-    /// Runs one contribution of an active module. A failure is recorded and gives the fallback, so
-    /// that a broken module cannot take the host's work with it.
+    /// Runs one contribution of an active module on another thread. A failure is recorded and gives the
+    /// fallback, and so does a module that is slow or was turned off meanwhile.
     /// </summary>
-    public T Run<T>(string contributionId, Func<T> call, T fallback)
+    /// <param name="shows">Whether the result is shown, so that a refresh asked for meanwhile is ignored.</param>
+    public async Task<T> RunAsync<T>(object contribution, Func<T> call, T fallback, bool shows = false)
     {
+        Module? owner;
+        lock (gate)
+        {
+            owner = modules.Values.FirstOrDefault(module => module.Has(contribution));
+        }
+
+        if (owner is null)
+        {
+            return fallback;
+        }
+
+        var running = Task.Run(() =>
+        {
+            showing = shows;
+            try
+            {
+                return call();
+            }
+            finally
+            {
+                showing = false;
+            }
+        });
         try
         {
-            return call();
+            var result = await running.WaitAsync(workLimit, time).ConfigureAwait(false);
+            lock (gate)
+            {
+                owner.Failed.Remove(contribution);
+            }
+
+            return owner.Stopped ? fallback : result;
+        }
+        catch (TimeoutException) when (!running.IsCompleted)
+        {
+            // Its thread cannot be taken back, so it is not given another.
+            Fail(owner, contribution, "time-limit", "It took too long.", off: true);
         }
         catch (Exception error)
         {
-            failures.Enqueue(new(contributionId, "contribution", error.GetType().Name));
-            return fallback;
+            Fail(owner, contribution, "contribution", error.GetType().Name);
+        }
+
+        return fallback;
+    }
+
+    private void Heard(Module module, object listener, Exception? error)
+    {
+        if (error is not null)
+        {
+            Fail(module, listener, "listener", error.GetType().Name);
+            return;
+        }
+
+        lock (gate)
+        {
+            module.Failed.Remove(listener);
+        }
+    }
+
+    private void Fail(Module module, object source, string category, string detail, bool off = false)
+    {
+        lock (gate)
+        {
+            Record(module.Id, category, detail);
+            var count = module.Failed[source] = module.Failed.GetValueOrDefault(source) + 1;
+            if ((!off && count < Patience) || modules.GetValueOrDefault(module.Id) != module)
+            {
+                return;
+            }
+
+            modules.Remove(module.Id);
+        }
+
+        _ = ReleaseAsync(module);
+        TurnedOff?.Invoke(module.Id);
+    }
+
+    private void Record(string id, string category, string detail)
+    {
+        lock (gate)
+        {
+            var at = failures.FindIndex(f => (f.ModuleId, f.Category, f.Detail) == (id, category, detail));
+            if (at >= 0)
+            {
+                failures[at] = failures[at] with { Count = failures[at].Count + 1 };
+            }
+            else if (failures.Count < KeptFailures)
+            {
+                failures.Add(new(id, category, detail));
+            }
+        }
+    }
+
+    private ReadableProject Read() => read?.Invoke() ?? throw new InvalidOperationException("There is no project to read.");
+
+    private void Refresh()
+    {
+        if (!showing)
+        {
+            Interlocked.Increment(ref revision);
+            Refreshed?.Invoke();
         }
     }
 
@@ -120,19 +252,25 @@ public sealed partial class PluginHost(
                 {
                     return Refuse(id, "conflict", "A module with this ID is already active.");
                 }
+
+                // Turned on again, it starts with a clean record.
+                failures.RemoveAll(f => f.ModuleId == id);
             }
 
-            module = new Module(plugin, id, store);
+            var made = module = new Module(plugin, id, store, descriptor.ReadsProject ? Read : null, Refresh);
             using var limit = new CancellationTokenSource(activationLimit, time);
-            await plugin.ActivateAsync(module, limit.Token).AsTask().WaitAsync(limit.Token).ConfigureAwait(false);
+            var token = limit.Token;
+            await Task.Run(() => plugin.ActivateAsync(made, token).AsTask(), CancellationToken.None).WaitAsync(token).ConfigureAwait(false);
 
             string? conflict;
             lock (gate)
             {
-                conflict = Conflict(module);
+                conflict = descriptor.ReadsProject && module.Exporters.Count > 0
+                    ? "A module that reads the project cannot export: it could give away what is private."
+                    : Conflict(module);
                 if (conflict is null)
                 {
-                    module.Start(error => failures.Enqueue(new(id, "listener", error.GetType().Name)), QueuedEvents);
+                    module.Start((listener, error) => Heard(made, listener, error), QueuedEvents);
                     modules.Add(id, module);
                     return true;
                 }
@@ -158,36 +296,26 @@ public sealed partial class PluginHost(
     }
 
     /// <summary>Runs a command. Returns why not, or null when it ran.</summary>
-    public string? Invoke(string commandId)
+    public async Task<string?> InvokeAsync(string commandId)
     {
-        Module? owner;
-        CommandContribution? command;
-        lock (gate)
-        {
-            owner = modules.Values.FirstOrDefault(module => module.Commands.Any(c => c.Id == commandId));
-            command = owner?.Commands.Single(c => c.Id == commandId);
-        }
-
-        if (command is null)
+        if (Commands.FirstOrDefault(c => c.Id == commandId) is not { } command)
         {
             return "The command is not available. Its module may be turned off.";
         }
 
-        try
-        {
-            if (command.Unavailable?.Invoke() is { } reason)
+        return await RunAsync(
+            command,
+            () =>
             {
-                return reason;
-            }
+                if (command.Unavailable?.Invoke() is { } reason)
+                {
+                    return reason;
+                }
 
-            command.Execute();
-            return null;
-        }
-        catch (Exception error)
-        {
-            failures.Enqueue(new(owner!.Id, "command", error.GetType().Name));
-            return "The command failed.";
-        }
+                command.Execute();
+                return null;
+            },
+            "The command failed.").ConfigureAwait(false);
     }
 
     /// <summary>Returns at once. A module that falls behind loses its oldest events.</summary>
@@ -218,10 +346,8 @@ public sealed partial class PluginHost(
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var id in Active)
-        {
-            await DisableAsync(id).ConfigureAwait(false);
-        }
+        // Together, so that several slow ones take no longer than one.
+        await Task.WhenAll(Active.Select(DisableAsync)).ConfigureAwait(false);
     }
 
     private async Task ReleaseAsync(Module module)
@@ -229,19 +355,30 @@ public sealed partial class PluginHost(
         module.Stop();
         try
         {
-            using var limit = new CancellationTokenSource(activationLimit, time);
-            await module.Plugin.DeactivateAsync().AsTask().WaitAsync(limit.Token).ConfigureAwait(false);
+            // What it registered on its lifetime is its own code too, and may throw or wait.
+            await Task.Run(async () =>
+            {
+                try
+                {
+                    module.Cancel();
+                }
+                finally
+                {
+                    await module.Plugin.DeactivateAsync().ConfigureAwait(false);
+                }
+            }).WaitAsync(releaseLimit, time).ConfigureAwait(false);
         }
         catch (Exception error)
         {
-            failures.Enqueue(new(module.Id, "deactivation", error.GetType().Name));
+            Record(module.Id, "deactivation", error.GetBaseException().GetType().Name);
         }
     }
 
     private string? Conflict(Module candidate)
     {
         static IEnumerable<(string Id, string? Shortcut)> Actions(Module module) =>
-            module.Commands.Select(c => (c.Id, c.Shortcut)).Concat(module.Proposers.Select(c => (c.Id, c.Shortcut)));
+            module.Commands.Select(c => (c.Id, c.Shortcut)).Concat(module.Proposers.Select(c => (c.Id, c.Shortcut)))
+                .Concat(module.Makers.Select(c => (c.Id, c.Shortcut)));
 
         var taken = modules.Values.SelectMany(module => Actions(module).Select(action => (Owner: module.Id, Action: action))).ToList();
         var seen = new List<(string Id, string? Shortcut)>();
@@ -263,6 +400,7 @@ public sealed partial class PluginHost(
         string[] Ids(Module module) =>
         [
             .. module.Statuses.Select(c => "status " + c.Id), .. module.Views.Select(c => "view " + c.Id),
+            .. module.Panels.Select(c => "panel " + c.Id),
             .. module.Exporters.Select(c => "exporter " + c.Id), .. module.Importers.Select(c => "importer " + c.Id),
         ];
 
@@ -280,14 +418,15 @@ public sealed partial class PluginHost(
 
     private bool Refuse(string id, string category, string detail)
     {
-        failures.Enqueue(new(id, category, detail));
+        Record(id, category, detail);
         return false;
     }
 
     [GeneratedRegex(@"\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){2,}\z")]
     private static partial Regex ReverseDomain();
 
-    private sealed class Module(ILarikPlugin plugin, string id, IExtensionStore store) : IPluginContext, IPluginData
+    private sealed class Module(
+        ILarikPlugin plugin, string id, IExtensionStore store, Func<ReadableProject>? read, Action refresh) : IPluginContext, IPluginData
     {
         private readonly CancellationTokenSource lifetime = new();
         private readonly List<Action<PluginEvent>> listeners = [];
@@ -300,11 +439,18 @@ public sealed partial class PluginHost(
 
         public string Id => id;
 
+        public bool Stopped => stopped;
+
+        /// <summary>How often in a row each contribution or listener failed. Kept by the host.</summary>
+        public Dictionary<object, int> Failed { get; } = new(ReferenceEqualityComparer.Instance);
+
         public List<CommandContribution> Commands { get; } = [];
 
         public List<StatusContribution> Statuses { get; } = [];
 
         public List<ViewContribution> Views { get; } = [];
+
+        public List<PanelContribution> Panels { get; } = [];
 
         public List<ExporterContribution> Exporters { get; } = [];
 
@@ -312,9 +458,29 @@ public sealed partial class PluginHost(
 
         public List<ProposerContribution> Proposers { get; } = [];
 
+        public List<MakerContribution> Makers { get; } = [];
+
         public CancellationToken Lifetime => lifetime.Token;
 
         public IPluginData Data => this;
+
+        public bool Has(object contribution) =>
+            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers)
+                .Any(own => ReferenceEquals(own, contribution));
+
+        public ReadableProject ReadProject()
+        {
+            ObjectDisposedException.ThrowIf(stopped, this);
+            return read is null ? throw new InvalidOperationException("The module does not say that it reads the project.") : read();
+        }
+
+        public void Refresh()
+        {
+            if (!stopped)
+            {
+                refresh();
+            }
+        }
 
         public void AddCommand(CommandContribution command)
         {
@@ -334,6 +500,12 @@ public sealed partial class PluginHost(
             Views.Add(view);
         }
 
+        public void AddPanel(PanelContribution panel)
+        {
+            Staging();
+            Panels.Add(panel);
+        }
+
         public void AddExporter(ExporterContribution exporter)
         {
             Staging();
@@ -350,6 +522,12 @@ public sealed partial class PluginHost(
         {
             Staging();
             Proposers.Add(proposer);
+        }
+
+        public void AddMaker(MakerContribution maker)
+        {
+            Staging();
+            Makers.Add(maker);
         }
 
         public void Subscribe(Action<PluginEvent> listener)
@@ -371,7 +549,7 @@ public sealed partial class PluginHost(
             store.WriteExtension(id, value);
         }
 
-        public void Start(Action<Exception> failed, int capacity)
+        public void Start(Action<object, Exception?> heard, int capacity)
         {
             started = true;
             var queue = events = Channel.CreateBounded<PluginEvent>(
@@ -393,10 +571,11 @@ public sealed partial class PluginHost(
                         try
                         {
                             listener(happened);
+                            heard(listener, null);
                         }
                         catch (Exception error)
                         {
-                            failed(error);
+                            heard(listener, error);
                         }
                     }
                 }
@@ -416,14 +595,17 @@ public sealed partial class PluginHost(
         {
             stopped = true;
             events?.Writer.TryComplete();
-            lifetime.Cancel();
             Commands.Clear();
             Statuses.Clear();
             Views.Clear();
+            Panels.Clear();
             Exporters.Clear();
             Importers.Clear();
             Proposers.Clear();
+            Makers.Clear();
         }
+
+        public void Cancel() => lifetime.Cancel();
 
         private void Staging() =>
             _ = started || stopped ? throw new InvalidOperationException("Registrations are made during activation.") : true;

@@ -34,7 +34,7 @@ internal sealed partial class Workspace
 }
 
 /// <summary>
-/// Split and merge, the private review threads, an item's details, a folder's cards and the named
+/// Split and merge, the private review threads, an item's details and the named
 /// drafts of the open document.
 /// </summary>
 internal sealed class ReviseView(Desk desk)
@@ -64,6 +64,7 @@ internal sealed class ReviseView(Desk desk)
     public Guid? Replying { get; private set; }
 
     private Guid? detailsOf;
+    private NodeDetails detailsWere = NodeDetails.None;
     private bool resolvedShown;
 
     private Workspace Workspace => desk.Workspace;
@@ -203,17 +204,17 @@ internal sealed class ReviseView(Desk desk)
         desk.Say("");
     }
 
-    /// <summary>Fills the boxes from the chosen item, once per item so that typing is kept.</summary>
+    /// <summary>Fills the boxes from the chosen item, once until they change elsewhere, so that typing is kept.</summary>
     public void LoadDetails()
     {
         var item = desk.Selected is { } id ? Workspace.Nodes.FirstOrDefault(n => n.NodeId == id) : null;
-        if (item?.NodeId == detailsOf)
+        var details = item?.Details ?? NodeDetails.None;
+        if (item?.NodeId == detailsOf && details == detailsWere)
         {
             return;
         }
 
-        var details = item?.Details ?? NodeDetails.None;
-        detailsOf = item?.NodeId;
+        (detailsOf, detailsWere) = (item?.NodeId, details);
         (Synopsis, Status, Excluded) = (details.Synopsis, details.Status, details.Excluded);
         Target = details.Target == 0 ? "" : details.Target.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
@@ -238,19 +239,6 @@ internal sealed class ReviseView(Desk desk)
         {
             desk.Report(Workspace.SetDetails(id, details), "Details saved.");
         }
-    }
-
-    /// <summary>What the chosen folder holds, as cards.</summary>
-    public IReadOnlyList<OutlineRow> Cards()
-    {
-        if (desk.Selected is not { } id)
-        {
-            return [];
-        }
-
-        var isFolder = id == Workspace.ManuscriptId || id == Workspace.ResearchId
-            || Workspace.Nodes.Any(n => n.NodeId == id && n.Kind == NodeKinds.Folder);
-        return isFolder ? Workspace.Outline().Cards(id) : [];
     }
 
     public async Task NameDraftAsync()
@@ -352,7 +340,7 @@ internal sealed class ReviseView(Desk desk)
         }
     }
 
-    /// <summary>What is noted about the chosen item, and what a chosen folder holds. A box saves when it is left.</summary>
+    /// <summary>What is noted about the chosen item. A box saves when it is left.</summary>
     public IReadOnlyList<Blob> Details()
     {
         LoadDetails();
@@ -386,11 +374,7 @@ internal sealed class ReviseView(Desk desk)
             });
         }
 
-        if (Cards() is { Count: > 0 } cards)
-        {
-            sections.Add(desk.Folds.Show("In this folder", $"{cards.Count}", true, () => cards.Select(Card)));
-        }
-        else if (sections.Count == 0)
+        if (sections.Count == 0)
         {
             sections.Add(Kit.Section("Nothing here", "Choose a document or a folder in the binder."));
         }
@@ -459,23 +443,6 @@ internal sealed class ReviseView(Desk desk)
         },
         Kit.Line(Kit.Press(desk, "Comment on selection", CommentAsync), Kit.Muted("Private to this project.")),
     ];
-
-    private Blob Card(OutlineRow card)
-    {
-        var rows = new List<Blob>
-        {
-            Kit.Pick(
-                card.Title,
-                string.Join(" \u00b7 ", new[] { card.Details.Status, $"{card.Total.Body:N0} words" }.Where(t => t.Length > 0)),
-                () => desk.Select(card.NodeId)),
-        };
-        if (card.Details.Synopsis.Length > 0)
-        {
-            rows.Add(new Column(Kit.Label(card.Details.Synopsis)) { Padding = new Edges(0, 8), FlexShrink = 0 });
-        }
-
-        return Kit.Card(rows);
-    }
 
     private Blob Thread(ReviewThread thread)
     {

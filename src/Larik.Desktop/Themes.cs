@@ -223,8 +223,11 @@ internal static class Themes
         new[] { preferred, "Georgia", "Segoe UI" }.FirstOrDefault(installed.Contains) ?? "Segoe UI";
 
     /// <summary>The faces for a text, in order. Without one that has them, Arabic letters are not drawn at all.</summary>
-    public static string Families(string first, bool serif = false) =>
-        $"{first}, {(serif ? "Amiri" : "IBM Plex Sans Arabic")}, Segoe UI";
+    public static string Families(string first, bool serif = false)
+    {
+        SystemFonts.Use(first);
+        return $"{first}, {(serif ? "Amiri" : "IBM Plex Sans Arabic")}, Segoe UI";
+    }
 
     public static Color Color(int value) => Goo.Color.Rgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);
 }
@@ -289,7 +292,7 @@ internal sealed class ThemeService
 }
 
 /// <summary>What is around the text. Focus mode hides it all and puts it back as it was.</summary>
-internal sealed record PanelLayout(bool Splitting, bool Beside, bool Outlining, bool Binder, bool Header);
+internal sealed record PanelLayout(bool Splitting, bool Beside, bool Outlining, bool Binder, bool Header, bool Previewing = false);
 
 internal sealed class FocusMode
 {
@@ -466,13 +469,13 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
         {
             Color = Look.Body, FontFamily = Themes.Families(profile.Font, serif: true), FontSize = profile.Size, FontWeight = profile.Weight,
         };
-        yield return Kit.Field(profile.Font, v => themes.Save(With(profile with { Font = v })), "Font");
+        yield return FontChoices.Box("Font", profile.Font, code: false, v => Keep(With(profile with { Font = v })));
         yield return Step("Size", profile.Size, 1, 12, 40, v => Keep(With(profile with { Size = v })));
         yield return Step("Weight", profile.Weight, 100, 300, 700, v => Keep(With(profile with { Weight = (int)v })));
         yield return Step("Line height", profile.LineHeight, 0.05, 1.2, 2.4, v => Keep(With(profile with { LineHeight = v })));
         yield return Step("Characters a line", profile.Width, 4, 40, 100, v => Keep(With(profile with { Width = (int)v })));
         yield return Kit.Muted("For both, and the window");
-        yield return Kit.Field(current.CodeFont, v => themes.Save(themes.Current with { CodeFont = v }), "Code font");
+        yield return FontChoices.Box("Code font", current.CodeFont, code: true, v => Keep(themes.Current with { CodeFont = v }));
         yield return Step("Interface scale", current.Scale, 0.1, 0.8, 2, v => Keep(current with { Scale = v }));
     }
 

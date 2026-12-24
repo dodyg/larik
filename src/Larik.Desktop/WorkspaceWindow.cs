@@ -26,7 +26,11 @@ internal sealed class WorkspaceWindow : Cell
     private LibraryView? library;
     private double split = 0.5;
     private bool outlining;
+    private bool boarding;
+    private BoardView? board;
     private bool splitting;
+    private bool previewing;
+    private TextPreview? preview;
     private bool beside = true;
     private bool binding = true;
     private bool header = true;
@@ -39,10 +43,6 @@ internal sealed class WorkspaceWindow : Cell
     private ThemeView? looks;
     private Window? watched;
     private FormatBar? formats;
-
-    private static readonly IReadOnlySet<string> Installed =
-        SkiaSharp.SKFontManager.Default.FontFamilies.Concat(BundledFonts.Register())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     internal WorkspaceWindow(Launcher launcher, ThemeService? themes = null)
     {
@@ -228,7 +228,15 @@ internal sealed class WorkspaceWindow : Cell
         {
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
             (revise, side) = (new ReviseView(desk), Side.Metadata);
+            (board, boarding) = (new BoardView(desk, binder), false);
+            board.Write = () =>
+            {
+                boarding = false;
+                Rebuild();
+                desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+            };
             library = new LibraryView(desk);
+            preview = new TextPreview(desk, library, Rebuild);
             revise.Spelling = library.Spelling;
             (reader, continuous) = (new ReaderView(desk), false);
             navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory) { Library = library };
@@ -260,6 +268,7 @@ internal sealed class WorkspaceWindow : Cell
         }
 
         Blob center = continuous ? Reading(desk)
+            : boarding ? Boarding()
             : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh)
             : desk.Left is null
             ? new Column(new EmptyState("This project has no document", "Add one with the New document button above the binder."))
@@ -268,9 +277,14 @@ internal sealed class WorkspaceWindow : Cell
                 JustifyContent = JustifyContent.Center,
             }
             : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
-        navigator!.Observe();
+        // Going over the cards is not opening them.
+        if (!boarding)
+        {
+            navigator!.Observe();
+        }
+
         // Always the same shape: a mounted editor cannot move to another parent.
-        var tabs = !continuous && !outlining && header && navigator.Tabs.Count > 1;
+        var tabs = !continuous && !outlining && !boarding && header && navigator!.Tabs.Count > 1;
         center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
@@ -329,10 +343,22 @@ internal sealed class WorkspaceWindow : Cell
     {
         if (command == "focusMode")
         {
-            var next = focus.Toggle(new(splitting, beside, outlining, binding, header));
-            (splitting, beside, outlining, binding, header) = (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header);
+            board?.KeepAll();
+            boarding = false;
+            var next = focus.Toggle(new(splitting, beside, outlining, binding, header, previewing));
+            (splitting, beside, outlining, binding, header, previewing) =
+                (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header, next.Previewing);
             // What had the focus may be hidden now, and without a focus no key would lead back.
             desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+        }
+        else if (command == "preview")
+        {
+            // Both take the place beside the text.
+            (previewing, splitting) = (!previewing, false);
+            if (!previewing)
+            {
+                preview!.Stop();
+            }
         }
         else if (themes is not null && command == "typewriter")
         {
@@ -355,6 +381,11 @@ internal sealed class WorkspaceWindow : Cell
     /// <summary>After the caret moves: dim the other paragraphs and keep its line in place.</summary>
     private void Follow(Desk desk)
     {
+        if (previewing)
+        {
+            preview!.FollowCaret();
+        }
+
         if (themes is null || desk.Left is not { } pane)
         {
             return;
@@ -368,10 +399,16 @@ internal sealed class WorkspaceWindow : Cell
         }
     }
 
+    private Blob Boarding()
+    {
+        board!.RightToLeft = UiText.RightToLeft(navigator!.Locale);
+        return board.View(launcher.Window);
+    }
+
     private Blob Reading(Desk desk)
     {
         var profile = themes?.Current.Reading ?? Appearance.Default.Reading;
-        return reader!.View(profile, Themes.Families(Themes.Family(profile.Font, Installed), serif: true), () =>
+        return reader!.View(profile, Themes.Families(Themes.Family(profile.Font, FontChoices.Installed), serif: true), () =>
         {
             continuous = false;
             Rebuild();
@@ -386,17 +423,19 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !outlining && desk.Left is not null;
+        var writing = !outlining && !boarding && desk.Left is not null;
         return new Row(
             commands!.NameView(),
             new ToggleGroup(
                 [
-                    new ToggleOption("write", "Write", null!, false), new ToggleOption("outline", "Outline", null!, false),
-                    new ToggleOption("read", "Read", null!, false),
+                    new ToggleOption("write", "Write", null!, false), new ToggleOption("board", "Board", null!, false),
+                    new ToggleOption("outline", "Outline", null!, false), new ToggleOption("read", "Read", null!, false),
                 ],
-                continuous ? "read" : outlining ? "outline" : "write",
+                continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
                 id =>
                 {
+                    board!.KeepAll();
+                    boarding = id == "board";
                     outlining = id == "outline";
                     continuous = id == "read";
                     if (continuous)
@@ -413,7 +452,12 @@ internal sealed class WorkspaceWindow : Cell
             Kit.Picture(Icon.Undo, commands!.UndoName, () => { _ = Kit.Run(desk, commands!.UndoAsync); }),
             Kit.Picture(Icon.Redo, commands!.RedoName, () => { _ = Kit.Run(desk, commands!.RedoAsync); }),
             new Column { FlexGrow = 1 },
-            Kit.Picture(Icon.Columns, "Two views of the document", () => Flip(ref splitting), splitting, !writing),
+            Kit.Picture(Icon.Columns, "Two views of the document", () =>
+            {
+                previewing = false;
+                preview!.Stop();
+                Flip(ref splitting);
+            }, splitting, !writing),
             Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside, !writing),
             Kit.Picture(Icon.Book, reading ? "Use the writing text settings" : "Use the reading text settings", () => Flip(ref reading), reading, !writing || themes is null),
             commands!.View())
@@ -439,7 +483,7 @@ internal sealed class WorkspaceWindow : Cell
             var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
             view.OnFocus = _ => desk.Use(pane);
             view.OnPointerDown = press => formats!.Press(pane, press);
-            view.FontFamily = Themes.Families(Themes.Family(profile.Font, Installed), serif: true);
+            view.FontFamily = Themes.Families(Themes.Family(profile.Font, FontChoices.Installed), serif: true);
             (view.FontSize, view.FontWeight) = (Look.Size(profile.Size), profile.Weight);
             (view.LineHeight, view.MaxWidth) = (profile.LineHeight, Look.Size(profile.Size) * profile.Width * 0.5);
             view.Padding = new Edges(28, 32);
@@ -448,14 +492,25 @@ internal sealed class WorkspaceWindow : Cell
             return new Row(view) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0, JustifyContent = JustifyContent.Center };
         }
 
+        Blob Preview()
+        {
+            var profile = themes?.Current.Reading ?? Appearance.Default.Reading;
+            return new Column(preview!.View(profile, Themes.Families(Themes.Family(profile.Font, FontChoices.Installed), serif: true)))
+            {
+                FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0, AccessibilityName = "Preview",
+            };
+        }
+
+        var two = splitting || previewing;
+        formats!.Previewing = previewing;
         // A mounted editor cannot move to another parent, so one view is a split with nothing beside it.
         return new Column(header ? formats!.View() : new Column(), new SplitPane
         {
             First = Page(desk.Left!),
-            Second = splitting ? Page(desk.Right!) : new Column(),
-            Value = splitting ? split : 1,
-            Disabled = !splitting,
-            DividerStyle = splitting ? null! : new Style { Display = Display.None },
+            Second = previewing ? Preview() : splitting ? Page(desk.Right!) : new Column(),
+            Value = two ? split : 1,
+            Disabled = !two,
+            DividerStyle = two ? null! : new Style { Display = Display.None },
             AccessibilityName = "Width of the two views",
             OnChange = value =>
             {
