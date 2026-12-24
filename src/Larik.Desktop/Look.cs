@@ -59,7 +59,7 @@ internal static class Look
     {
         snapshot = next;
         Theme = Build(next);
-        Editor = EditorTheme.Create(next.Name, next["canvas"], next["text"], next["secondary"], next["accent"]);
+        Editor = EditorTheme.Create(next.Name, next["canvas"], next["text"], next["secondary"], next["accent"], next.CodeFont);
     }
 
     private static Color Role(string role) => Themes.Color(snapshot[role]);
@@ -86,7 +86,7 @@ internal static class Look
     private static Theme Build(ThemeSnapshot from)
     {
         var onAccent = Themes.Contrast(from["accent"], 0xFFFFFF) >= 4.5 ? Color.White : Color.Black;
-        var theme = new Theme { Color = Themes.Color(from["text"]), FontFamily = "Segoe UI", FontSize = 13 * from.Scale };
+        var theme = new Theme { Color = Themes.Color(from["text"]), FontFamily = "IBM Plex Sans", FontSize = 13 * from.Scale };
         foreach (var (name, color) in Controls(from))
         {
             theme = theme.SetColor(name, Themes.Color(color));

@@ -137,4 +137,31 @@ public sealed class ThemeTests
             }
         }
     }
+
+    [Test]
+    public async Task The_bundled_faces_are_the_recorded_files_and_register_under_their_families()
+    {
+        var recorded = File.ReadAllLines(Path.Combine(BundledFonts.Directory, "SHA256SUMS"))
+            .Select(line => line.Split("  ")).ToDictionary(parts => parts[1], parts => parts[0]);
+        foreach (var (file, digest) in recorded)
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(BundledFonts.Directory, file));
+            await Assert.That(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))).IsEqualTo(digest);
+        }
+
+        foreach (var face in BundledFonts.Files)
+        {
+            await Assert.That(recorded.ContainsKey(face)).IsTrue();
+            var folder = face[..face.IndexOf('/')];
+            await Assert.That(recorded.Keys.Any(k => k.StartsWith(folder + "/", StringComparison.Ordinal) && !k.EndsWith(".ttf", StringComparison.Ordinal))).IsTrue();
+        }
+
+        var families = BundledFonts.Register();
+        await Assert.That(families).IsEquivalentTo(
+            new[] { "Source Serif 4", "Amiri", "IBM Plex Sans", "IBM Plex Sans Arabic", "IBM Plex Mono" });
+        foreach (var font in new[] { Appearance.Default.Writing.Font, Appearance.Default.Reading.Font, Appearance.Default.CodeFont })
+        {
+            await Assert.That(Themes.Family(font, families)).IsEqualTo(font);
+        }
+    }
 }

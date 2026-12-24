@@ -40,7 +40,8 @@ internal sealed class WorkspaceWindow : Cell
     private Window? watched;
 
     private static readonly IReadOnlySet<string> Installed =
-        SkiaSharp.SKFontManager.Default.FontFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        SkiaSharp.SKFontManager.Default.FontFamilies.Concat(BundledFonts.Register())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     internal WorkspaceWindow(Launcher launcher, ThemeService? themes = null)
     {
@@ -50,6 +51,7 @@ internal sealed class WorkspaceWindow : Cell
 
     public static int Run(string? directory)
     {
+        BundledFonts.Register();
         Goo.Application.Configure("Larik", "0.1.0", "dev.larik.prototype");
         // A second "open" of the same project goes to the window that has it, before anything is opened.
         Window? shown = null;

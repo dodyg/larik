@@ -21,16 +21,18 @@ internal static class Program
         _ => Usage(),
     };
 
-    /// <summary>The two calls into Windows that only a published build can prove.</summary>
+    /// <summary>What only a published build can prove: the fonts beside it and two calls into Windows.</summary>
     private static int ProbePlatform()
     {
         var english = WindowsSpelling.For("en-US");
         var spelling = english is not null && english.Knows("wall") && !english.Knows("wjxqv")
             && english.Suggest("recieve").Contains("receive");
         using var power = new PowerEvents(() => { }, () => { });
+        var fonts = BundledFonts.Register().Count == 5;
+        Console.WriteLine($"bundled fonts: {(fonts ? "ok" : "failed")}");
         Console.WriteLine($"spelling: {(spelling ? "ok" : "failed")}");
         Console.WriteLine($"power notifications: {(power.Registered ? "ok" : "failed")}");
-        return spelling && power.Registered ? 0 : 1;
+        return fonts && spelling && power.Registered ? 0 : 1;
     }
 
     private static int Report(string? problem)

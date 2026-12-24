@@ -30,4 +30,7 @@
     <ProjectReference Include="..\Larik.Search\Larik.Search.csproj" />
     <ProjectReference Include="..\Larik.Storage\Larik.Storage.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="Fonts\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

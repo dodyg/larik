@@ -8,9 +8,9 @@ Run: R07 6/6 and related U01, U03, U04, P04 tests. Proofs, full checks, CI, nati
 
 Not met:
 
-- **THM-04: no fonts are bundled.** Adding them means downloading the Source Serif 4, Amiri and IBM Plex releases with their licence files, which needs the owner's approval. Installed fonts are used, falling back to Georgia and Segoe UI.
+- **THM-04, added 2026-12-24 with the owner's approval:** unmodified static faces of Source Serif 4, Amiri, IBM Plex Sans, Plex Sans Arabic and Plex Mono with their OFL files are in `src/Larik.Desktop/Fonts` (about 4.6 MB, an exception to keeping binaries out of Git) and are registered for this program only. A check compares every file with its recorded digest and registers all five families; the published ARM64 build reports them and shows Plex Sans and Source Serif on screen. Not done: Arabic text does not switch to Amiri by itself (a profile names one family), Arabic shaping and combining marks were not checked on screen, x64 is left to CI, and interface text stays 13 rather than the 15 the architecture starts at.
 - Paragraph spacing: the editor control has no setting for it.
-- The code font setting is kept but not yet applied: the editor view is unstyled.
+- The code font setting reaches the editor's code style, which the window's unstyled editor view does not yet draw.
 - Diagram previews keep their light theme.
 - Paragraph focus and typewriter follow keyboard commands; a mouse click applies at the next key.
 - Some explicit text sizes in the window do not follow the interface scale.

@@ -316,7 +316,8 @@
     "Larik.Tests.Release.ScenarioTests.Recovery_after_a_full_disk_a_backup_restores_text_order_and_history",
     "Larik.Tests.Release.ScenarioTests.Offline_no_shipped_Larik_assembly_refers_to_the_network",
     "Larik.Tests.Release.ScenarioTests.Illustrated_a_reused_chart_is_restored_and_only_the_included_caption_is_exported",
-    "Larik.Tests.Release.ScenarioTests.Private_note_an_anchor_follows_edits_survives_restore_and_is_never_exported"
+    "Larik.Tests.Release.ScenarioTests.Private_note_an_anchor_follows_edits_survives_restore_and_is_never_exported",
+    "Larik.Tests.R07.ThemeTests.The_bundled_faces_are_the_recorded_files_and_register_under_their_families"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

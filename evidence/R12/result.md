@@ -23,4 +23,4 @@ Scenario coverage:
 | 6 Missing extension | covered only at module level by D11 safe mode | the app has no safe-mode switch and no export warning for a custom document |
 | 7 Private note | anchor follows an edit and a restore, never exported | |
 
-Still needed for release: scenario 6 in the app; a win-x64 and a win-arm64 clean machine; the eight validation fixtures (no generator is built); the eight-hour soak, energy and growth measurements; theme screenshots; keyboard, screen reader, IME and 200% checks; 30 cold and warm trials against the thresholds; a signing key and certificate; bundled fonts and a citation style (owner decisions).
+Still needed for release: scenario 6 in the app; a win-x64 and a win-arm64 clean machine; the eight validation fixtures (no generator is built); the eight-hour soak, energy and growth measurements; theme screenshots; keyboard, screen reader, IME and 200% checks; 30 cold and warm trials against the thresholds; a signing key and certificate; a citation style (owner decision).
