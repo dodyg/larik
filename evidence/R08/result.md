@@ -10,8 +10,12 @@ Limits and choices:
 
 - No dictionaries are bundled. Coverage depends on the Windows language features installed, and suggestions come from Windows. Larik never adds to the Windows word lists.
 - Spelling runs when asked, with no underlines while typing.
-- The reader shows Markdown source, not formatted text, and does not virtualize beyond its fixed window.
+- The reader does not virtualize beyond its fixed window. Images are named, not drawn, and links do not open.
 - Ignore once counts occurrences of a word, so editing before it can move which use is passed over.
 - No Arabic diacritic folding.
 
 Not verified: the views on screen; offline behavior of the Windows checker was not tested with the network off; only en-US was exercised against Windows; native AOT COM activation is checked at the next publish.
+
+## Formatted reading
+
+2026-12-24. At the owner's request the Read view shows formatted text: headings, emphasis, code, links, lists, task boxes, quotes, tables, rules and notes, without their marks (`Desktop/ReaderText.cs`). It showed the source before. A list item or table row is a line of its own, and pressing it leads back to its place. R08 5/5 and related tests pass. Seen in a live window of a Release (not native) build with synthetic text.

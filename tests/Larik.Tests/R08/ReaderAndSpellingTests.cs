@@ -118,6 +118,39 @@ public sealed class ReaderAndSpellingTests
     }
 
     [Test]
+    public async Task Reading_shows_formatted_text_without_the_marks()
+    {
+        using var window = new Window();
+        var id = window.Workspace.CreateDocument("Marks");
+        const string source = "# I *love* you\n\nShe had **never** seen `it`,\nsee [the map](https://example.org) &amp; ~~go~~[^1].\n\n"
+            + "- salt\n- rope\n  1. long\n- [x] done\n\n> said\n\n---\n\n```\na * b\n  c\n```\n\n|a|b|\n|-|-|\n|1|**2**|\n\n![A boat](asset://x)\n\n[^1]: A note.\n";
+        window.Workspace.Replace(id, source);
+        await window.Workspace.FlushAsync();
+
+        var lines = ReaderView.Build(window.Workspace, new HashSet<Guid>()).Where(l => l.NodeId == id && !l.Boundary).ToList();
+
+        await Assert.That(lines.Select(l => l.Text)).IsEquivalentTo(
+            new[]
+            {
+                "I love you", "She had never seen it, see the map & go[1].", "salt", "rope", "long", "done", "said", "", "a * b\n  c",
+                "a\tb", "1\t2", "[Image: A boat]", "A note.",
+            },
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(source[lines[0].Start..]).StartsWith("# I");
+        await Assert.That(source[lines[4].Start..]).StartsWith("1. long");
+        await Assert.That(lines[0].Kind == ReaderKind.Heading && lines[0].Level == 1).IsTrue();
+        await Assert.That(lines[1].Runs.Where(r => r.Style != ReaderStyle.None)).IsEquivalentTo(new ReaderRun[]
+        {
+            new("never", ReaderStyle.Strong), new("it", ReaderStyle.Code), new("the map", ReaderStyle.Link), new("go", ReaderStyle.Strike),
+            new("[1]", ReaderStyle.Quiet),
+        });
+        await Assert.That(lines.Select(l => (l.Mark, l.Indent)).Skip(2).Take(4)).IsEquivalentTo(
+            new[] { ("\u2022", 1), ("\u2022", 1), ("1.", 2), ("\u2611", 1) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(lines[6].Quoted).IsTrue();
+        await Assert.That(window.Workspace.Current(id)).IsEqualTo(source);
+    }
+
+    [Test]
     public async Task The_Windows_dictionary_knows_English_and_says_when_a_language_is_missing()
     {
         var english = WindowsSpelling.For("en-US");

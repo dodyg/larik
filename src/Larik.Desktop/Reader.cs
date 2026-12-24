@@ -4,13 +4,27 @@ using Larik.Application;
 using Larik.Contracts;
 using Larik.Core;
 using Larik.Markdown;
-using Markdig.Syntax;
 
 namespace Larik.Desktop;
 
-/// <summary>One paragraph of the continuous text, or the title that starts a document.</summary>
+/// <summary>One paragraph, heading, list item or table row of the continuous text, or the title that starts a document.</summary>
 /// <param name="Start">Where it begins in its document's source.</param>
-internal sealed record ReaderLine(Guid NodeId, int Start, string Text, bool Boundary);
+internal sealed record ReaderLine(Guid NodeId, int Start, string Text, bool Boundary)
+{
+    public IReadOnlyList<ReaderRun> Runs { get; init; } = [];
+
+    public ReaderKind Kind { get; init; }
+
+    /// <summary>The level of a heading.</summary>
+    public int Level { get; init; }
+
+    /// <summary>The bullet, number or box before a list item or a note.</summary>
+    public string Mark { get; init; } = "";
+
+    public int Indent { get; init; }
+
+    public bool Quoted { get; init; }
+}
 
 /// <summary>
 /// The included manuscript read on, in compile order. Reading changes nothing; any paragraph leads back
@@ -34,6 +48,8 @@ internal sealed class ReaderView(Desk desk)
         var caret = desk.Left?.Controller.Selection.Active.Offset ?? 0;
         Lines = Build(desk.Workspace, desk.LeftOut);
         var found = Lines.Select((line, index) => (line, index))
+            // Notes are read at the end, wherever they are written.
+            .OrderBy(p => p.line.Start)
             .LastOrDefault(p => p.line.NodeId == document && (p.line.Boundary || p.line.Start <= caret));
         Current = found.line is null ? 0 : found.index;
         First = Math.Max(0, Current - 10);
@@ -46,17 +62,7 @@ internal sealed class ReaderView(Desk desk)
         {
             lines.Add(new(section.Id, 0, section.Heading ?? section.Title, true));
             var analysis = LarikMarkdown.Analyze(section.Source);
-            var text = analysis.PublicSource;
-            foreach (var block in LarikMarkdown.Parse(text))
-            {
-                if (block.Span.IsEmpty)
-                {
-                    continue;
-                }
-
-                var written = text.Substring(block.Span.Start, block.Span.Length);
-                lines.Add(new(section.Id, analysis.Map.ToSource(block.Span.Start), written, false));
-            }
+            lines.AddRange(ReaderText.Lines(section.Id, analysis.PublicSource, analysis.Map));
         }
 
         return lines;
@@ -90,19 +96,11 @@ internal sealed class ReaderView(Desk desk)
         };
         foreach (var (line, index) in Lines.Select((l, i) => (l, i)).Skip(First).Take(Window))
         {
-            var text = new Text(line.Text)
-            {
-                Color = line.Boundary ? Look.Muted : Look.Body,
-                FontFamily = font,
-                FontSize = Look.Size(line.Boundary ? profile.Size * 0.8 : profile.Size),
-                FontWeight = profile.Weight,
-                LineHeight = profile.LineHeight,
-            };
             items.Add(new Button(() =>
             {
                 Return(line);
                 back();
-            }, new Column(text) { Width = width, MaxWidth = Length.Percent(100) })
+            }, new Column(ReaderText.Draw(line, profile, font)) { Width = width, MaxWidth = Length.Percent(100) })
             {
                 Padding = new Edges(6, 8),
                 FlexShrink = 0,
