@@ -2,7 +2,7 @@
 
 Date: 2026-12-24. Base commit `c19ce69` plus the commit that adds this file. Platform as in [P01](../P01/result.md). TUnit 1.95.10, FsCheck 3.6.0, DotNetProve 0.1.18 (local tool in `dotnet-tools.json`).
 
-**Result: not passed.** The local demonstrations succeeded. P03 stays unchecked because P02 is open and the CI jobs have not run, so "CI rejects missing reports" is shown only by running the same scripts locally.
+**Result: not passed.** The demonstrations succeeded locally and in CI. P03 stays unchecked only because its prerequisite P02 is open.
 
 ## Commands
 
@@ -25,9 +25,12 @@ Restore and build as in `AGENTS.md`, then `./tools/Invoke-Checks.ps1` and `./too
 
 SHA-256: `PropertyTests.cs` `d1e2472a…88a088`, `RevisionSpecs.cs` `92f6c4b6…6b5fd9`, `Prove.cs` `c5b93176…ab27d4`. `tests/Proofs/Prove.cs` is the MIT annotation file written by `dotnet prove annotations csharp`.
 
+## CI, 2026-12-24
+
+[run 51542055496](https://github.com/dodyg/larik/actions/runs/51542055496) on commit `47c8069`, on both runners: 15 tests passed, 0 failed, 0 skipped. Both proof reports show `proved` and the expected `refuted` at 64-bit. The gate passed, then rejected all 6 bad reports, including a missing test report and a missing proof report. DotNetProve ran on `windows-11-arm`. The reports are uploaded as `reports-win-x64` and `reports-win-arm64` and expire with the repository's artifact retention.
+
 ## Open
 
-- First CI run on both runners, including DotNetProve on `windows-11-arm`.
 - The validation strategy also asks for a publication eligibility proof. No eligibility rule exists yet. D10 introduces it and must register the proof before P07's verification gate is signed off.
 - Proofs ran at 64-bit width only, which covers both targets.
 - Generators are C# inside the test project. The strategy's separate F# property library is not needed yet.

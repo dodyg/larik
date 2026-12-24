@@ -163,3 +163,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • Owner decision: continue on ARM64 while the x64 Windows 11 gate is open. P01 stays unchecked, and so does every task that needs x64 evidence. Next: P02.
 - 2026-12-24 • P02 • [evidence](evidence/P02/result.md) • not passed. Local checks pass: 13 tests, both targets publish with no warnings and give one digest (x64 emulated). Outstanding: P01, x64 Windows 11, clean offline launch, first CI run. Next: P03.
 - 2026-12-24 • P03 • [evidence](evidence/P03/result.md) • not passed. Local demonstrations pass. Outstanding: P02, first CI run, publication eligibility proof (with D10). Next: P04.
+- 2026-12-24 • CI • [run 51542055496](https://github.com/dodyg/larik/actions/runs/51542055496) passed on both runners at `47c8069`. It clears the CI items for P02 and P03. x64 ran on Windows Server, so the x64 Windows 11 and clean offline gates stay open.

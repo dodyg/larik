@@ -2,7 +2,7 @@
 
 Date: 2026-12-24. Base commit `97287b9` plus the commit that adds this file. Platform and toolchain as in [P01](../P01/result.md): Windows 11 ARM64, .NET SDK 11.0.101, MSVC 14.52.37025.
 
-**Result: not passed.** Every check run here succeeded. P02 stays unchecked because P01 is open, x64 has only run under emulation, no clean offline machine was used and CI has not run.
+**Result: not passed.** Every check run here and in CI succeeded. P02 stays unchecked because P01 is open, no x64 Windows 11 machine has run it and no clean offline machine was used.
 
 ## What was built
 
@@ -37,11 +37,23 @@ The publish folder also holds `.pdb` files (about 17 MB for `Larik.pdb`). Instal
 
 The first ARM64 publish failed with 47 ILC errors, all in `FSharp.Core` (`sformat.fs`, `printf.fs`, `reflect.fs`): IL2055 1, IL2060 5, IL2067 9, IL2070 14, IL2072 3, IL2075 5, IL2080 1, IL3050 9. F# generates a `%A`-based `ToString` for records and unions, which roots that reflection code. `--reflectionfree` in `Larik.Core.fsproj` removes the generated members and all 47 diagnostics. Nothing is suppressed. Warnings stay errors, so a later `printf "%A"` fails the publish. FSharp.Core has no `ToString` detail for engine records, so diagnostics must format values explicitly.
 
+## CI, 2026-12-24
+
+[run 51542055496](https://github.com/dodyg/larik/actions/runs/51542055496) on commit `47c8069` passed both jobs on the first attempt, with no annotations.
+
+| | win-x64 | win-arm64 |
+| --- | --- | --- |
+| Runner | Windows Server 2025 (`windows-2025-vs2026`), native x64 | Windows 11 ARM64 (`windows-11-vs2026-arm64`) |
+| Build and publish | 0 warnings, 0 errors | 0 warnings, 0 errors |
+| Probe | exit 0, `nativeAot=True`, expected digest | exit 0, `nativeAot=True`, expected digest |
+| Probe allocations, bytes | 388,312 | 388,336 |
+
+The x64 digest is now confirmed on native x64 hardware, on Windows Server. The hosted runners have .NET installed, so neither job is the clean-machine launch.
+
 ## Open
 
 - x64 Windows 11 native run (P01 gate).
 - Both binaries launched offline on clean machines with no .NET runtime. Here `DOTNET_ROOT` was pointed at a missing folder on one earlier run, which is not the same thing.
-- `.github/workflows/ci.yml` is unverified until pushed. Its x64 job runs Windows Server 2025.
 - Unknown JSON fields are not yet preserved. That is D01.
 
 ## Next
