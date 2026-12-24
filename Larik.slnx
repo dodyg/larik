@@ -5,6 +5,7 @@
     <Project Path="src/Larik.Core/Larik.Core.fsproj" />
     <Project Path="src/Larik.Desktop/Larik.Desktop.csproj" />
     <Project Path="src/Larik.Editor/Larik.Editor.csproj" />
+    <Project Path="src/Larik.Integrations.Abstractions/Larik.Integrations.Abstractions.csproj" />
     <Project Path="src/Larik.Markdown/Larik.Markdown.csproj" />
     <Project Path="src/Larik.Plugin.Abstractions/Larik.Plugin.Abstractions.csproj" />
     <Project Path="src/Larik.Plugin.Hosting/Larik.Plugin.Hosting.csproj" />

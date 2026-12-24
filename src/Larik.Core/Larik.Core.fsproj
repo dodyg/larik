@@ -12,6 +12,7 @@
     <Compile Include="Engine.fs" />
     <Compile Include="Replay.fs" />
     <Compile Include="Compile.fs" />
+    <Compile Include="Assignments.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

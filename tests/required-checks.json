@@ -155,7 +155,15 @@
     "Larik.Tests.D11.PluginTests.Safe_mode_leaves_optional_modules_off",
     "Larik.Tests.D11.PluginTests.A_slow_or_throwing_listener_does_not_hold_up_the_publisher_or_others",
     "Larik.Tests.D11.PluginTests.A_disabled_module_loses_its_commands_and_can_no_longer_write",
-    "Larik.Tests.D11.PluginTests.Module_data_survives_a_restore_without_the_module_and_stays_in_its_namespace"
+    "Larik.Tests.D11.PluginTests.Module_data_survives_a_restore_without_the_module_and_stays_in_its_namespace",
+    "Larik.Tests.D12.AssignmentTests.Retries_match_once_and_equal_ids_from_two_desks_stay_apart",
+    "Larik.Tests.D12.AssignmentTests.A_newer_brief_updates_the_text_and_keeps_where_the_work_stands",
+    "Larik.Tests.D12.AssignmentTests.A_brief_of_an_unknown_version_changes_nothing",
+    "Larik.Tests.D12.AssignmentTests.A_self_assigned_brief_exists_before_a_project_and_takes_two_reviews",
+    "Larik.Tests.D12.AssignmentTests.Status_moves_only_along_allowed_steps",
+    "Larik.Tests.D12.AssignmentTests.Only_an_asked_for_report_leaves_and_it_holds_the_status_alone",
+    "Larik.Tests.D12.AssignmentTests.A_restored_copy_opens_without_the_catalog_and_its_link_waits_to_be_bound",
+    "Larik.Tests.D12.AssignmentTests.A_catalog_from_a_newer_version_is_not_replaced"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

@@ -186,3 +186,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • D09 • [evidence](evidence/D09/result.md) • not signed off. Fixed a BOM disclosure, a VYaml hang and a silent unclosed fence in the P06 parser; D09 tests pass, P06 tests not rerun. Next: D10.
 - 2026-12-24 • D10 • [evidence](evidence/D10/result.md) • not signed off. Compile and Markdown export pass the D10 tests; P06 publishing tests not rerun. Next: D11.
 - 2026-12-24 • D11 • [evidence](evidence/D11/result.md) • not signed off. Module hosting passes the D11 tests; no UI wiring, and extension data is outside the operation log. Next: D12.
+- 2026-12-24 • D12 • [evidence](evidence/D12/result.md) • not signed off. Personal catalog and links pass the D12 tests; no UI. Next: D13.
