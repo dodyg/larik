@@ -11,3 +11,7 @@ Not met or not verified:
 - Drop, clipboard and file chooser have not been used in a real window. Tests give the same data to the actions behind them.
 - Turning the checklist view and text exchange modules on gives no window control to show the view, export or import with them.
 - Which modules are on is not remembered. A used image cannot be removed, and unused ones have no remove control.
+
+## Check of the published app
+
+2026-12-24, native win-arm64. The publish passed with only accepted diagnostics (50). The app was started on a disposable project and with no arguments; the start screen and the main window with binder and toolbar were captured, and it closed with exit 0. The Revise and Library columns were also rendered offscreen from a Release (not native) build. No control was operated in the running app: posted clicks did not reach it, so the manual check of the actions is still owed. win-x64 was not published.
