@@ -34,7 +34,7 @@ internal static class HelpTopics
             ## The parts of the window
 
             - The **binder** on the left holds your documents and folders.
-            - The **pages** at the top show your work in different ways: Write, Board, Outline and Read.
+            - The **pages** at the top show your work in different ways: Write, Board, Outline, Read and Outliner.
             - The **side panel** on the right has Metadata, Revise, Find, Library and Settings. It shows on the Write page.
             - The **Project** menu holds backups and whatever concerns the whole project.
 
@@ -166,6 +166,25 @@ internal static class HelpTopics
             Shows the whole project as a table with status and word counts. Use the arrows in a row to move it, and the box to say whether it is in the manuscript. Choose a title to open it.
 
             With the module Scene planning, the outline can also be filtered and put in the order of the story.
+            """);
+        yield return new("Organizing", "Outliner", """
+            The **Outliner** page is for planning a story before you write it: a list in which lines hold other lines, such as acts, scenes and beats.
+
+            Press **Start an outline**. It makes a document named Story outline in Research, so it is never exported.
+
+            | Key | What it does |
+            | --- | --- |
+            | Enter | A new line |
+            | Tab, Shift+Tab | Put the line under the one above, or take it out |
+            | Alt+Up, Alt+Down | Move the line with everything under it |
+            | Up, Down | Go to the line above or below |
+            | Shift+Enter | Write a note under the line. Escape goes back |
+            | Ctrl+Enter | Fold or open what is under the line. The triangle does the same |
+            | Backspace | Removes an empty line |
+
+            You can also drag a line by its dot or triangle, with everything under it. Let go near the top of another line to put it before, near the bottom to put it after, and in the middle to put it inside.
+
+            The outline is ordinary Markdown: `- ` lines, set further in for each level. You can also edit it on the Write page. To keep a second outline, make another document in Research, choose it and open the Outliner.
             """);
         yield return new("Organizing", "Split and merge documents", """
             - **F7** splits the document at the cursor. What follows becomes a new document.

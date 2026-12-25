@@ -175,3 +175,11 @@ What modules add for the open document stays in Library: their lists as before, 
 Limits: the sentences are in English only and belong to the bundled modules. A module from elsewhere has no switch, as before. Ctrl+Shift+X was tried first, but does not reach the window while the text has the focus.
 
 Run on ARM64, Debug build: five new cases and a changed one in the whole window without a display, which did not compile before the change; the full tests, 789, none skipped. The page and the Library panel were drawn offscreen and looked at. Not run: a live window, a screen reader, proofs, native publish, x64.
+
+## Outliner page, 2026-12-25
+
+A page that edits a Markdown list in a Research document as rows: add, nest, move, fold and note by keyboard, and drag by the mark of a line (pointer input in an embedded window; not tried with a real mouse). Undo takes back what was typed on one line or note at one go; a new line, a move or a drop is a step of its own. `Larik.Markdown/OutlineText.cs` keeps every line it does not change; `Desktop/Outliner.cs` writes each change into the document's buffer.
+
+Run (Release, not native): OutlineTextTests 11/11, OutlinerTests 4/4, HeaderTests, HelpTests and ModulesPageTests. The page was rendered offscreen once and looked at, which found missing indentation, now fixed. Full checks, proofs, native publish and CI: not run.
+
+Not met: folding is not remembered; a line cannot be split at the caret. Not in the plan or requirements.

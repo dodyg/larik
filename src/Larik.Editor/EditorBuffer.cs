@@ -10,6 +10,7 @@ namespace Larik.Editor;
 public sealed class EditorBuffer
 {
     private long savedVersion;
+    private (IDisposable Group, string Run, long Version)? typing;
 
     internal EditorBuffer(string text)
     {
@@ -56,6 +57,7 @@ public sealed class EditorBuffer
     /// <summary>Drops everything derived from the text.</summary>
     internal void Release()
     {
+        EndTyping();
         Layer?.Dispose();
         Places?.Dispose();
         Dimming?.Dispose();
@@ -83,9 +85,39 @@ public sealed class EditorBuffer
     {
         // An edit here would be saved later as the writer's own.
         Origin.Demand("edit the open text");
+        EndTyping();
         Document.BreakUndoGroup();
         Document.Apply(new TextChange(new TextRange(start, length), inserted));
         Document.BreakUndoGroup();
+    }
+
+    /// <summary>
+    /// Replaces a range as part of what is typed in one box outside the editor. Edits of the same
+    /// <paramref name="run"/> that follow each other are one step of the typing history.
+    /// </summary>
+    public void Type(int start, int length, string inserted, string run)
+    {
+        Origin.Demand("edit the open text");
+        // Anything else that touched the text since, an undo too, ends the step.
+        if (typing is not { } open || open.Run != run || open.Version != Document.Version)
+        {
+            EndTyping();
+            Document.BreakUndoGroup();
+            typing = (Document.UndoGroup(), run, Document.Version);
+        }
+
+        var group = typing.Value.Group;
+        typing = (group, run, Document.Version + 1);
+        Document.Apply(new TextChange(new TextRange(start, length), inserted));
+        typing = (group, run, Document.Version);
+    }
+
+    /// <summary>Closes the step that <see cref="Type"/> holds open, if any. Call it before the text is edited another way.</summary>
+    public void EndTyping()
+    {
+        var open = typing;
+        typing = null;
+        open?.Group.Dispose();
     }
 
     /// <summary>Records that <paramref name="version"/> is durably saved. Newer edits stay dirty.</summary>
