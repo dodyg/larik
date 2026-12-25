@@ -25,10 +25,29 @@ public sealed class EditorBuffer
     /// <summary>Styles for the mounted views. Null while evicted.</summary>
     internal TextPresentationLayer? Layer { get; set; }
 
+    /// <summary>Keeps carets and clicks in the right place after an edit. Null while evicted.</summary>
+    internal LinePlaces? Places { get; private set; }
+
     internal int Panes { get; set; }
 
     /// <summary>Dims every paragraph but the one at the caret. Created when first asked for.</summary>
     internal TextPresentationLayer? Dimming { get; set; }
+
+    /// <summary>Creates what the mounted views need, unless it is there.</summary>
+    internal void Prepare()
+    {
+        Layer ??= new TextPresentationLayer(Document);
+        Places ??= new LinePlaces(Document);
+    }
+
+    /// <summary>Drops everything derived from the text.</summary>
+    internal void Release()
+    {
+        Layer?.Dispose();
+        Places?.Dispose();
+        Dimming?.Dispose();
+        (Layer, Places, Dimming) = (null, null, null);
+    }
 
     public string Text => Document.GetText();
 

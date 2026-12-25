@@ -54,11 +54,12 @@ public sealed class EditorPane : IDisposable
             layers.Add(dimming);
         }
 
-        if (layers.Count > 0)
+        if (Buffer.Places is { } places)
         {
-            view.Layers = [.. layers];
+            layers.Add(places.Layer);
         }
 
+        view.Layers = [.. layers];
         return view;
     }
 

@@ -349,7 +349,7 @@ internal sealed class ReviseView(Desk desk)
         {
             sections.Add(new Column(desk.Folds.Show("Details", item.Title, true, () =>
             [
-                new TextArea(Synopsis, text => Synopsis = text, null!) { Label = "Synopsis", MinimumRows = 2, MaximumRows = 6 },
+                Kit.Area(new TextArea(Synopsis, text => Synopsis = text, null!) { Label = "Synopsis", MinimumRows = 2, MaximumRows = 6 }),
                 new Row(
                     new Column(Kit.Field(Status, text => Status = text, "Status", "Draft, revised\u2026")) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 },
                     new Column(Kit.Field(Target, text => Target = text, "Target words")) { Width = 110 })
@@ -437,10 +437,10 @@ internal sealed class ReviseView(Desk desk)
 
     private IEnumerable<Blob> Comments() =>
     [
-        new TextArea(Comment, text => Comment = text, "Select some text, then write about it")
+        Kit.Area(new TextArea(Comment, text => Comment = text, "Select some text, then write about it")
         {
             Handle = commentBox, AccessibilityName = "Comment on the selection", MinimumRows = 2, MaximumRows = 6,
-        },
+        }),
         Kit.Line(Kit.Press(desk, "Comment on selection", CommentAsync), Kit.Muted("Private to this project.")),
     ];
 
@@ -456,10 +456,10 @@ internal sealed class ReviseView(Desk desk)
         rows.AddRange(thread.Comments.Select(c => new Column(Kit.Label(c.Body)) { Padding = new Edges(0, 8), FlexShrink = 0 }));
         if (Replying == id)
         {
-            rows.Add(new TextArea(Comment, text => Comment = text, "Write a reply")
+            rows.Add(Kit.Area(new TextArea(Comment, text => Comment = text, "Write a reply")
             {
                 AccessibilityName = "Reply", MinimumRows = 2, MaximumRows = 6,
-            });
+            }));
             rows.Add(Kit.Line(
                 Kit.Press(desk, "Add reply", () => ReplyAsync(id), ButtonVariant.Primary),
                 Kit.Press("Cancel", () => StartReply(id), ButtonVariant.Ghost)));

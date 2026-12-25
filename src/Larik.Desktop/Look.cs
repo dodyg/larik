@@ -171,6 +171,9 @@ internal static class Kit
     public static Blob Field(string value, Action<string> changed, string label, string? placeholder = null) =>
         new TextField(value, changed, placeholder!) { Label = label, Density = Density.Compact };
 
+    /// <summary>A box of several lines. Every <see cref="TextArea"/> goes through here.</summary>
+    public static Blob Area(TextArea area) => Cell.Mount<TextArea, AreaBox>(area, area.Key);
+
     public static Blob Line(params Blob[] items) =>
         new Row(items) { Gap = 6, FlexWrap = FlexWrap.Wrap, AlignItems = AlignItems.Center, FlexShrink = 0 };
 

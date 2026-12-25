@@ -109,3 +109,15 @@ Not met: Mermaid diagrams are shown as their code (the Library column draws them
 ## Signed off, 2026-12-25
 
 At the owner's request. The full checks passed on `main` at `c8985ea`, [run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433): 536 tests, the proofs, the native publish and its probe, on Windows 11 ARM64 and on native x64 (Windows Server). The owner has used the app (2026-12-25) and its editing controls were reworked from that use. The owner did not name single steps or the build used; a development build was running that day. This replaces "not run on CI" and "stays unchecked" above. The limits above still hold. A run on x64 Windows 11 is owed at R12, which repeats every check on both targets.
+
+## Caret in the wrong place, 2026-12-25
+
+Reported by the owner: after typing at the end of a paragraph the caret was drawn on the empty line below. The text went in at the right place, but lines below an edit were as many characters off as had been typed, so a click there put the caret, and what was typed next, in the wrong place.
+
+Cause: Goo 0.34.2, the latest release, keeps the lines it has laid out below an edit without moving their offsets (`TextEditorRenderState.DocumentChanged`). It happens in a bare Goo window with none of our code; 0.34.1 does the same. The editor now has a layer that styles nothing and is changed after every edit, which makes Goo lay out the lines near the view again. The boxes with several lines (synopsis in the panel and on a board card, comment, reply) are a Goo.Widgets control with the same fault and now have the same layer.
+
+Run: P04 24/24, of which six cases failed before the fix; U05 65/65, O11 44/44, D07, R05, R07, U01, U03 and U04 pass. Tried in a live window with eight kinds of line ending. In one of three live runs the window stopped taking input after the first case, with no caret shown; the likely reason is that it lost the focus of Windows, which was not proven. A key and its frame on a page full of wrapped text, in a document of 663,000 characters, take 10 ms at the median where they took 3 ms (software drawing, managed Release build, ARM64). Full checks, proofs, native publish, x64, CI: not run.
+
+In a live window the synopsis was typed over several lines, clicked into above and below an edit, saved on leaving and kept apart for two scenes; the comment box and a board card were tried too. The reply box was not.
+
+Not met: the fault has not been reported to Goo.

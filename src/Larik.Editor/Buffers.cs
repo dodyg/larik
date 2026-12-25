@@ -1,5 +1,3 @@
-using Goo;
-
 namespace Larik.Editor;
 
 /// <summary>The open buffers of one project session.</summary>
@@ -27,8 +25,7 @@ public sealed class BufferWorkspace : IDisposable
             Close(pane);
         }
 
-        old.Layer?.Dispose();
-            old.Dimming?.Dispose();
+        old.Release();
         buffers[documentId] = new EditorBuffer(text);
         if (old.CanUndo || old.CanRedo)
         {
@@ -53,7 +50,7 @@ public sealed class BufferWorkspace : IDisposable
             buffers[documentId] = buffer = new EditorBuffer(text);
         }
 
-        buffer.Layer ??= new TextPresentationLayer(buffer.Document);
+        buffer.Prepare();
         var pane = new EditorPane(buffer);
         panes.Add(pane);
         return pane;
@@ -70,10 +67,7 @@ public sealed class BufferWorkspace : IDisposable
             return false;
         }
 
-        buffer.Layer?.Dispose();
-            buffer.Dimming?.Dispose();
-            buffer.Dimming = null;
-        buffer.Layer = null;
+        buffer.Release();
         return true;
     }
 
@@ -91,10 +85,7 @@ public sealed class BufferWorkspace : IDisposable
                 Invalidated?.Invoke(documentId, "Typing undo ended because the project was closed.");
             }
 
-            buffer.Layer?.Dispose();
-            buffer.Dimming?.Dispose();
-            buffer.Dimming = null;
-            buffer.Layer = null;
+            buffer.Release();
         }
 
         panes.Clear();
