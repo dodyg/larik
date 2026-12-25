@@ -278,7 +278,7 @@ public sealed class ScriptHost(
         {
             process = SandboxedProcess.Start(workerPath, [], limits.ProcessMemory);
         }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException)
         {
             return new("done", Error: "The script sandbox could not be started.");
         }

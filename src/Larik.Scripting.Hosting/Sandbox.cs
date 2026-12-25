@@ -35,22 +35,11 @@ public sealed partial class SandboxedProcess : IDisposable
 
     public static unsafe SandboxedProcess Start(string executable, IReadOnlyList<string> arguments, long memoryLimit)
     {
-        // Windows starts a process in a container only once its profile exists for this user.
-        var registered = CreateAppContainerProfile(Container, Container, "Larik scripts", 0, 0, out var profile);
-        if (registered == 0)
-        {
-            FreeSid(profile);
-        }
-        else if (registered != unchecked((int)0x800700B7))
-        {
-            Marshal.ThrowExceptionForHR(registered);
-        }
-
         Marshal.ThrowExceptionForHR(DeriveAppContainerSidFromAppContainerName(Container, out var sid));
         nint attributes = 0;
         try
         {
-            AllowRead(Path.GetDirectoryName(Path.GetFullPath(executable))!, new SecurityIdentifier(sid));
+            Prepare(Path.GetDirectoryName(Path.GetFullPath(executable))!, new SecurityIdentifier(sid));
 
             var inherit = new SECURITY_ATTRIBUTES { Length = sizeof(SECURITY_ATTRIBUTES), InheritHandle = 1 };
             Check(CreatePipe(out var childIn, out var hostIn, &inherit, 0));
@@ -140,6 +129,43 @@ public sealed partial class SandboxedProcess : IDisposable
             }
 
             FreeSid(sid);
+        }
+    }
+
+    private static readonly Lock Setup = new();
+    private static bool registered;
+
+    /// <summary>
+    /// Registers the container and opens the worker's folder to it. One at a time: Windows fails when
+    /// the same profile is created twice at once.
+    /// </summary>
+    private static void Prepare(string directory, SecurityIdentifier sid)
+    {
+        lock (Setup)
+        {
+            // Windows starts a process in a container only once its profile exists for this user.
+            for (var attempt = 1; !registered; attempt++)
+            {
+                var result = CreateAppContainerProfile(Container, Container, "Larik scripts", 0, 0, out var profile);
+                if (result == 0)
+                {
+                    FreeSid(profile);
+                }
+
+                registered = result == 0 || result == unchecked((int)0x800700B7);
+                if (!registered)
+                {
+                    if (attempt >= 3)
+                    {
+                        Marshal.ThrowExceptionForHR(result);
+                    }
+
+                    // Another process may be creating it.
+                    Thread.Sleep(50);
+                }
+            }
+
+            AllowRead(directory, sid);
         }
     }
 
