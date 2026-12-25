@@ -201,7 +201,7 @@ A box is checked when the whole row is built, its tests pass in the full checks 
 | L01 | No window for grants, grants not kept, worker not Native AOT, full checks not run. |
 | L02 | No window for the workspace or the query tables. |
 | L03 | No SharpFlare Worker or staging deployment, no browser editor or HTTP transport. |
-| L04 | No window. |
+| L04 | Suggestions and the dashboard are in the window behind an off-by-default module; not looked at on screen; no controls for priority, owner, mentions, links or images; the dashboard cannot show an earlier revision. |
 | L05 | No guest browser client, no persistence or authentication. |
 | L06 | No persistence or window. |
 | L07 | No persistence or window. |

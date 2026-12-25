@@ -8,8 +8,17 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L04/*/*"`. 5 passed, 0 failed. FsCheck seeds are random and none failed.
 
+## Window controls, 2026-12-25
+
+Behind the bundled module "Review suggestions", off until turned on in Library, Modules. With it on, the Revise panel suggests a new text or a cut for the selection, decides a suggestion (accept, edit then accept, defer, reject) against the passage on screen, and has a "Review" group listing threads across the project by filter.
+
+`ReviewWindowTests` (5) with the earlier L04 tests: 10 passed. Related U01, U02, U03, U05, O08 and O11 tests passed. The solution builds with no warnings.
+
 Limits and not done:
 
-- New events: an older build stops replay at them. No window shows any of this.
-- Nothing is wired into the desktop app, so it is off by default.
+- New events: an older build stops replay at them.
+- Priority, owner, mentions, links and attached images have no controls in the window.
+- The dashboard opens the document at the passage as it is now. It cannot show the revision the thread was made on.
+- One person uses the window, so "answered" stays empty until there are other authors.
+- The window has not been looked at on screen, and no native publish was run after the controls were added.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

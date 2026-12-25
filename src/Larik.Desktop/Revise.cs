@@ -37,7 +37,7 @@ internal sealed partial class Workspace
 /// Split and merge, the private review threads, an item's details and the named
 /// drafts of the open document.
 /// </summary>
-internal sealed class ReviseView(Desk desk)
+internal sealed partial class ReviseView(Desk desk)
 {
     public string NewTitle { get; set; } = "";
 
@@ -406,6 +406,9 @@ internal sealed class ReviseView(Desk desk)
                 },
                 .. resolvedShown ? resolved.Select(Thread) : [],
             ]),
+            Reviewing
+                ? desk.Folds.Show("Review", Workspace.Review(new()).Unresolved is > 0 and var waiting ? $"{waiting} open" : null, false, Dashboards)
+                : new Column(),
             desk.Folds.Show("Drafts", Drafts.Count > 0 ? $"{Drafts.Count}" : null, false, () =>
             [
                 Kit.Muted("A named copy of this document to go back to."),
@@ -442,6 +445,13 @@ internal sealed class ReviseView(Desk desk)
             Handle = commentBox, AccessibilityName = "Comment on the selection", MinimumRows = 2, MaximumRows = 6,
         }),
         Kit.Line(Kit.Press(desk, "Comment on selection", CommentAsync), Kit.Muted("Private to this project.")),
+        .. Reviewing
+            ? new[]
+            {
+                Kit.Field(Replacement, text => Replacement = text, "Or suggest a new text for the selection"),
+                Kit.Line(Kit.Press(desk, "Suggest", () => SuggestAsync()), Kit.Press(desk, "Suggest cutting", () => SuggestAsync(cut: true), ButtonVariant.Ghost)),
+            }
+            : [],
     ];
 
     private Blob Thread(ReviewThread thread)
@@ -454,6 +464,11 @@ internal sealed class ReviseView(Desk desk)
         }.Where(t => t.Length > 0));
         var rows = new List<Blob> { Kit.Pick($"\u201c{thread.Excerpt}\u201d", state, () => GoTo(thread)) };
         rows.AddRange(thread.Comments.Select(c => new Column(Kit.Label(c.Body)) { Padding = new Edges(0, 8), FlexShrink = 0 }));
+        if (Reviewing && thread.Suggestion is { } suggestion)
+        {
+            rows.AddRange(Proposal(thread, suggestion));
+        }
+
         if (Replying == id)
         {
             rows.Add(Kit.Area(new TextArea(Comment, text => Comment = text, "Write a reply")
