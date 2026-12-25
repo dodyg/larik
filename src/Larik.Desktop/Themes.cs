@@ -470,13 +470,13 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
             Color = Look.Body, FontFamily = Themes.Families(profile.Font, serif: true), FontSize = profile.Size, FontWeight = profile.Weight,
         };
         yield return FontChoices.Box("Font", profile.Font, code: false, v => Keep(With(profile with { Font = v })));
-        yield return Step("Size", profile.Size, 1, 12, 40, v => Keep(With(profile with { Size = v })));
-        yield return Step("Weight", profile.Weight, 100, 300, 700, v => Keep(With(profile with { Weight = (int)v })));
-        yield return Step("Line height", profile.LineHeight, 0.05, 1.2, 2.4, v => Keep(With(profile with { LineHeight = v })));
-        yield return Step("Characters a line", profile.Width, 4, 40, 100, v => Keep(With(profile with { Width = (int)v })));
+        yield return Kit.Step("Size", profile.Size, 1, 12, 40, v => Keep(With(profile with { Size = v })));
+        yield return Kit.Step("Weight", profile.Weight, 100, 300, 700, v => Keep(With(profile with { Weight = (int)v })));
+        yield return Kit.Step("Line height", profile.LineHeight, 0.05, 1.2, 2.4, v => Keep(With(profile with { LineHeight = v })));
+        yield return Kit.Step("Characters a line", profile.Width, 4, 40, 100, v => Keep(With(profile with { Width = (int)v })));
         yield return Kit.Muted("For both, and the window");
         yield return FontChoices.Box("Code font", current.CodeFont, code: true, v => Keep(themes.Current with { CodeFont = v }));
-        yield return Step("Interface scale", current.Scale, 0.1, 0.8, 2, v => Keep(current with { Scale = v }));
+        yield return Kit.Step("Interface scale", current.Scale, 0.1, 0.8, 2, v => Keep(current with { Scale = v }));
     }
 
     private IEnumerable<Blob> Aids(Appearance current)
@@ -487,7 +487,7 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
         };
         if (current.Typewriter)
         {
-            yield return Step("Height of the line", current.CaretHeight, 0.1, 0.2, 0.8, v => Keep(current with { CaretHeight = v }));
+            yield return Kit.Step("Height of the line", current.CaretHeight, 0.1, 0.2, 0.8, v => Keep(current with { CaretHeight = v }));
         }
 
         yield return new ToggleSwitch(current.ParagraphFocus, on => Keep(current with { ParagraphFocus = on }), "Paragraph focus")
@@ -496,7 +496,7 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
         };
         if (current.ParagraphFocus)
         {
-            yield return Step("Dimming", current.Dim, 0.1, 0.1, 0.9, v => Keep(current with { Dim = v }));
+            yield return Kit.Step("Dimming", current.Dim, 0.1, 0.1, 0.9, v => Keep(current with { Dim = v }));
         }
     }
 
@@ -544,16 +544,4 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
             yield return Kit.Muted(message);
         }
     }
-
-    private static Blob Step(string label, double value, double step, double least, double most, Action<double> set) => Kit.Setting(
-        label,
-        new Tooltip("Less", new IconButton(Kit.Label("\u2212"), $"Less: {label}", () => set(Math.Round(Math.Max(least, value - step), 2)))
-        {
-            Density = Density.Compact, Disabled = value <= least,
-        }),
-        new Column(new Text(value.ToString("0.##", CultureInfo.InvariantCulture)) { Color = Look.Body, TextAlign = TextAlign.Center }) { Width = 34 },
-        new Tooltip("More", new IconButton(Kit.Label("+"), $"More: {label}", () => set(Math.Round(Math.Min(most, value + step), 2)))
-        {
-            Density = Density.Compact, Disabled = value >= most,
-        }));
 }

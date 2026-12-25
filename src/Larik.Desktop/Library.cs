@@ -475,6 +475,11 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             {
                 yield return Kit.Muted(problem);
             }
+
+            if (ModuleSettingsView.Of(desk, module.Id) is { } settings)
+            {
+                yield return settings;
+            }
         }
     }
 

@@ -68,7 +68,7 @@ internal sealed class WorkspaceWindow : Cell
         var services = new WorkspaceServices(
             new GooDispatcher(), TimeProvider.System,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Larik", "projects"),
-            Guid.NewGuid());
+            Guid.NewGuid(), Sounds: new WindowsSounds());
         var picker = new WindowPicker();
         var launcher = new Launcher(services, picker);
         if (directory is not null)
@@ -483,7 +483,11 @@ internal sealed class WorkspaceWindow : Cell
         // The text keeps a readable measure in a wide window.
         Blob Page(EditorPane pane)
         {
-            pane.OnCommand(() => desk.Workspace.Ui.Post(() => Follow(desk)));
+            pane.OnCommand(command =>
+            {
+                desk.Workspace.Typed(command);
+                desk.Workspace.Ui.Post(() => Follow(desk));
+            });
             var view = pane.CreateView(desk.Theme, styled: false);
             view.Handle = pane.Handle;
             var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;

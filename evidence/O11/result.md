@@ -66,3 +66,17 @@ Also fixed: a header field with one plain value could not be given several.
 Run: O11 39/39, D11 16/16, O03, O06, U01-U05. 150 scenes of 4,300 characters: filtered, ordered and drawn within the 0.5 s the test allows, managed Release build on ARM64. Tried in a live window on a disposable project with real clicks and typed input: a new value, two plot lines, a date kept by clicking into the text, clearing, a filter, and opening a scene. That showed the cursor landing in the wrong place after a date was kept; fixed and tried again. Full checks, proofs, native publish, x64, CI: not run.
 
 Not met: "14 April 1912" is ordered by its day, so dates have to be written year first; values that differ only in capitals are two values, and one cannot be renamed in all scenes at once; a plot line cannot have a comma in its name; the choice in the outline is not remembered after the project is closed; the board does not show or filter by these fields; there is no drawn timeline.
+
+## Module settings and typewriter sounds
+
+2026-12-25. A module can declare settings (`AddSetting`): a choice, a switch or a number with a range. The host checks them when the module is turned on, shows a control for each under the module's switch in Library, Modules, and keeps the values in `modules.json` on this device, for all projects and apart from them (EXT-05). A value that does not fit, from a damaged file or another version, counts as not set. After a change everything the module shows is made again.
+
+A module can also give sounds for typing (`AddSound`). They are asked for ahead, for a letter, space, new line and delete, and the host plays one at each key press. So no module code runs while typing, and the module does not learn when or what is typed. At most 16 sounds of 3 s for a key; more counts as a failure of the module. Pasting, moving and undoing are silent.
+
+First user: Typewriter sounds, off until turned on: Manual, Portable, Electric, Quiet, and Old and heavy, with a volume and a bell at a new line. Each has several sounds a key, calculated when needed, so no recordings are shipped. A change of a setting plays one letter.
+
+They are played with the Windows wave output (`winmm`) from a thread of its own, up to 12 at a time. Without a speaker there is no sound and no message; it is tried again after 3 s.
+
+Run: O11 44/44 and D11 18/18, three times; U01-U05, O06, R05, D07. Tried in a live window on a disposable project with real key presses and clicks on each control: Windows took one sound for each key, none for an arrow key, and dropped some of 12 keys pressed in the same instant; the longest key took 1.8 ms. Managed Release build on ARM64. Full checks, proofs, native publish, x64, CI: not run.
+
+Not met or not verified: nobody has listened to the sounds yet, they were only measured; the delay to the speaker was not measured; unplugging the speaker while typing was not tried; there is no text setting; a setting cannot depend on another; settings are only shown while the module is on.

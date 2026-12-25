@@ -28,7 +28,7 @@ internal sealed class Window : IDisposable
     /// <summary>Makes every write fail, as a full disk would.</summary>
     public bool DiskFull { get; set; }
 
-    public Window(TimeProvider? time = null)
+    public Window(TimeProvider? time = null, ISoundPlayer? sounds = null)
     {
         Services = new(
             new O06.OutlineTests.Immediate(), time ?? TimeProvider.System, Path.Combine(Root, "device"), Guid.NewGuid(),
@@ -38,7 +38,7 @@ internal sealed class Window : IDisposable
                 {
                     throw new IOException("There is not enough space on the disk.");
                 }
-            });
+            }, Sounds: sounds);
         Launcher = new(Services, Choices);
         Choices.Answers.Enqueue(Root);
         Launcher.Name = "Book";
