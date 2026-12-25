@@ -1,2 +1,3 @@
 # Third-party files are kept byte for byte.
 src/Larik.Desktop/Fonts/** -text
+tests/Larik.Tests/L03/fixtures/protocol.json -text
