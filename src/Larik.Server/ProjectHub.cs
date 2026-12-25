@@ -189,6 +189,16 @@ public sealed class ProjectHub
         return next.ParentId == next.Id ? "A folder cannot hold itself." : null;
     }
 
+    /// <summary>What a member sees now.</summary>
+    public IReadOnlyList<SyncItem> Current(Principal who)
+    {
+        lock (gate)
+        {
+            Require(who, ProjectRole.Reader);
+            return [.. items.Values.Where(i => !i.Deleted)];
+        }
+    }
+
     public PullResponse Pull(Principal who, PullRequest request)
     {
         lock (gate)
