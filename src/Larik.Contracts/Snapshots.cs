@@ -86,3 +86,12 @@ public sealed record AssetRecord(
 
 /// <summary>The kept text of a document as it was, under a name. It never changes.</summary>
 public sealed record NamedRevision(Guid SnapshotId, Guid NodeId, string Name, DateTimeOffset At, string Source);
+
+/// <summary>What a read-only query can see of one manuscript document.</summary>
+public sealed record QueryRow(Guid NodeId, string Title, string Status, int WordCount, int Target);
+
+/// <summary>A query's table, or why it could not be run. Results are never part of a project.</summary>
+/// <param name="Line">The line of the query an error is on, from one.</param>
+public sealed record QueryTable(
+    IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<string>> Rows, IReadOnlyList<Guid> Ids, bool Truncated,
+    string? Error = null, int Line = 0);

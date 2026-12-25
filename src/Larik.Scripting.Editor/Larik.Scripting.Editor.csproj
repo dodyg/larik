@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Larik.Scripting.Hosting\Larik.Scripting.Hosting.csproj" />
+  </ItemGroup>
+</Project>

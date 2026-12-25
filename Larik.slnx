@@ -19,6 +19,7 @@
     <Project Path="src/Larik.Scripting.Hosting/Larik.Scripting.Hosting.csproj" />
     <Project Path="src/Larik.Scripting.Jint/Larik.Scripting.Jint.csproj" />
     <Project Path="src/Larik.Scripting.Worker/Larik.Scripting.Worker.csproj" />
+    <Project Path="src/Larik.Scripting.Editor/Larik.Scripting.Editor.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Verifier/Larik.Verifier.csproj" />
