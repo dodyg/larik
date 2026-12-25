@@ -461,7 +461,8 @@ public sealed partial class Project : ICommitSource
                 case ActionUndone or ActionRedone or ChangesApplied:
                     break;
                 // Threads are kept only in the log and checkpoints, apart from the text tables.
-                case ThreadOpened or ThreadReplied or ThreadResolved or ThreadAssigned or ThreadReattached:
+                case ThreadOpened or ThreadReplied or ThreadResolved or ThreadAssigned or ThreadReattached
+                    or ThreadTraitsSet or SuggestionMade or SuggestionDecided:
                     break;
                 case NodePurged purged:
                     Purge(purged);

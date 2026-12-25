@@ -54,7 +54,35 @@ public sealed record ReviewThread(
     bool Resolved,
     Guid AssigneeId,
     IReadOnlyList<ReviewComment> Comments,
-    IReadOnlyList<ReviewChange> Changes);
+    IReadOnlyList<ReviewChange> Changes,
+    // Written only when set, so that earlier checkpoints stay as they were.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ThreadPriority Priority = ThreadPriority.Normal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Guid OwnerId = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? Mentions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Links = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? Attachments = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Suggestion? Suggestion = null);
+
+public enum ThreadPriority
+{
+    Normal = 0,
+    Low = 1,
+    High = 2,
+}
+
+public enum SuggestionState
+{
+    Pending = 0,
+    Deferred = 1,
+    Rejected = 2,
+    Accepted = 3,
+}
+
+/// <summary>A proposed replacement of a thread's passage. The source changes only when it is accepted.</summary>
+/// <param name="Replacement">What was proposed, or what was accepted after an edit.</param>
+public sealed record Suggestion(
+    Guid SuggestionId, Guid BaseRevisionId, string Original, string Replacement, SuggestionState State,
+    Guid DecidedById = default);
 
 /// <summary>What the writer records about a binder item beside its title and text.</summary>
 /// <param name="Target">The word goal of the item; zero when there is none.</param>
