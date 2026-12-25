@@ -186,17 +186,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         if (!leaving)
         {
             leaving = true;
-            _ = Kit.Run(open, async () =>
-            {
-                try
-                {
-                    await LeaveAsync(open, close);
-                }
-                finally
-                {
-                    leaving = false;
-                }
-            });
+            _ = Kit.Run(open, () => LeaveAsync(open, close));
         }
 
         return false;
@@ -204,7 +194,16 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
     private async Task LeaveAsync(Desk open, Action close)
     {
-        await CloseAsync();
+        try
+        {
+            await CloseAsync();
+        }
+        finally
+        {
+            // Before the question below, so that asking to close again while it is shown is heard.
+            leaving = false;
+        }
+
         if (Desk is null)
         {
             close();

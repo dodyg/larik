@@ -229,12 +229,15 @@ public sealed class SafeActionTests
         {
             try
             {
-                return System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(file)).Contains("zanzibarmarker", StringComparison.Ordinal);
+                // Shared, so that looking does not stop the file from being erased.
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream, System.Text.Encoding.Latin1);
+                return reader.ReadToEnd().Contains("zanzibarmarker", StringComparison.Ordinal);
             }
-            catch (IOException) when (!File.Exists(file))
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                // Erased while it was looked at.
-                return false;
+                // Being erased just now. It counts as there until it can be seen to be gone.
+                return File.Exists(file);
             }
         }
 
