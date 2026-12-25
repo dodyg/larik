@@ -1,6 +1,7 @@
 using Goo;
 using Larik.Contracts;
 using Larik.Editor;
+using Larik.Plugin.Abstractions;
 using Larik.Markdown;
 
 namespace Larik.Desktop;
@@ -115,9 +116,39 @@ internal sealed class Desk
             return false;
         }
 
+        var (start, end) = pane.Range;
+        return Change(pane, Formatting.Edit(pane.Buffer.Text, start, end - start, kind));
+    }
+
+    /// <summary>Has a module's button make its change, unless the text moved on while it was thinking.</summary>
+    public async Task UseAsync(ToolContribution tool)
+    {
+        if (Pane is not { } pane || pane.Controller.Composition is not null)
+        {
+            Say("Open a document and finish the word being composed first.");
+            return;
+        }
+
         var text = pane.Buffer.Text;
         var (start, end) = pane.Range;
-        var edit = Formatting.Edit(text, start, end - start, kind);
+        var made = await Workspace.Modules.RunAsync(tool, () => tool.Apply(text, start, end - start), null!);
+        Workspace.Ui.Post(() =>
+        {
+            // A change that does not fit the text is dropped.
+            if (made is { Inserted: not null } && Pane == pane && pane.Buffer.Text == text
+                && made.Start >= 0 && made.Length >= 0 && made.Start + made.Length <= text.Length
+                && made.SelectionStart >= 0 && made.SelectionLength >= 0
+                && made.SelectionStart + made.SelectionLength <= text.Length - made.Length + made.Inserted.Length)
+            {
+                Change(pane, new(made.Start, made.Length, made.Inserted, made.SelectionStart, made.SelectionLength));
+                pane.Handle.Focus();
+            }
+        });
+    }
+
+    private bool Change(EditorPane pane, FormatEdit edit)
+    {
+        var text = pane.Buffer.Text;
         if (!Metadata.Kept(text, string.Concat(text.AsSpan(0, edit.Start), edit.Inserted, text.AsSpan(edit.Start + edit.Length))))
         {
             Say("Not formatted: that would change or detach private metadata.");

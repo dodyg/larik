@@ -191,3 +191,5 @@ Asked for by the owner: the Outliner page is gone, and a document with `view: ou
 Not met: in an outline, a jump from Find, headings or comments does not show the place; two views and preview are not there.
 
 Added the same day: outline lines and notes use the writing text settings, the switch and Preview are icons, and a line or note that is not being written in reads with its bold, italic, strikethrough and links. Then the formatting shortcuts, Ctrl+Shift+5 for strikethrough among them (the Markdown editor has it too), and the outline's keys moved from under its title to a Help entry, Outline shortcuts. Not met: a link cannot be followed.
+
+Added on 2026-12-25, asked for by the owner: the bundled module GitHub Markdown, off at first. On, it puts Strikethrough, Task list, Table and Alert above the text, and the preview and the Read page show alerts under their names and set table columns. Modules can now add editor buttons and name alerts. Off, what was read before is still read. Not met: a Word export keeps an alert as a quote with its marker; bare email addresses are not linked.

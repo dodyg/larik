@@ -106,6 +106,20 @@ public sealed partial class PluginHost(
 
     public IReadOnlyList<RendererContribution> Renderers => Contributions(module => module.Renderers, c => c.Id);
 
+    /// <summary>In the order each module registered them, which is the order of its buttons.</summary>
+    public IReadOnlyList<ToolContribution> Tools
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. modules.Values.OrderBy(module => module.Id, StringComparer.Ordinal).SelectMany(module => module.Tools)];
+            }
+        }
+    }
+
+    public IReadOnlyList<MarkdownContribution> Markdown => Contributions(module => module.Markdown, c => c.Id);
+
     public IReadOnlyList<SoundContribution> SoundsOf(string moduleId)
     {
         lock (gate)
@@ -472,6 +486,17 @@ public sealed partial class PluginHost(
             return $"A module cannot have a field named {bad.Key}.";
         }
 
+        // An icon is put inside a picture, so it can be nothing but a path.
+        if (candidate.Tools.Any(t => !IconPath().IsMatch(t.Icon) || string.IsNullOrWhiteSpace(t.Title)))
+        {
+            return "A button needs a title and a path for its icon.";
+        }
+
+        if (candidate.Markdown.SelectMany(m => m.Alerts).Any(a => !Marker().IsMatch(a.Marker) || string.IsNullOrWhiteSpace(a.Title)))
+        {
+            return "An alert needs a marker of capital letters and a title.";
+        }
+
         if (SettingRules.Problem(candidate.Settings) is { } senseless)
         {
             return senseless;
@@ -484,6 +509,7 @@ public sealed partial class PluginHost(
             .. module.Sounds.Select(c => "sound " + c.Id),
             // A language has one drawer.
             .. module.Renderers.Select(c => "renderer " + c.Language),
+            .. module.Tools.Select(c => "tool " + c.Id), .. module.Markdown.Select(c => "markdown " + c.Id),
             .. module.Exporters.Select(c => "exporter " + c.Id), .. module.Importers.Select(c => "importer " + c.Id),
         ];
 
@@ -510,6 +536,12 @@ public sealed partial class PluginHost(
 
     [GeneratedRegex(@"\A[A-Za-z0-9_-]+\z")]
     private static partial Regex FieldKey();
+
+    [GeneratedRegex(@"\A[MmLlHhVvCcSsQqTtAaZz0-9 .,-]{1,600}\z")]
+    private static partial Regex IconPath();
+
+    [GeneratedRegex(@"\A[A-Z]{1,20}\z")]
+    private static partial Regex Marker();
 
     private sealed class Module(
         ILarikPlugin plugin, string id, IExtensionStore store, Func<ReadableProject>? read, Action refresh,
@@ -557,6 +589,10 @@ public sealed partial class PluginHost(
 
         public List<RendererContribution> Renderers { get; } = [];
 
+        public List<ToolContribution> Tools { get; } = [];
+
+        public List<MarkdownContribution> Markdown { get; } = [];
+
         public CancellationToken Lifetime => lifetime.Token;
 
         public IPluginData Data => this;
@@ -579,7 +615,7 @@ public sealed partial class PluginHost(
         public double Number(string key) => SettingRules.Number(Value<NumberSetting>(key));
 
         public bool Has(object contribution) =>
-            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers).Concat(Fields).Concat(Sounds).Concat(Renderers)
+            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers).Concat(Fields).Concat(Sounds).Concat(Renderers).Concat(Tools).Concat(Markdown)
                 .Any(own => ReferenceEquals(own, contribution));
 
         public ReadableProject ReadProject()
@@ -668,6 +704,18 @@ public sealed partial class PluginHost(
             Renderers.Add(renderer);
         }
 
+        public void AddTool(ToolContribution tool)
+        {
+            Staging();
+            Tools.Add(tool);
+        }
+
+        public void AddMarkdown(MarkdownContribution markdown)
+        {
+            Staging();
+            Markdown.Add(markdown);
+        }
+
         public void Subscribe(Action<PluginEvent> listener)
         {
             Staging();
@@ -744,6 +792,8 @@ public sealed partial class PluginHost(
             Fields.Clear();
             Sounds.Clear();
             Renderers.Clear();
+            Tools.Clear();
+            Markdown.Clear();
         }
 
         public void Cancel() => lifetime.Cancel();

@@ -33,6 +33,12 @@ internal sealed record ReaderLine(Guid NodeId, int Start, string Text, bool Boun
 
     /// <summary>The diagram that this block of code describes.</summary>
     public DiagramBlock? Diagram { get; init; }
+
+    /// <summary>The marker of the alert this line is part of.</summary>
+    public string? Alert { get; init; }
+
+    /// <summary>How each column of a table row is set.</summary>
+    public IReadOnlyList<ColumnSide>? Align { get; init; }
 }
 
 /// <summary>
@@ -74,7 +80,7 @@ internal sealed class ReaderView(Desk desk)
         {
             lines.Add(new(section.Id, 0, section.Heading ?? section.Title, true));
             var analysis = LarikMarkdown.Analyze(section.Source);
-            lines.AddRange(ReaderText.Lines(section.Id, analysis.PublicSource, analysis.Map));
+            lines.AddRange(ReaderText.Lines(section.Id, analysis.PublicSource, analysis.Map, workspace.Flavor));
         }
 
         return lines;

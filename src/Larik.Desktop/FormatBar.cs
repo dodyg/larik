@@ -1,6 +1,7 @@
 using Goo;
 using Goo.Widgets;
 using Larik.Editor;
+using Larik.Plugin.Abstractions;
 using MenuItem = Goo.Widgets.MenuItem;
 
 namespace Larik.Desktop;
@@ -57,19 +58,25 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
 
         Blob Gap() => new Column { Width = 1, Height = 18, FlexShrink = 0, BackgroundColor = Look.Border };
 
-        return new Row(
+        Blob Tool(ToolContribution tool) => new Tooltip(tool.Title, new IconButton(
+            Look.Glyph(tool.Icon), tool.Title, () => _ = desk.UseAsync(tool)) { Density = Density.Compact });
+
+        var tools = desk.Workspace.Modules.Tools;
+        return new Row([
             Button("heading1", Letter("H1")), Button("heading2", Letter("H2")), Button("heading3", Letter("H3")), Gap(),
             Button("bold", Letter("B", 700)), Button("italic", Letter("I", 500, FontStyle.Italic)),
             Button("code", Look.Draw(Icon.Code)), Button("link", Look.Draw(Icon.Link)), Gap(),
             Button("bullets", Look.Draw(Icon.Bullets)), Button("numbers", Look.Draw(Icon.Numbers)),
             Button("quote", Look.Draw(Icon.Quote)), Gap(),
+            .. tools.Select(Tool),
+            .. tools.Count > 0 ? [Gap()] : Array.Empty<Blob>(),
             Kit.Picture(Icon.Tag, "Add metadata", () => AddMetadata(false)),
             new Column { FlexGrow = 1 },
             Mode(),
             Gap(),
             Kit.Picture(
                 Icon.Eye, $"{Name("preview")}: the text formatted, beside where you write ({navigator.Keys["preview"]})",
-                () => Run("preview"), Previewing))
+                () => Run("preview"), Previewing)])
         {
             Gap = 4,
             Padding = new Edges(4, 12),

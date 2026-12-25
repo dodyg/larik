@@ -26,6 +26,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
     [
         (ReadingTimeModule.Id, "Reading time"),
         (MermaidModule.Id, "Mermaid diagrams"),
+        (GitHubMarkdownModule.Id, "GitHub Markdown"),
         (ChecklistViewModule.Id, "Checklist view"),
         (TextExchangeModule.Id, "Text exchange"),
         (HeadingSplitModule.Id, "Split by headings"),
@@ -46,6 +47,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
     {
         ReadingTimeModule.Id => "Shows how long the open document takes to read.",
         MermaidModule.Id => "Draws Mermaid code blocks as diagrams.",
+        GitHubMarkdownModule.Id => "Adds GitHub's task lists, tables and alerts to the editor and to reading.",
         ChecklistViewModule.Id => "Shows task lists with boxes, so that you can see what is done.",
         TextExchangeModule.Id => "Exports the manuscript as plain text and imports text files by their headings.",
         HeadingSplitModule.Id => "Cuts one long document into chapters and scenes at its headings.",
@@ -72,6 +74,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
     {
         ReadingTimeModule.Id => new ReadingTimeModule(),
         MermaidModule.Id => new MermaidModule(),
+        GitHubMarkdownModule.Id => new GitHubMarkdownModule(),
         ChecklistViewModule.Id => new ChecklistViewModule(),
         TextExchangeModule.Id => new TextExchangeModule(),
         HeadingSplitModule.Id => new HeadingSplitModule(),

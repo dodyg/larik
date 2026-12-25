@@ -428,6 +428,9 @@ internal sealed partial class Workspace : IDisposable
         };
     }
 
+    /// <summary>The Markdown beyond the ordinary that the modules that are on have the reader draw.</summary>
+    public Flavor Flavor => Flavor.Of(Modules.Markdown);
+
     /// <summary>Whether a module that is on draws the fenced blocks of a language.</summary>
     public bool Draws(string language) => Modules.Renderers.Any(renderer => renderer.Language == language);
 

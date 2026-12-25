@@ -125,6 +125,21 @@ internal static class Look
         return new Goo.Svg(source) { Width = 16, Height = 16, FlexShrink = 0 };
     }
 
+    /// <summary>A module's own picture, drawn as the app's are.</summary>
+    public static Blob Glyph(string path)
+    {
+        var tint = Muted;
+        return new Goo.Svg(Glyphs.GetOrAdd((path, tint), static key => SvgSource.Parse(
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"{key.Path}\" fill=\"none\" "
+            + $"stroke=\"#{key.Tint.R:X2}{key.Tint.G:X2}{key.Tint.B:X2}\" stroke-width=\"1.8\" "
+            + "stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")))
+        {
+            Width = 16, Height = 16, FlexShrink = 0,
+        };
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Path, Color Tint), SvgSource> Glyphs = new();
+
     private static string Path(Icon icon) => icon switch
     {
         Icon.Undo => "M8 4 L3 9 L8 14 M3 9 H14 A6 6 0 0 1 14 21 H9",

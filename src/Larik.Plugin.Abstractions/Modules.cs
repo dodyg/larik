@@ -67,6 +67,22 @@ public sealed record BlockPicture(byte[]? Png, int Width, int Height, string? Er
 /// </summary>
 public sealed record RendererContribution(string Id, string Language, Func<string, BlockPicture> Draw);
 
+/// <summary>One replacement in UTF-16 units and the selection that belongs after it.</summary>
+public sealed record TextEdit(int Start, int Length, string Inserted, int SelectionStart, int SelectionLength);
+
+/// <summary>
+/// A button above the Markdown editor. It is given the text of the document and what is selected, and
+/// answers with one change, which the host makes as an edit of the writer's own.
+/// </summary>
+/// <param name="Icon">The path of an SVG picture drawn with lines in a square of 24.</param>
+public sealed record ToolContribution(string Id, string Title, string Icon, Func<string, int, int, TextEdit> Apply);
+
+/// <summary>A quote that begins with <c>[!MARKER]</c> and is shown under a title.</summary>
+public sealed record AlertKind(string Marker, string Title);
+
+/// <summary>Markdown that the preview and the Read page draw only while the module is on.</summary>
+public sealed record MarkdownContribution(string Id, IReadOnlyList<AlertKind> Alerts, bool AlignsTables);
+
 /// <summary>Turns an already compiled publication into another format. It sees nothing else.</summary>
 public sealed record ExporterContribution(string Id, string Title, Func<string, byte[]> Export);
 
@@ -276,6 +292,10 @@ public interface IPluginContext
     void AddSound(SoundContribution sound);
 
     void AddRenderer(RendererContribution renderer);
+
+    void AddTool(ToolContribution tool);
+
+    void AddMarkdown(MarkdownContribution markdown);
 
     void Subscribe(Action<PluginEvent> listener);
 }

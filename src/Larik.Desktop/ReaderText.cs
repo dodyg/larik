@@ -10,6 +10,29 @@ using Markdig.Syntax.Inlines;
 
 namespace Larik.Desktop;
 
+/// <summary>Where the text of a table column stands.</summary>
+internal enum ColumnSide
+{
+    Left,
+    Center,
+    Right,
+}
+
+/// <summary>What is read beyond ordinary Markdown.</summary>
+internal sealed record Flavor(IReadOnlyDictionary<string, string> Alerts, bool AlignsTables)
+{
+    public static Flavor Plain { get; } = new(new Dictionary<string, string>(), false);
+
+    /// <summary>The same for the same flavor, to notice when it changes.</summary>
+    public string Key => $"{AlignsTables} {string.Join(',', Alerts.Keys)}";
+
+    public static Flavor Of(IReadOnlyList<Plugin.Abstractions.MarkdownContribution> modules) => modules.Count == 0
+        ? Plain
+        : new(
+            modules.SelectMany(m => m.Alerts).DistinctBy(a => a.Marker).ToDictionary(a => a.Marker, a => a.Title),
+            modules.Any(m => m.AlignsTables));
+}
+
 /// <summary>What a line of the reader is, apart from ordinary text.</summary>
 internal enum ReaderKind
 {
@@ -82,8 +105,9 @@ internal static partial class ReaderText
     /// <summary>The cells of a table row are kept apart by a tab.</summary>
     private const string Cell = "\t";
 
-    public static IEnumerable<ReaderLine> Lines(Guid node, string text, SourceMap map)
+    public static IEnumerable<ReaderLine> Lines(Guid node, string text, SourceMap map, Flavor? flavor = null)
     {
+        flavor ??= Flavor.Plain;
         var lines = new List<ReaderLine>();
         Add(LarikMarkdown.Parse(text), new("", 0, false));
         return lines;
@@ -96,6 +120,7 @@ internal static partial class ReaderText
                 Runs = runs, Kind = kind, Level = level, Mark = place.Mark, Indent = place.Indent, Quoted = place.Quoted,
                 Image = alone?.AssetId, Caption = alone?.AssetId is null ? null : alone.Caption,
                 Diagram = block is FencedCodeBlock fence ? Diagrams.Of(fence) : null,
+                Alert = place.Alert,
             });
         }
 
@@ -109,6 +134,32 @@ internal static partial class ReaderText
 
             var source = text.Substring(block.Span.Start, block.Span.Length).TrimEnd();
             return Placements.Find(source) is [var found] && found.Start == 0 && found.Length == source.Length ? found : null;
+        }
+
+        // The marker of an alert a quote begins with, when a module that is on knows it.
+        string? AlertOf(QuoteBlock quote)
+        {
+            if (quote.Count == 0 || quote[0] is not ParagraphBlock { Span.IsEmpty: false } first)
+            {
+                return null;
+            }
+
+            var source = text.Substring(first.Span.Start, first.Span.Length);
+            var line = source.Split('\n')[0].TrimEnd();
+            return line.StartsWith("[!", StringComparison.Ordinal) && line.EndsWith(']')
+                && flavor.Alerts.ContainsKey(line[2..^1].ToUpperInvariant()) ? line[2..^1].ToUpperInvariant() : null;
+        }
+
+        List<ReaderRun> Unmarked(LeafBlock first, string alert)
+        {
+            var runs = Runs(first.Inline, text);
+            var marker = alert.Length + 3;
+            if (runs.Count > 0 && runs[0].Text.Length >= marker)
+            {
+                runs[0] = runs[0] with { Text = runs[0].Text[marker..].TrimStart() };
+            }
+
+            return [.. runs.Where(run => run.Text.Length > 0)];
         }
 
         void Add(ContainerBlock parent, Place place)
@@ -127,12 +178,22 @@ internal static partial class ReaderText
                         Line(block, [new(code.Lines.ToString().TrimEnd('\r', '\n'), ReaderStyle.Code)], place, ReaderKind.Code);
                         break;
                     case Table table:
+                        IReadOnlyList<ColumnSide>? sides = !flavor.AlignsTables ? null :
+                        [
+                            .. table.ColumnDefinitions.Select(c => c.Alignment switch
+                            {
+                                TableColumnAlign.Center => ColumnSide.Center,
+                                TableColumnAlign.Right => ColumnSide.Right,
+                                _ => ColumnSide.Left,
+                            }),
+                        ];
                         foreach (var row in table.OfType<TableRow>())
                         {
                             var style = row.IsHeader ? ReaderStyle.Strong : ReaderStyle.None;
                             var cells = row.OfType<TableCell>().Select(cell => cell.OfType<LeafBlock>().SelectMany(b => Runs(b.Inline, text, style))
                                 .Select(run => run with { Text = run.Text.Replace(Cell, " ", StringComparison.Ordinal) }));
                             Line(row, [.. cells.SelectMany((cell, i) => i == 0 ? cell : cell.Prepend(new(Cell, style)))], place, ReaderKind.Row);
+                            lines[^1] = lines[^1] with { Align = sides };
                         }
 
                         break;
@@ -147,6 +208,14 @@ internal static partial class ReaderText
 
                         break;
                     case QuoteBlock quote:
+                        if (!place.Quoted && AlertOf(quote) is { } alert)
+                        {
+                            var title = flavor.Alerts[alert];
+                            Line(quote, [new(title, ReaderStyle.Strong)], place with { Quoted = true, Alert = alert });
+                            Add(quote, place with { Quoted = true, Alert = alert, Marker = quote[0] });
+                            break;
+                        }
+
                         Add(quote, place with { Quoted = true });
                         break;
                     case Footnote note:
@@ -157,7 +226,7 @@ internal static partial class ReaderText
                     case ContainerBlock container:
                         Add(container, place);
                         break;
-                    case LeafBlock leaf when Runs(leaf.Inline, text) is { Count: > 0 } runs:
+                    case LeafBlock leaf when (leaf == place.Marker ? Unmarked(leaf, place.Alert!) : Runs(leaf.Inline, text)) is { Count: > 0 } runs:
                         Line(block, runs, place);
                         break;
                     default:
@@ -169,6 +238,9 @@ internal static partial class ReaderText
             }
         }
     }
+
+    private readonly record struct Place(
+        string Mark, int Indent, bool Quoted, int? Start = null, string? Alert = null, Block? Marker = null);
 
     /// <summary>One line of text with its marks read, whatever it would mean at the start of a block.</summary>
     public static IReadOnlyList<ReaderRun> Inline(string line)
@@ -185,8 +257,6 @@ internal static partial class ReaderText
         runs[0] = runs[0] with { Text = runs[0].Text[word.Length..] };
         return [.. runs.Where(run => run.Text.Length > 0)];
     }
-
-    private readonly record struct Place(string Mark, int Indent, bool Quoted, int? Start = null);
 
     private static List<ReaderRun> Runs(ContainerInline? inlines, string source, ReaderStyle style = ReaderStyle.None)
     {
@@ -305,7 +375,7 @@ internal static partial class ReaderText
         Text Words(IEnumerable<ReaderRun> runs) => new([.. runs.Select(r => new TextSpan(
             r.Text, StyleOf(r.Style), open is not null && Target(r.Address) is { } uri ? () => open(uri) : (Action)null!))])
         {
-            Color = line.Boundary || line.Quoted ? Look.Muted : Look.Body,
+            Color = line.Boundary || (line.Quoted && line.Alert is null) ? Look.Muted : Look.Body,
             FontFamily = font,
             FontSize = size * (line.Boundary ? 0.8 : scale),
             FontWeight = line.Kind == ReaderKind.Heading ? 700 : profile.Weight,
@@ -318,7 +388,16 @@ internal static partial class ReaderText
             {
                 Padding = new Edges(8, 12), BorderRadius = 6, BackgroundColor = Themes.Color(Look.Current["sunken"]),
             },
-            ReaderKind.Row => new Row([.. Cells(line.Runs).Select(cell => new Column(Words(cell)) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 })])
+            ReaderKind.Row => new Row([.. Cells(line.Runs).Select((cell, i) => new Column(Words(cell))
+            {
+                FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
+                AlignItems = line.Align?.ElementAtOrDefault(i) switch
+                {
+                    ColumnSide.Center => AlignItems.Center,
+                    ColumnSide.Right => AlignItems.End,
+                    _ => AlignItems.Stretch,
+                },
+            })])
             {
                 Gap = 12, Padding = new Edges(0, 0, 4, 0), BorderWidth = new Edges(0, 0, 1, 0), BorderColor = Look.Border,
             },
@@ -335,7 +414,7 @@ internal static partial class ReaderText
         }
 
         return line.Quoted
-            ? new Column(body) { Padding = new Edges(0, 0, 0, 14), BorderWidth = new Edges(0, 0, 0, 3), BorderColor = Look.Border }
+            ? new Column(body) { Padding = new Edges(0, 0, 0, 14), BorderWidth = new Edges(0, 0, 0, 3), BorderColor = line.Alert is null ? Look.Border : Look.Accent }
             : body;
     }
 

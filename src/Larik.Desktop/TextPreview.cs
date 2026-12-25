@@ -16,9 +16,9 @@ internal sealed class TextPreview : IDisposable
 
     private readonly Desk desk;
     private readonly LibraryView library;
-    private readonly LatestWork<(Guid Document, string Text), (Guid Document, IReadOnlyList<ReaderLine> Lines)> work;
+    private readonly LatestWork<(Guid Document, string Text, Flavor Flavor), (Guid Document, IReadOnlyList<ReaderLine> Lines)> work;
     private readonly ElementHandle list = new();
-    private (Guid Document, EditorBuffer Buffer)? followed;
+    private (Guid Document, EditorBuffer Buffer, string Flavor)? followed;
     private (Guid Document, IReadOnlyList<ReaderLine> Lines)? made;
     private int near = -1;
 
@@ -26,7 +26,7 @@ internal sealed class TextPreview : IDisposable
     {
         (this.desk, this.library) = (desk, library);
         work = new(
-            (input, _) => (input.Document, Build(input.Document, input.Text)),
+            (input, _) => (input.Document, Build(input.Document, input.Text, input.Flavor)),
             result =>
             {
                 made = result;
@@ -40,10 +40,10 @@ internal sealed class TextPreview : IDisposable
     /// <summary>The lines of the open document, or null until they have come.</summary>
     public IReadOnlyList<ReaderLine>? Lines => made is { } done && done.Document == desk.Document ? done.Lines : null;
 
-    private static IReadOnlyList<ReaderLine> Build(Guid document, string text)
+    private static IReadOnlyList<ReaderLine> Build(Guid document, string text, Flavor flavor)
     {
         var analysis = LarikMarkdown.Analyze(text);
-        return [.. ReaderText.Lines(document, analysis.PublicSource, analysis.Map)];
+        return [.. ReaderText.Lines(document, analysis.PublicSource, analysis.Map, flavor)];
     }
 
     /// <summary>Keeps to the document in front. Does nothing while that stays the same.</summary>
@@ -55,13 +55,14 @@ internal sealed class TextPreview : IDisposable
             return;
         }
 
-        if (followed is { } now && now.Document == document && ReferenceEquals(now.Buffer, buffer))
+        var flavor = desk.Workspace.Flavor.Key;
+        if (followed is { } now && now.Document == document && ReferenceEquals(now.Buffer, buffer) && now.Flavor == flavor)
         {
             return;
         }
 
         Stop();
-        followed = (document, buffer);
+        followed = (document, buffer, flavor);
         buffer.Changed += Submit;
         Submit();
     }
@@ -80,7 +81,7 @@ internal sealed class TextPreview : IDisposable
     {
         if (followed is { } now)
         {
-            work.Submit((now.Document, now.Buffer.Text));
+            work.Submit((now.Document, now.Buffer.Text, desk.Workspace.Flavor));
         }
     }
 
