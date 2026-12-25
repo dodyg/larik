@@ -22,6 +22,9 @@ internal sealed class Connections
 
     public IReadOnlyList<IResearchServer> Research { get; init; } = [];
 
+    /// <summary>Connects a server by its name and address. Null while nothing that ships can reach the network.</summary>
+    public Func<string, Uri, CancellationToken, Task<IResearchServer>>? Connect { get; init; }
+
     public IReadOnlyList<(IDeskProvider Desk, WorkflowMapping Mapping)> Desks { get; init; } = [];
 
     /// <summary>Where finished work goes, each named after the desk it belongs to.</summary>
@@ -220,7 +223,7 @@ internal abstract class ServicePanel(Desk desk)
         {
             await work();
         }
-        catch (Exception error) when (Larik.AI.Unanswered.Is(error))
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException)
         {
             desk.Say("There was no answer.");
         }

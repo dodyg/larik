@@ -1,14 +1,11 @@
-using System.Text.Json;
 using Larik.Contracts;
 using Microsoft.Extensions.AI;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 namespace Larik.AI;
 
 public sealed record ResearchTool(string Name, string Description, bool ReadOnly);
 
-/// <summary>A research server the writer approved.</summary>
+/// <summary>A research server the writer approved. One that gives no answer throws an <see cref="IOException"/>.</summary>
 public interface IResearchServer
 {
     string Name { get; }
@@ -16,44 +13,6 @@ public interface IResearchServer
     Task<IReadOnlyList<ResearchTool>> ToolsAsync(CancellationToken cancellation);
 
     Task<string> CallAsync(string tool, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellation);
-}
-
-/// <summary>A research server spoken to over the Model Context Protocol.</summary>
-public sealed class McpResearchServer(string name, McpClient client) : IResearchServer, IAsyncDisposable
-{
-    public string Name => name;
-
-    /// <summary>Over stateless HTTP. No credential or session is kept here.</summary>
-    public static async Task<McpResearchServer> ConnectAsync(string name, Uri endpoint, CancellationToken cancellation)
-    {
-        var transport = new HttpClientTransport(new HttpClientTransportOptions
-        {
-            Endpoint = endpoint,
-            TransportMode = HttpTransportMode.StreamableHttp,
-        });
-        return new(name, await McpClient.CreateAsync(transport, cancellationToken: cancellation).ConfigureAwait(false));
-    }
-
-    public async Task<IReadOnlyList<ResearchTool>> ToolsAsync(CancellationToken cancellation)
-    {
-        var tools = await client.ListToolsAsync(cancellationToken: cancellation).ConfigureAwait(false);
-        return [.. tools.Select(t => new ResearchTool(t.Name, t.Description, t.ProtocolTool.Annotations?.ReadOnlyHint == true))];
-    }
-
-    public async Task<string> CallAsync(
-        string tool, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellation)
-    {
-        var values = arguments.ToDictionary(
-            a => a.Key,
-            a => (object?)JsonDocument.Parse($"\"{JsonEncodedText.Encode(a.Value)}\"").RootElement.Clone(),
-            StringComparer.Ordinal);
-        var result = await client.CallToolAsync(tool, values, cancellationToken: cancellation).ConfigureAwait(false);
-        return result.IsError == true
-            ? throw new IOException("The server reported an error.")
-            : string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text));
-    }
-
-    public ValueTask DisposeAsync() => client.DisposeAsync();
 }
 
 /// <summary>What one lookup would send, shown before it is made.</summary>
@@ -169,7 +128,7 @@ public sealed class ResearchConnectors(TimeProvider time)
         {
             return new(null, "Cancelled.");
         }
-        catch (Exception error) when (error is IOException or HttpRequestException or ModelContextProtocol.McpException)
+        catch (Exception error) when (error is IOException or TimeoutException)
         {
             return new(null, "The server did not answer.");
         }
@@ -213,12 +172,22 @@ public sealed class Classification(IChatClient client, string provider)
         using var origin = Origin.Ai(provider);
         foreach (var source in sources)
         {
-            var reply = await client.GetResponseAsync(
-                [
-                    new(ChatRole.System, "Answer with one of Unrelated, Related or Central, a space, and a confidence from 0 to 1."),
-                    new(ChatRole.User, $"Topic: {topic}\nExcerpt: \"{source.Excerpt}\""),
-                ],
-                new ChatOptions { ToolMode = ChatToolMode.None }, cancellation).ConfigureAwait(false);
+            ChatResponse reply;
+            try
+            {
+                reply = await client.GetResponseAsync(
+                    [
+                        new(ChatRole.System, "Answer with one of Unrelated, Related or Central, a space, and a confidence from 0 to 1."),
+                        new(ChatRole.User, $"Topic: {topic}\nExcerpt: \"{source.Excerpt}\""),
+                    ],
+                    new ChatOptions { ToolMode = ChatToolMode.None }, cancellation).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                // Each provider fails in its own way. All of them mean that there is no estimate.
+                throw new IOException("The model did not answer.", error);
+            }
+
             if (reply.Text.Trim().Split(' ') is [var label, var number]
                 && Enum.TryParse<Relevance>(label, true, out var relevance) && Enum.IsDefined(relevance)
                 && double.TryParse(number, System.Globalization.CultureInfo.InvariantCulture, out var confidence))
@@ -228,11 +197,4 @@ public sealed class Classification(IChatClient client, string provider)
             }
         }
     }
-}
-
-/// <summary>Tells a failed connection from other errors, so that the window needs to know no network types.</summary>
-public static class Unanswered
-{
-    public static bool Is(Exception error) =>
-        error is HttpRequestException or TimeoutException or OperationCanceledException or ModelContextProtocol.McpException;
 }

@@ -17,5 +17,6 @@ Window, added later the same day (uncommitted when written):
 Limits and not done:
 
 - Nobody has used it with mouse and keyboard in a real window.
+- The MCP client is in `Larik.AI.Mcp`, which the app does not ship, because no shipped assembly may refer to the network. The form to connect by address appears only in a build that supplies it.
 - Tested with an in-process MCP server. No remote server was contacted, and the HTTP transport was not exercised.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

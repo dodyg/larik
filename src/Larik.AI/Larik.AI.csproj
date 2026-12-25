@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
-    <PackageReference Include="ModelContextProtocol.Core" />
     <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
   </ItemGroup>
 </Project>

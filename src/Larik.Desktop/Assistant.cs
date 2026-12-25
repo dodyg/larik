@@ -333,6 +333,11 @@ internal sealed class AssistantView : ServicePanel, IDisposable
     /// <summary>Connects a server by its address. It is only asked what it offers.</summary>
     public Task ConnectAsync() => AwayAsync(async () =>
     {
+        if (Workspace.Connections.Connect is not { } connect)
+        {
+            return;
+        }
+
         var name = ServerName.Trim();
         if (name.Length == 0 || servers.ContainsKey(name))
         {
@@ -348,7 +353,7 @@ internal sealed class AssistantView : ServicePanel, IDisposable
         }
 
         using var patience = new CancellationTokenSource(Patience);
-        var server = await Workspace.AwayAsync(() => McpResearchServer.ConnectAsync(name, address, patience.Token));
+        var server = await Workspace.AwayAsync(() => connect(name, address, patience.Token));
         await ConnectAsync(server);
         (ServerName, ServerAddress) = ("", "");
     });
@@ -610,9 +615,16 @@ internal sealed class AssistantView : ServicePanel, IDisposable
             ]);
         }
 
-        yield return Kit.Field(ServerName, text => ServerName = text, "Name of a server");
-        yield return Kit.Field(ServerAddress, text => ServerAddress = text, "Address", "https://");
-        yield return Kit.Line(Kit.Press(Desk, "Connect", ConnectAsync));
+        if (Workspace.Connections.Connect is not null)
+        {
+            yield return Kit.Field(ServerName, text => ServerName = text, "Name of a server");
+            yield return Kit.Field(ServerAddress, text => ServerAddress = text, "Address", "https://");
+            yield return Kit.Line(Kit.Press(Desk, "Connect", ConnectAsync));
+        }
+        else if (servers.Count == 0 && Workspace.Connections.Research.Count == 0)
+        {
+            yield return Kit.Muted("No research server can be connected in this version.");
+        }
 
         var usable = servers.SelectMany(s => s.Value.Allowed.Select(tool => (Server: s.Key, Tool: tool))).ToList();
         if (usable.Count == 0)

@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\src\Larik.Scripting.Editor\Larik.Scripting.Editor.csproj" />
     <ProjectReference Include="..\..\src\Larik.Integrations\Larik.Integrations.csproj" />
     <ProjectReference Include="..\..\src\Larik.AI\Larik.AI.csproj" />
+    <ProjectReference Include="..\..\src\Larik.AI.Mcp\Larik.AI.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Larik.Sync\Larik.Sync.csproj" />
     <ProjectReference Include="..\..\src\Larik.Server\Larik.Server.csproj" />
     <ProjectReference Include="..\..\src\Larik.Scripting.Worker\Larik.Scripting.Worker.csproj" />

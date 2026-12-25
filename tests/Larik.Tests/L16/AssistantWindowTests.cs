@@ -113,12 +113,24 @@ public sealed class AssistantWindowTests
     [Test]
     public async Task AIR_06_a_lookup_needs_its_tool_allowed_and_its_text_shown()
     {
-        using var window = new Window();
+        var asked = new List<Uri>();
+        using var window = new Window(connections: new()
+        {
+            Connect = (_, address, _) =>
+            {
+                asked.Add(address);
+                throw new IOException("no answer");
+            },
+        });
         var view = await Open(window);
         view.ServerAddress = "http://library.invalid";
         view.ServerName = "x";
         await view.ConnectAsync();
         await Assert.That(window.Desk.Message).Contains("https://");
+        await Assert.That(asked).IsEmpty();
+        view.ServerAddress = "https://library.invalid";
+        await Kit.Run(window.Desk, view.ConnectAsync);
+        await Assert.That((asked.Count, view.Servers.Count)).IsEqualTo((1, 0));
 
         var server = new L17.ResearchConnectorTests.Server();
         await view.ConnectAsync(server);
