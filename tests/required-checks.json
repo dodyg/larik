@@ -473,6 +473,8 @@
     "Larik.Tests.R08.ReaderAndSpellingTests.Only_prose_is_checked_in_the_paragraph_language_and_missing_dictionaries_are_named",
     "Larik.Tests.R08.ReaderAndSpellingTests.A_correction_can_be_undone_and_the_project_keeps_its_words_and_language",
     "Larik.Tests.R08.ReaderAndSpellingTests.Reading_crosses_scenes_and_returns_to_the_paragraph_without_changing_anything",
+    "Larik.Tests.R08.ReaderPlaceTests.Read_opens_with_the_paragraph_of_the_caret_in_sight_near_the_top",
+    "Larik.Tests.R08.ReaderPlaceTests.Read_opens_at_the_folder_chosen_in_the_binder",
     "Larik.Tests.R08.ReaderAndSpellingTests.Reading_knows_a_library_picture_with_or_without_a_caption",
     "Larik.Tests.R08.ReaderAndSpellingTests.Reading_draws_a_mermaid_block_and_says_what_is_wrong_with_a_broken_one",
     "Larik.Tests.R08.ReaderAndSpellingTests.Reading_shows_a_web_address_written_as_it_is_as_a_link",
