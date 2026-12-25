@@ -243,6 +243,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     public void Seek(string words)
     {
         (Find, Query) = (words, words);
+        desk.Pane?.Unmark();
         if (!InDocument)
         {
             Search();
@@ -258,7 +259,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         var at = desk.Pane?.Controller.Selection is { } now ? Math.Max(now.Anchor.Offset, now.Active.Offset) : 0;
         if (InDocument && (Matches.FirstOrDefault(m => m.Start >= at) ?? Matches.FirstOrDefault()) is { } match)
         {
-            Point(match.Start, match.Length);
+            Point(match.Start, match.Length, keepFocus: true);
         }
     }
 
@@ -387,10 +388,32 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         }
     }
 
-    private void Point(int start, int length)
+    /// <summary>Selects a place and brings it into view.</summary>
+    /// <param name="keepFocus">True while the writer is still in a box, where Enter must not reach the text.</param>
+    private void Point(int start, int length, bool keepFocus = false)
     {
-        desk.Pane!.Controller.Selection = new TextSelection(new TextPosition(start), new TextPosition(start + length));
+        var pane = desk.Pane!;
+        pane.Controller.Selection = new TextSelection(new TextPosition(start), new TextPosition(start + length));
+        // Goo draws a selection only in the editor that has focus, so a place shown without it is painted.
+        if (keepFocus)
+        {
+            pane.Mark(Color.Lerp(desk.Theme.Canvas, desk.Theme.Accent, 0.3));
+        }
+        else
+        {
+            pane.Unmark();
+        }
+
         desk.Say("");
+        Workspace.Ui.Post(() =>
+        {
+            if (!keepFocus)
+            {
+                pane.Handle.Focus();
+            }
+
+            pane.CenterCaret(0.4);
+        });
     }
 
     public void Replace(bool all)

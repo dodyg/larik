@@ -630,6 +630,7 @@ internal sealed class WorkspaceWindow : Cell
             view.OnPointerDown = press =>
             {
                 emoji.Close();
+                pane.Unmark();
                 pane.Buffer.Settle();
                 formats!.Press(pane, press);
             };

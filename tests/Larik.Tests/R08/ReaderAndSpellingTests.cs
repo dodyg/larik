@@ -1,3 +1,4 @@
+using Goo;
 using Larik.Desktop;
 using Larik.Editor;
 using Window = Larik.Tests.U01.Window;
@@ -80,6 +81,40 @@ public sealed class ReaderAndSpellingTests
         await Assert.That(window.Workspace.Spelling.Language).IsEqualTo("id-ID");
         await Assert.That(window.Workspace.Spelling.Words).IsEquivalentTo(new[] { "Qarin" });
         await Assert.That(window.Workspace.PersonalWords()).IsEquivalentTo(new[] { "Basra" });
+    }
+
+    private sealed class Page(Blob view) : Cell
+    {
+        protected override Blob Build() => new Column(view) { Width = Length.Percent(100), Height = Length.Percent(100) };
+    }
+
+    internal static byte[] Draw(EditorPane pane)
+    {
+        var view = pane.CreateView(EditorTheme.Light, styled: false);
+        view.Handle = pane.Handle;
+        using var session = OffscreenRenderSession.Create()!;
+        return session.RenderAsync(new Page(view), OffscreenRenderOptions.FromPixels(400, 100, background: Color.Rgb(255, 255, 255)))
+            .GetAwaiter().GetResult()!.Pixels.ToArray();
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task Choosing_an_unknown_word_shows_it_selected_in_the_editor()
+    {
+        using var window = new Window();
+        window.Type("Pedrito came home.");
+        var pane = window.Desk.Left!;
+        var view = new SpellView(window.Desk, _ => new Words("came", "home"));
+        view.Check();
+
+        view.Choose(view.Report!.Unknown.Single());
+        var chosen = Draw(pane);
+        pane.Controller.Selection = new(new(0), new(0));
+        pane.Handle.Focus();
+        var caretOnly = Draw(pane);
+
+        // Goo draws a selection only in the editor that has focus. A highlight covers far more than a caret.
+        await Assert.That(chosen.Zip(caretOnly).Count(p => p.First != p.Second)).IsGreaterThan(1_000);
     }
 
     [Test]

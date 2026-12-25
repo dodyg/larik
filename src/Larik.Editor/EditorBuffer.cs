@@ -34,6 +34,9 @@ public sealed class EditorBuffer
     /// <summary>Dims every paragraph but the one at the caret. Created when first asked for.</summary>
     internal TextPresentationLayer? Dimming { get; set; }
 
+    /// <summary>A place pointed at from outside the editor. Created when first asked for.</summary>
+    internal TextPresentationLayer? Marking { get; set; }
+
     /// <summary>Creates what the mounted views need, unless it is there.</summary>
     internal void Prepare()
     {
@@ -56,7 +59,8 @@ public sealed class EditorBuffer
         Layer?.Dispose();
         Places?.Dispose();
         Dimming?.Dispose();
-        (Layer, Places, Dimming) = (null, null, null);
+        Marking?.Dispose();
+        (Layer, Places, Dimming, Marking) = (null, null, null, null);
     }
 
     public string Text => Document.GetText();

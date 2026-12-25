@@ -111,8 +111,16 @@ internal sealed class SpellView(Desk desk, Func<string, IWordChecker?> dictionar
         chosen = word;
         suggestions = dictionaries(word.Language)?.Suggest(word.Text) ?? [];
         var at = new TextPosition(word.Start);
-        desk.Pane!.Controller.Selection = new TextSelection(at, new TextPosition(word.Start + word.Length));
+        var pane = desk.Pane!;
+        pane.Controller.Selection = new TextSelection(at, new TextPosition(word.Start + word.Length));
+        pane.Unmark();
         desk.Say("");
+        // Goo draws a selection only in the editor that has focus, and the click left it in the side column.
+        desk.Workspace.Ui.Post(() =>
+        {
+            pane.Handle.Focus();
+            pane.CenterCaret(0.4);
+        });
     }
 
     public void Replace(string with)
