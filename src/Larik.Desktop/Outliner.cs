@@ -456,6 +456,21 @@ internal sealed class OutlinerView(Desk desk, Action changed)
             AccessibilityName = name,
         };
 
+    /// <summary>The mark of a line that holds others: pointing down when open, to the side when folded.</summary>
+    private static Blob Triangle(bool closed, double size)
+    {
+        var tint = Look.Accent;
+        var path = closed ? "M7 4 L19 12 L7 20 Z" : "M4 7 H20 L12 19 Z";
+        return new Goo.Svg(Triangles.GetOrAdd((closed, tint), _ => SvgSource.Parse(
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"{path}\" fill=\"#{tint.R:X2}{tint.G:X2}{tint.B:X2}\" "
+            + $"stroke=\"#{tint.R:X2}{tint.G:X2}{tint.B:X2}\" stroke-width=\"2\" stroke-linejoin=\"round\"/></svg>")))
+        {
+            Width = size, Height = size, FlexShrink = 0,
+        };
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(bool Closed, Color Tint), SvgSource> Triangles = new();
+
     public Blob View()
     {
         Load();
@@ -506,13 +521,18 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         }
 
         // The mark of a line is what it is dragged by: in the words the pointer selects.
+        // Drawn and not typed, so that they keep their size in every font, which grows with the text.
+        var dot = Math.Round(size * 0.45);
         var grip = new Row(
                 parent
-                    ? new Button(() => Fold(id), Kit.Muted(folded.Contains(id) ? "\u25B8" : "\u25BE"))
+                    ? new Button(() => Fold(id), Triangle(folded.Contains(id), Math.Round(size * 0.8)))
                     {
                         Width = 20, BackgroundColor = Color.Transparent, AccessibilityName = $"{(folded.Contains(id) ? "Open" : "Fold")} {name}",
                     }
-                    : new Row(Kit.Muted("\u2022")) { Width = 20, JustifyContent = JustifyContent.Center })
+                    : new Row(new Column { Width = dot, Height = dot, BorderRadius = dot / 2, BackgroundColor = Look.Accent, FlexShrink = 0 })
+                    {
+                        Width = 20, JustifyContent = JustifyContent.Center, AlignItems = AlignItems.Center,
+                    })
         {
             AlignSelf = AlignSelf.Stretch,
             AlignItems = AlignItems.Center,
