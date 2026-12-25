@@ -87,6 +87,26 @@ public sealed class ArchiveTests
     }
 
     [Test]
+    public async Task An_archive_is_made_and_restored_where_paths_pass_the_old_windows_limit()
+    {
+        var root = ProjectFixture.NewRoot();
+        var directory = Path.Combine(root, "p.larik");
+        Scenario.Run(directory);
+        var deep = Path.Combine(root, new string('a', 100), new string('b', 100));
+        Directory.CreateDirectory(deep);
+        var archive = Path.Combine(deep, "p.larik.zip");
+        using (var project = Project.Open(directory))
+        {
+            ProjectArchive.Create(project, archive);
+        }
+
+        var destination = Path.Combine(deep, "r.larik");
+        ProjectArchive.Restore(archive, destination);
+        using var restored = Project.Open(destination);
+        await Assert.That(restored.ReadSources()[Scenario.DocumentId]).IsNotEmpty();
+    }
+
+    [Test]
     [Arguments("../escape.txt")]
     [Arguments("PROJECT.SQLITE")]
     [Arguments("intents/queued.json")]

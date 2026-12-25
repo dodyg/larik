@@ -123,6 +123,7 @@
     "Larik.Tests.D07.WorkspaceTests.Two_panes_keep_their_own_selections_and_share_undo_across_switches",
     "Larik.Tests.D07.WorkspaceTests.Replacing_or_closing_explains_that_typing_history_is_gone",
     "Larik.Tests.D07.WorkspaceTests.A_full_disk_keeps_the_project_open_with_the_text",
+    "Larik.Tests.D08.ArchiveTests.An_archive_is_made_and_restored_where_paths_pass_the_old_windows_limit",
     "Larik.Tests.D08.ArchiveTests.A_restore_keeps_the_project_and_marks_a_new_copy",
     "Larik.Tests.D08.ArchiveTests.A_duplicate_is_a_new_project_with_the_same_documents_and_a_new_baseline",
     "Larik.Tests.D08.ArchiveTests.An_entry_a_project_cannot_contain_is_refused_before_anything_is_written",

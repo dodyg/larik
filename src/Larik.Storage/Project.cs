@@ -269,9 +269,24 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
     internal static SqliteConnection Connect(string path, SqliteOpenMode mode)
     {
         var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false }.ToString());
+            new SqliteConnectionStringBuilder { DataSource = path.StartsWith("file:", StringComparison.Ordinal) ? path : Openable(path), Mode = mode, Pooling = false }.ToString());
         connection.Open();
         return connection;
+    }
+
+    /// <summary>
+    /// SQLite opens a path past the old Windows limit only in its extended form; .NET file calls need no
+    /// help. Room is left for the name of the journal beside the database.
+    /// </summary>
+    internal static string Openable(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!OperatingSystem.IsWindows() || full.Length < 240 || full.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            return full;
+        }
+
+        return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
     }
 
     internal static T Scalar<T>(SqliteConnection connection, string sql)

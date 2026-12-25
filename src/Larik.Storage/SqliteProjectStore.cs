@@ -22,7 +22,7 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
 
     public static SqliteProjectStore Open(string databasePath, Guid projectId)
     {
-        var builder = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false };
+        var builder = new SqliteConnectionStringBuilder { DataSource = Project.Openable(databasePath), Pooling = false };
         var connection = new SqliteConnection(builder.ToString());
         try
         {

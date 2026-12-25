@@ -19,3 +19,7 @@ Backups are now filed per copy of a project. Before, a restored copy, which has 
 Run: D08 14/14, the new cases 12 times; U01, U02, U05, D14, P05, R10, R11. Tried in a live window on a disposable project with 360,000 characters and ten images: a 189 MB backup took 8 s, and the longest pause while typing was 59 ms, managed Release build on ARM64. That run shortened the first minute. Full checks, native publish, x64, CI: not run.
 
 Not met: DAT-04 on a second computer, so D08 stays unchecked. Backups are on the same disk as the project unless its folder is elsewhere, and the place cannot be chosen. A project open for less than a minute is not backed up. The file chooser was not opened. Closing waits for the file being copied at that moment.
+
+## Long paths, 2026-12-25
+
+CI failed five manual backup tests on both targets with SQLite error 14. The folder per copy made the database path inside a backup's staging folder pass the 260-character Windows limit under the runner's temp folder; a shorter local temp folder hid it. SQLite is now given the extended form of a long path. A test with paths past the limit fails without the change. With a temp path as long as CI's, the five tests and D07, D08, O11 and U02 pass.
