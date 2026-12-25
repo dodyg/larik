@@ -23,6 +23,8 @@
     <ProjectReference Include="..\Larik.FaultHost\Larik.FaultHost.csproj" />
     <ProjectReference Include="..\..\src\Larik.Application\Larik.Application.csproj" />
     <ProjectReference Include="..\..\src\Larik.Storage\Larik.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Larik.Scripting.Hosting\Larik.Scripting.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\Larik.Scripting.Worker\Larik.Scripting.Worker.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="P05\fixtures\*.jsonl" CopyToOutputDirectory="PreserveNewest" />
