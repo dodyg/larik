@@ -109,7 +109,8 @@ let apply (shared: Shared) (batch: EventBatch) (event: ProjectEvent) : Result<Sh
                           Comments = [ comment opened.CommentId opened.Body ]
                           Changes = [ ReviewChange(batch.ActorId, batch.Timestamp, "opened") ]
                           Priority = ThreadPriority.Normal
-                          OwnerId = batch.ActorId
+                          // Empty means whoever opened it, so that threads of older logs replay unchanged.
+                          OwnerId = Guid.Empty
                           Mentions = []
                           Links = []
                           Attachments = []

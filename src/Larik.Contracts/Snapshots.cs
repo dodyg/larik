@@ -38,7 +38,7 @@ public sealed record ReviewChange(Guid ActorId, DateTimeOffset At, string What);
 
 /// <summary>
 /// A private thread. The range counts UTF-16 units and is half open; a length of zero means the whole
-/// document. When detached, the excerpt shows what it was about.
+/// document. When detached, the excerpt shows what it was about. An empty owner is whoever opened it.
 /// </summary>
 public sealed record ReviewThread(
     Guid ThreadId,
