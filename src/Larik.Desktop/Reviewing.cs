@@ -191,6 +191,17 @@ internal sealed partial class ReviseView
                 row.Resolved ? "Resolved" : "",
             }.Where(t => t.Length > 0));
             yield return Kit.Pick(row.Excerpt.Length > 0 ? $"\u201c{row.Excerpt}\u201d" : "The whole document", note, () => Open(row));
+            if (Workspace.Threads.FirstOrDefault(t => t.ThreadId == row.ThreadId) is { } thread
+                && row.RevisionId != Workspace.RevisionOf(thread.OriginalDocumentId))
+            {
+                yield return Kit.Line(Kit.Press(
+                    desk, Earlier?.Thread == row.ThreadId ? "Hide the earlier text" : "Text it was made on",
+                    () => ShowEarlierAsync(thread), ButtonVariant.Ghost));
+                if (Earlier is { } earlier && earlier.Thread == row.ThreadId)
+                {
+                    yield return Kit.Card(Kit.Label(earlier.Text.Length > 20_000 ? earlier.Text[..20_000] + "\n(cut short)" : earlier.Text));
+                }
+            }
         }
     }
 

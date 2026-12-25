@@ -171,6 +171,39 @@ internal static class Kit
     public static Blob Field(string value, Action<string> changed, string label, string? placeholder = null) =>
         new TextField(value, changed, placeholder!) { Label = label, Density = Density.Compact };
 
+    /// <summary>One choice of several. The value has to be one of the options.</summary>
+    public static Blob Choose<T>(string label, IEnumerable<(T Value, string Title)> options, T value, Action<T> set)
+    {
+        var all = options.ToList();
+        return new ComboBox(
+            [.. all.Select((option, index) => new SelectionItem($"{index}", option.Title, null!, false))],
+            $"{all.FindIndex(option => Equals(option.Value, value))}",
+            id => set(all[int.Parse(id, System.Globalization.CultureInfo.InvariantCulture)].Value), null!)
+        {
+            Label = label, Density = Density.Compact, Searchable = all.Count > 12,
+        };
+    }
+
+    public static Blob Toggle(string label, bool on, Action<bool> set) => new Checkbox(on, set, label) { Density = Density.Compact };
+
+    /// <summary>What would change, paragraph by paragraph: the text now and the text after.</summary>
+    public static IEnumerable<Blob> Difference(string before, string after)
+    {
+        var compared = Comparison.Of(before, after);
+        foreach (var change in compared.Paragraphs)
+        {
+            yield return Muted("Now");
+            yield return Label(change.Current.Trim() is { Length: > 0 } now ? now : "(nothing)");
+            yield return Muted("After");
+            yield return Label(change.Other.Trim() is { Length: > 0 } next ? next : "(nothing)");
+        }
+
+        foreach (var field in compared.Fields)
+        {
+            yield return Muted($"{field.Scope} {field.Key}: {field.Current ?? "none"} \u2192 {field.Other ?? "none"}");
+        }
+    }
+
     /// <summary>A box of several lines. Every <see cref="TextArea"/> goes through here.</summary>
     public static Blob Area(TextArea area) => Cell.Mount<TextArea, AreaBox>(area, area.Key);
 

@@ -27,7 +27,11 @@ public enum ProjectTemplate
 /// <summary>What a workspace needs from the machine. Preferences stay on this device.</summary>
 internal sealed record WorkspaceServices(
     IUiDispatcher Ui, TimeProvider Time, string PreferencesDirectory, Guid ActorId, Action<string>? Reached = null,
-    bool SafeMode = false, ISoundPlayer? Sounds = null);
+    bool SafeMode = false, ISoundPlayer? Sounds = null)
+{
+    /// <summary>What this build can reach outside the device.</summary>
+    public Connections Connections { get; init; } = new();
+}
 
 internal sealed record Preferences(
     Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets, List<string>? Modules = null,
@@ -85,12 +89,14 @@ internal sealed partial class Workspace : IDisposable
 
     public Guid? LastDocument => preferences.LastDocument;
 
-    public static Workspace Create(string directory, ProjectTemplate template, string name, WorkspaceServices services)
+    /// <param name="projectId">The identity to give the project, for one that was asked for elsewhere.</param>
+    public static Workspace Create(
+        string directory, ProjectTemplate template, string name, WorkspaceServices services, Guid? projectId = null)
     {
         var manuscript = Guid.NewGuid();
         var research = Guid.NewGuid();
         var command = new CreateProjectCommand(
-            ContractVersion.Current, Guid.NewGuid(), Guid.NewGuid(), services.ActorId, services.ActorId,
+            ContractVersion.Current, Guid.NewGuid(), projectId ?? Guid.NewGuid(), services.ActorId, services.ActorId,
             services.Time.GetUtcNow(), 0, name, manuscript, research, Guid.NewGuid());
         Project.Create(directory, command, ActorRole.Owner, services.Reached).Dispose();
         var workspace = Open(directory, services);
@@ -175,10 +181,13 @@ internal sealed partial class Workspace : IDisposable
     /// <summary>What modules show changed, or one was turned off.</summary>
     public event Action? ModulesChanged;
 
+    /// <summary>What modules keep on this device, for all projects.</summary>
+    private ModuleSettings Device => field ??= new(Path.Combine(services.PreferencesDirectory, "modules.json"));
+
     private PluginHost StartHost()
     {
         var host = new PluginHost(
-            project, services.SafeMode, read: Snapshot, settings: new ModuleSettings(Path.Combine(services.PreferencesDirectory, "modules.json")));
+            project, services.SafeMode, read: Snapshot, settings: Device);
         host.Refreshed += () => services.Ui.Post(ShowModules);
         host.TurnedOff += id => services.Ui.Post(() =>
         {
@@ -585,6 +594,12 @@ internal sealed partial class Workspace : IDisposable
         }
 
         // No await from here on, so no typing can slip in between the check and the change.
+        return ChangeNow(change);
+    }
+
+    /// <summary>Makes a change at once, or refuses it while a buffer holds something that is not saved.</summary>
+    private Rejection ChangeNow(Func<Rejection> change)
+    {
         var opened = Nodes
             .Where(node => node.Kind == NodeKinds.Document && buffers.Find(Key(node.NodeId)) is not null)
             .Select(node => node.NodeId)
@@ -594,16 +609,18 @@ internal sealed partial class Workspace : IDisposable
             return Rejection.StaleRevision;
         }
 
-        var rejection = change();
-        if (rejection == Rejection.None)
+        try
         {
+            return change();
+        }
+        finally
+        {
+            // Also after a change that failed half way, or typing would go on in a text the project no longer has.
             foreach (var id in opened.Where(id => buffers.Find(Key(id))!.Text != Engine.Source(session.State, id)))
             {
                 Rebind(id, Engine.Source(session.State, id));
             }
         }
-
-        return rejection;
     }
 
     private void Splice(Guid documentId, int start, int length, string inserted)

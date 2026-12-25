@@ -525,6 +525,31 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         },
     ]));
 
+    public TablesView Tables => field ??= new(desk);
+
+    public AssistantView Assistant => field ??= new(desk);
+
+    public DesksView Desks => field ??= new(desk);
+
+    public SitesView Sites => field ??= new(desk);
+
+    public SyncView Sync => field ??= new(desk);
+
+    /// <summary>The panels of modules that need more than rows to show themselves.</summary>
+    private IEnumerable<Blob> Connected()
+    {
+        (string Id, string Title, Func<IEnumerable<Blob>> Items)[] all =
+        [
+            (TablesModule.Id, "Live tables", () => Tables.Items()),
+            (AssistantModule.Id, "Research assistant", () => Assistant.Items()),
+            (DesksModule.Id, "Assignment desks", () => Desks.Items()),
+            (SitesModule.Id, "Websites", () => Sites.Items()),
+            (SitesModule.Id, "Image libraries", () => Sites.Libraries.Items()),
+            (SyncModule.Id, "Synchronization", () => Sync.Items()),
+        ];
+        return all.Where(panel => Workspace.IsOn(panel.Id)).Select(panel => desk.Folds.Show(panel.Title, null, false, panel.Items));
+    }
+
     private Blob Line(PanelRow row)
     {
         var level = Math.Clamp(row.Level, 0, 6);
@@ -731,7 +756,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         Blob Heading(string text) => new Column(Kit.Muted(text)) { Padding = new Edges(16, 14, 2, 14), FlexShrink = 0 };
         string? Count(int count) => count > 0 ? $"{count}" : null;
 
-        var sections = new List<Blob>(Panels())
+        var sections = new List<Blob>([.. Panels(), .. Connected()])
         {
             folds.Show("Images", Count(Workspace.Assets.Count), true, () => Images(window)),
             folds.Show("Sources", Count(Workspace.Sources.Count), false, References.Items),

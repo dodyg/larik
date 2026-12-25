@@ -8,8 +8,13 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L02/*/*"`. 7 passed, 0 failed. FsCheck seeds are random and none failed.
 
+Window, added later the same day (uncommitted when written):
+
+- The Scripts page: code with highlighting and completion, run and stop, console with errors that lead to their line, tables, history and help. Live tables of a note are in the Library column.
+- It belongs to a module that is off by default.
+- Window tests for this task: 2, in `L02.ScriptWindowTests`, all passing. The panel was drawn offscreen on synthetic data and looked at.
+
 Limits and not done:
 
-- The workspace is a model. No Goo window draws it or the query tables.
-- Nothing is wired into the desktop app, so it is off by default.
+- Nobody has used it with mouse and keyboard in a real window.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

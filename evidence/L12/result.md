@@ -8,8 +8,14 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L12/*/*"`. 3 passed, 0 failed. FsCheck seeds are random and none failed.
 
+Window, added later the same day (uncommitted when written):
+
+- Submit, publish, schedule and take offline each show the exact action and wait for a yes. An action with no answer is asked about, not repeated.
+- It belongs to a module that is off by default.
+- Window tests for this task: 1, in `L10.SiteWindowTests`, all passing. The panel was drawn offscreen on synthetic data and looked at.
+
 Limits and not done:
 
-- Confirmations are held in memory. No window.
-- Nothing is wired into the desktop app, so it is off by default.
+- Confirmations are held in memory.
+- Nobody has used it with mouse and keyboard in a real window.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

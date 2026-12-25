@@ -11,7 +11,7 @@ namespace Larik.Tests.L14;
 
 public sealed class ConnectorTests
 {
-    private sealed class Library(byte[] bytes) : IAssetProvider
+    internal sealed class Library(byte[] bytes) : IAssetProvider
     {
         public string ConnectionId => "library";
 
@@ -28,7 +28,7 @@ public sealed class ConnectorTests
             !Members.Contains(userId) ? throw new UnauthorizedAccessException() : Altered ? [.. bytes, 0] : bytes;
     }
 
-    private static byte[] Png()
+    internal static byte[] Png()
     {
         using var bitmap = new SkiaSharp.SKBitmap(2, 2);
         using var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);

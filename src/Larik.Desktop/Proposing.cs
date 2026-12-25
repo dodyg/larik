@@ -27,7 +27,14 @@ internal sealed record StagedProposal(
 
 internal sealed partial class Workspace
 {
-    private void Tell(string kind, Guid documentId) => modules?.Publish(new(kind, documentId));
+    private void Tell(string kind, Guid documentId)
+    {
+        modules?.Publish(new(kind, documentId));
+        if (OperatingSystem.IsWindows() && modules?.Active.Contains(ScriptsModule.Id) == true)
+        {
+            Scripting.Raise(kind, documentId);
+        }
+    }
 
     /// <summary>The chosen document is what commands of modules are about.</summary>
     public void TellSelected(Guid documentId) => Tell(PluginEvents.DocumentSelected, documentId);
@@ -352,7 +359,11 @@ internal sealed class ModuleActions(Desk desk)
 
     private MenuItem ToMenu(Item item) => new(item.Id, item.Title, item.Run, ChordOf(item)?.ToString()!);
 
-    public IEnumerable<Entry> Entries() => Items().Select(item => new Entry(item.Title, item.Run, "", ChordOf(item)?.ToString() ?? "", "Modules"));
+    /// <summary>What else is found by the command search, such as the commands of scripts.</summary>
+    public Func<IEnumerable<Entry>> More { get; set; } = () => [];
+
+    public IEnumerable<Entry> Entries() =>
+        Items().Select(item => new Entry(item.Title, item.Run, "", ChordOf(item)?.ToString() ?? "", "Modules")).Concat(More());
 
     public bool Press(Goo.Key key, bool ctrl, bool shift, bool alt)
     {

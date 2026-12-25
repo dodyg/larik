@@ -141,9 +141,9 @@ public sealed partial class Research
         {
             return new(false, [], [], "Cancelled.");
         }
-        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException)
+        catch (Exception)
         {
-            // Not retried, here or anywhere else.
+            // Each provider fails in its own way. Not retried, here or anywhere else.
             return new(false, [], [], "The model did not answer.");
         }
 

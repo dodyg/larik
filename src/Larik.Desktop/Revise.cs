@@ -152,7 +152,15 @@ internal sealed partial class ReviseView(Desk desk)
         await Threaded(Workspace.CommentAsync(document, start, length, Comment), "Comment added.");
     }
 
-    public Task ReplyAsync(Guid thread) => Threaded(Workspace.ReplyAsync(thread, Comment), "Reply added.");
+    public async Task ReplyAsync(Guid thread)
+    {
+        await Threaded(Workspace.ReplyAsync(thread, Comment), "Reply added.");
+        // It is still being written when it was refused.
+        if (Reviewing && Replying is null && Workspace.Threads.FirstOrDefault(t => t.ThreadId == thread) is { } answered)
+        {
+            Workspace.TellRounds(answered.OriginalDocumentId, [], replied: true);
+        }
+    }
 
     public Task ResolveAsync(ReviewThread thread) =>
         Threaded(Workspace.ResolveAsync(thread.ThreadId, !thread.Resolved), thread.Resolved ? "Reopened." : "Resolved.");
@@ -409,6 +417,7 @@ internal sealed partial class ReviseView(Desk desk)
             Reviewing
                 ? desk.Folds.Show("Review", Workspace.Review(new()).Unresolved is > 0 and var waiting ? $"{waiting} open" : null, false, Dashboards)
                 : new Column(),
+            Reviewing ? Rounds.View() : new Column(),
             desk.Folds.Show("Drafts", Drafts.Count > 0 ? $"{Drafts.Count}" : null, false, () =>
             [
                 Kit.Muted("A named copy of this document to go back to."),
@@ -464,9 +473,13 @@ internal sealed partial class ReviseView(Desk desk)
         }.Where(t => t.Length > 0));
         var rows = new List<Blob> { Kit.Pick($"\u201c{thread.Excerpt}\u201d", state, () => GoTo(thread)) };
         rows.AddRange(thread.Comments.Select(c => new Column(Kit.Label(c.Body)) { Padding = new Edges(0, 8), FlexShrink = 0 }));
-        if (Reviewing && thread.Suggestion is { } suggestion)
+        if (Reviewing)
         {
-            rows.AddRange(Proposal(thread, suggestion));
+            rows.AddRange(Traits(thread));
+            if (thread.Suggestion is { } suggestion)
+            {
+                rows.AddRange(Proposal(thread, suggestion));
+            }
         }
 
         if (Replying == id)
@@ -488,6 +501,7 @@ internal sealed partial class ReviseView(Desk desk)
             [
                 Do(thread.AssigneeId == Guid.Empty ? "Mark as mine" : "No longer mine", () => AssignAsync(thread)),
                 Do("Attach to the selection", () => ReattachAsync(id)),
+                .. Reviewing ? [new Goo.Widgets.MenuItem("traits", "Priority, people, links and images\u2026", () => StartTraits(thread), null!)] : Array.Empty<Goo.Widgets.MenuItem>(),
             ])));
         return Kit.Card(rows);
     }

@@ -8,8 +8,14 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L13/*/*"`. 2 passed, 0 failed. FsCheck seeds are random and none failed.
 
+Window, added later the same day (uncommitted when written):
+
+- Editors for typed fields. A changed schema is shown and stops the save until the writer accepts it.
+- It belongs to a module that is off by default.
+- Window tests for this task: 1, in `L10.SiteWindowTests`, all passing. The field editors were not looked at.
+
 Limits and not done:
 
-- No schema discovery from a real site and no field editors in a window.
-- Nothing is wired into the desktop app, so it is off by default.
+- No schema discovery from a real site.
+- Nobody has used it with mouse and keyboard in a real window.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

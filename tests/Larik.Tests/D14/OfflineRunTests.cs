@@ -61,10 +61,12 @@ public sealed class OfflineRunTests
         };
         host.BeginOutputReadLine();
 
-        // Long enough for several deadline flushes and switches between the two documents.
+        // Long enough for several deadline flushes and switches between the two documents. A slow machine
+        // types less in the same time, so it gets longer.
         var endpoints = new List<string>();
         var running = Stopwatch.StartNew();
-        while (running.Elapsed < TimeSpan.FromSeconds(12))
+        while (running.Elapsed < TimeSpan.FromSeconds(12)
+            || (lines.Count(l => l.StartsWith("typed ", StringComparison.Ordinal)) <= 60 && running.Elapsed < TimeSpan.FromSeconds(40)))
         {
             await Task.Delay(1000);
             endpoints.AddRange(await Endpoints(host.Id));

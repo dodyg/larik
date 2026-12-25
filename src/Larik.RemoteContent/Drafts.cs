@@ -119,9 +119,16 @@ public sealed class DraftQueue
             return (null, "Private parts of the text are not certain, so nothing was queued.");
         }
 
-        if (remoteId.Length > 0 && site.Exists(remoteId, locale) && site.Read(remoteId, locale).IsLive)
+        try
         {
-            return (null, LiveExplanation);
+            if (remoteId.Length > 0 && site.Exists(remoteId, locale) && site.Read(remoteId, locale).IsLive)
+            {
+                return (null, LiveExplanation);
+            }
+        }
+        catch (IOException)
+        {
+            // Offline it is queued all the same, and this is checked again before anything is sent.
         }
 
         var id = Guid.NewGuid();

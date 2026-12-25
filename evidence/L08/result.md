@@ -8,8 +8,14 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L08/*/*"`. 3 passed, 0 failed. FsCheck seeds are random and none failed.
 
+Window, added later the same day (uncommitted when written):
+
+- An Assignment desks panel: inbox, filters, accept, decline, start, link a document, and make a project with the brief.
+- It belongs to a module that is off by default.
+- Window tests for this task: 2, in `L08.DeskWindowTests`, all passing. The panel was drawn offscreen on synthetic data and looked at.
+
 Limits and not done:
 
-- Tested against an in-memory desk, not an existing one. The inbox is not persisted. No window, no web.
-- Nothing is wired into the desktop app, so it is off by default.
+- Tested against an in-memory desk, not an existing one. The inbox is not persisted and needs an open project. No web.
+- Nobody has used it with mouse and keyboard in a real window.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.
