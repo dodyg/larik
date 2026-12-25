@@ -12,9 +12,17 @@ using Disclosure = Larik.Sync.Disclosure;
 namespace Larik.Desktop;
 
 /// <summary>Lets this project be kept together with a copy on a server. It adds nothing through the plugin host.</summary>
-internal sealed class SyncModule() : BundledModule(Id)
+internal sealed class SyncModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.sync";
+
+    private const string Help = """
+        Keeps this project the same as a copy on a server. Its panel is in Library, under Synchronization.
+
+        No server can be connected in this version. Everything stays on this computer.
+
+        Once there is one, you see what would be sent before you connect. When something was changed in both places, you choose which text to keep or write one from both. Private notes in the text go along, because the copy is a whole project.
+        """;
 
     protected override void Register(IPluginContext context)
     {

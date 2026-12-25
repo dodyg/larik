@@ -93,6 +93,7 @@ public static partial class LarikMarkdown
             .UseTaskLists()
             .UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)
             .UseFootnotes()
+            .UseEmojiAndSmiley(EmojiNames.Mapping())
             .DisableHtml();
         builder.InlineParsers.Insert(0, new CitationParser());
         return builder.Build();

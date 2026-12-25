@@ -15,9 +15,23 @@ using Larik.Scripting.Hosting;
 namespace Larik.Desktop;
 
 /// <summary>Lets the page for scripts be shown and scripts be run. It adds nothing through the plugin host.</summary>
-internal sealed class ScriptsModule() : BundledModule(Id)
+internal sealed class ScriptsModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.scripts";
+
+    private const string Help = """
+        Adds a **Scripts** page where you write and run small programs in JavaScript.
+
+        1. Press **Add a file…** or **Add a package…**, or make a new script.
+        2. Look at what it asks to use, such as the selected text or the whole manuscript.
+        3. Press **Let it run in this project**.
+
+        A script can only propose changes. You see them first, and nothing changes until you press **Make these changes**. One press of undo takes them back.
+
+        Permission holds for one project and for the script exactly as it is. After any change to its code you have to allow it again. Scripts stay on this computer and are never part of a project.
+
+        Everything a script can call is listed on the page itself, under **What scripts can call**.
+        """;
 
     protected override void Register(IPluginContext context)
     {

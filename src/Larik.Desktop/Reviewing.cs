@@ -11,9 +11,29 @@ namespace Larik.Desktop;
 /// Suggestions and the review dashboard. It adds nothing through the plugin host; turned on, it makes
 /// the Revise panel show them.
 /// </summary>
-internal sealed class ReviewModule() : BundledModule(Id)
+internal sealed class ReviewModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.review";
+
+    private const string Help = """
+        Adds suggestions and reviews to the Revise panel.
+
+        ## Suggestions
+
+        Select some text, write what should replace it, and press **Suggest**. **Suggest cutting** proposes to remove it. The text stays unchanged until someone accepts. You can also edit a suggestion before you accept it.
+
+        ## Review
+
+        Lists the comments and suggestions of the whole project, such as the open ones or those assigned to you.
+
+        ## Review rounds
+
+        Ask for a review of a document or of the whole manuscript, with reviewers, a date and the number of approvals you need. You write down the decisions yourself: nobody is contacted, and a name gives nobody access. When the text changes after you asked, the round says it is outdated.
+
+        ## Review forms
+
+        Stages and checks that you want to use again. They are kept on this computer for all your projects.
+        """;
 
     protected override void Register(IPluginContext context)
     {

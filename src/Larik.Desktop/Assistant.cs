@@ -14,9 +14,21 @@ namespace Larik.Desktop;
 /// Lets models and research servers the writer chose be asked, and their suggestions be looked at. It
 /// adds nothing through the plugin host and sends nothing by itself.
 /// </summary>
-internal sealed class AssistantModule() : BundledModule(Id)
+internal sealed class AssistantModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.research-assistant";
+
+    private const string Help = """
+        Asks a language model about passages that you choose. Its panel is in Library, under Research assistant.
+
+        This version comes with no model and connects to no research server, so there is nothing to ask yet.
+
+        Once there is a model:
+
+        - You add passages one by one. A passage with private lines is refused.
+        - You see everything that would be sent, and it goes only after you agree.
+        - An answer is only shown. A suggested change is made only after you have seen the exact difference and approved it.
+        """;
 
     protected override void Register(IPluginContext context)
     {

@@ -29,6 +29,8 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
     /// <summary>The projects opened last on this device.</summary>
     public Recents Recent { get; } = new(services.PreferencesDirectory, services.Time);
 
+    public string PreferencesDirectory => services.PreferencesDirectory;
+
     public Desk? Desk { get; private set; }
 
     /// <summary>The open window, for the clipboard. None in tests.</summary>
@@ -329,13 +331,16 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         }
     }
 
+    /// <summary>Opens the help. Set by the window.</summary>
+    public Action Help { get; set; } = () => { };
+
     public Blob View()
     {
         Blob Wide(string text, Func<Task> action, ButtonVariant variant) => new ActionButton(text, () => { _ = RunAsync(action); }, variant);
 
         var rows = new List<Blob>
         {
-            new Row(Logo.Draw(40), Kit.Strong("Larik", 28)) { Gap = 12, AlignItems = AlignItems.Center },
+            new Row(Logo.Draw(40), Kit.Strong("Larik", 28), new Column { FlexGrow = 1 }, Kit.Press("Help", Help, ButtonVariant.Ghost)) { Gap = 12, AlignItems = AlignItems.Center },
             Kit.Strong("New project", 15),
             new TextField(Name, text => Name = text, "Project name") { Label = "Name" },
             new ToggleGroup(

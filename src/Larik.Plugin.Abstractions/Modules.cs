@@ -12,7 +12,27 @@ public static class PluginApi
 /// Whether it reads the whole project, private metadata and notes included. Such a module cannot export.
 /// </param>
 public sealed record PluginDescriptor(
-    string Id, Version Version, int MinApi, int MaxApi, bool Optional = true, bool ReadsProject = false);
+    string Id, Version Version, int MinApi, int MaxApi, bool Optional = true, bool ReadsProject = false)
+{
+    /// <summary>
+    /// What the module adds to the help of the app. It stands here and is not registered, so that it
+    /// can be read before the module is turned on and without running it.
+    /// </summary>
+    public IReadOnlyList<HelpTopic> Help { get; init; } = [];
+}
+
+/// <summary>
+/// A page of help. The host lists it, searches it and draws it. HTML stays text, nothing is fetched and
+/// links are not followed.
+/// </summary>
+/// <param name="Title">One short line, different from the module's other titles.</param>
+/// <param name="Markdown">At most <see cref="MostText"/> characters. The title is not repeated in it.</param>
+public sealed record HelpTopic(string Title, string Markdown)
+{
+    public const int MostTitle = 80;
+    public const int MostText = 50_000;
+    public const int MostTopics = 20;
+}
 
 /// <summary>One action, the same from the palette, a menu or a shortcut.</summary>
 /// <param name="Unavailable">Why the command cannot run now, or null when it can.</param>

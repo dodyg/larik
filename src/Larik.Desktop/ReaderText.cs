@@ -1,5 +1,6 @@
 using Goo;
 using Larik.Markdown;
+using Markdig.Extensions.Emoji;
 using Markdig.Extensions.Footnotes;
 using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
@@ -28,6 +29,7 @@ internal enum ReaderStyle
     Code = 8,
     Link = 16,
     Quiet = 32,
+    Emoji = 64,
 }
 
 internal readonly record struct ReaderRun(string Text, ReaderStyle Style);
@@ -147,6 +149,9 @@ internal static class ReaderText
             {
                 switch (inline)
                 {
+                    case EmojiInline emoji:
+                        Say(emoji.Content.ToString(), style | ReaderStyle.Emoji);
+                        break;
                     case LiteralInline literal:
                         Say(literal.Content.ToString(), style);
                         break;
@@ -276,6 +281,12 @@ internal static class ReaderText
         if (style.HasFlag(ReaderStyle.Code))
         {
             made.FontFamily = Themes.Families(Look.Current.CodeFont);
+        }
+
+        // A reading font can have a plain glyph of its own, such as a black heart.
+        if (style.HasFlag(ReaderStyle.Emoji))
+        {
+            made.FontFamily = "Segoe UI Emoji";
         }
 
         if (style.HasFlag(ReaderStyle.Link))

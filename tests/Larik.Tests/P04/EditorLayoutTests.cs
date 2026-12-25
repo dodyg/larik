@@ -17,8 +17,6 @@ public sealed class EditorLayoutTests
     private const long RenderBudget = 60_000_000;
 
     // Goo accepts this only before the first window or session in the process.
-    static EditorLayoutTests() => Goo.Application.Renderer = RendererPreference.Software;
-
     private sealed class Page(Blob first, Blob? second) : Cell
     {
         protected override Blob Build() => new Column(EditorLayout.Body(first, second))

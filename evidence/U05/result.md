@@ -121,3 +121,33 @@ Run: P04 24/24, of which six cases failed before the fix; U05 65/65, O11 44/44, 
 In a live window the synopsis was typed over several lines, clicked into above and below an edit, saved on leaving and kept apart for two scenes; the comment box and a board card were tried too. The reply box was not.
 
 Not met: the fault has not been reported to Goo.
+
+## Binder and header, 2026-12-25
+
+Asked for by the owner. The buttons for two views, the side panel and the reading text settings show only on the Write page. On Read they could still be pressed and did nothing there. A button before the project name, Ctrl+Shift+B and the command search hide the binder and bring it back, on every page. The menu of a card on the board works while the binder is hidden. Whether the binder is hidden is not kept after the program closes.
+
+Run on ARM64: U05 84/84, R07 and R09; the new tests press the real buttons in the whole window without a display. Full checks, native publish, x64: not run here.
+
+## Emoji names, 2026-12-25
+
+Asked for by the owner. A GitHub name such as `:smile:` is shown as its emoji in the preview, on Read and in Word. The editor, the stored text and exported Markdown keep the name. Code, escaped names, unknown names, times and smileys such as `:)` stay as written. A name is not counted as a word or spell-checked. Text already in a project that holds a known name now shows the emoji too; nothing stored changes, so the dialect version was left at `larik-md-1`.
+
+The names are those of Markdig 1.8.0 with 327 added or corrected from GitHub's gemoji 4.1.0 (MIT) in `EmojiNames.cs`. All 1,913 Unicode names that GitHub's API listed on this day gave the same emoji. GitHub's 23 own pictures, such as `:octocat:`, are not emoji and stay as written.
+
+Limits: a name directly after a letter or digit is not converted. Windows has no flag pictures, so country flags show as letters. The gemoji license has to travel with the binaries, like the others listed in `evidence/P07/licenses.md`.
+
+Run on ARM64: the 17 new cases, 11 of the first 16 failing before the change; D09, D10, O03, O04, P06, P07, R01, R03, R06, R07, R08 and U05 pass. Reader lines were drawn offscreen and looked at. Not run here: the live window, opening the file in Word, full checks, native publish, x64.
+
+## Help, 2026-12-25
+
+Asked for by the owner. A Help page in the window, opened by F1, the button with a question mark, the command search, or the question mark beside each module's switch, which opens the topic of that module. It is on the start screen too. A list of topics with a search on the left, the text on the right. Closing it leads back to the page that was open. The shortcuts it names are the ones the writer has chosen.
+
+A module brings its own help in `PluginDescriptor.Help`, a list of titles with Markdown. It is data and not a call, so the help of the fourteen bundled modules can be read before they are turned on. Help of any other module is listed while it is active and goes with it. The host refuses a module whose help has more than 20 topics, a title that is empty, repeated, over 80 characters or not one line, or a text that is empty, over 50,000 characters or holds a null character. The text is drawn like the preview: HTML stays text, links are not followed and nothing is fetched. The plugin API version stays 1, because the property has a default.
+
+With the new button, a header 900 pixels wide with the Scripts page on cut its labels short. The project name now gives way first.
+
+Limits: the help is in English only, with its button and search box also in Arabic and Indonesian. It has no pictures, and its topics do not link to each other.
+
+Run on ARM64: ten new tests, which did not compile before the change; U05 110/110, D11 19/19, O11, R05, R07, R08, R09, U01, U03, U04 and the suites that use modules or shortcuts (L02, L03, L04, L06, L10, L16, R11) pass. L08 failed once in its first run and in 3 of 71 repeats under load, always `ASN_07_the_open_document_is_submitted_after_a_yes_without_private_lines`. The dispatcher of the test window runs a finished save on a background thread, so it can meet the test inside `SaveCoordinator`, which is for one thread only. The app queues it to its own thread. The code before this change did not fail in 218 runs, but the same overlap was measured there (6 of 34 runs, 4 of 34 with the change). The test is not fixed. Five topics, the module list and the header at 900 pixels were drawn offscreen and looked at. Not run here: the live window, a screen reader, native publish, x64.
+
+CI failed at `ff46316` on both targets: the 12 tests of HeaderTests and HelpTests chose the software renderer after another test had drawn, which Goo refuses. They passed alone and failed the same way here in a full run. The choice is now made once, before any test. After that the full tests and proofs pass here: 746 tests, none skipped.

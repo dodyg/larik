@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Larik.Markdown;
+using Markdig.Extensions.Emoji;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -53,7 +54,7 @@ public static partial class Spelling
             var language = languages.GetValueOrDefault(block, document);
             foreach (var literal in block.Inline!.Descendants<LiteralInline>())
             {
-                if (literal.Span.IsEmpty || literal.Parent is LinkInline { IsAutoLink: true })
+                if (literal is EmojiInline || literal.Span.IsEmpty || literal.Parent is LinkInline { IsAutoLink: true })
                 {
                     continue;
                 }

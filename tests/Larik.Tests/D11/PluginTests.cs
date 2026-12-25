@@ -20,13 +20,13 @@ public sealed class PluginTests
             values[(moduleId, value.Scope, value.OwnerId, value.Key)] = value;
     }
 
-    private sealed class Sample(string id, Action<IPluginContext>? activate = null, int min = 1, int max = 1, bool reads = false) : ILarikPlugin
+    private sealed class Sample(string id, Action<IPluginContext>? activate = null, int min = 1, int max = 1, bool reads = false, IReadOnlyList<HelpTopic>? help = null) : ILarikPlugin
     {
         public IPluginContext? Context;
         public int Deactivated;
         public Task? Hang;
 
-        public PluginDescriptor Descriptor => new(id, new Version(1, 0), min, max, ReadsProject: reads);
+        public PluginDescriptor Descriptor => new(id, new Version(1, 0), min, max, ReadsProject: reads) { Help = help ?? [] };
 
         public async ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
         {
@@ -421,5 +421,30 @@ public sealed class PluginTests
         await reopened.ActivateAsync(other);
         await Assert.That(back.Context!.Data.Read("document", Scenario.DocumentId, "profile")).IsEqualTo(value);
         await Assert.That(other.Context!.Data.Read("document", Scenario.DocumentId, "profile")).IsNull();
+    }
+
+    [Test]
+    public async Task Help_that_is_not_fit_to_show_refuses_the_module()
+    {
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false);
+        IReadOnlyList<HelpTopic>[] unfit =
+        [
+            [new("", "Text.")], [new("Two\nlines", "Text.")], [new("Same", "One."), new("Same", "Two.")],
+            [new(new string('a', 81), "Text.")], [new("Empty", " ")], [new("Null", "a\0b")],
+            [new("Long", new string('a', 50_001))], [.. Enumerable.Range(0, 21).Select(i => new HelpTopic($"T{i}", "Text."))],
+        ];
+        foreach (var help in unfit)
+        {
+            await Assert.That(await host.ActivateAsync(new Sample("dev.larik.unfit", help: help))).IsFalse();
+            await Assert.That(host.Failures[^1].Category).IsEqualTo("descriptor");
+        }
+
+        // What is added after it was looked at is not shown.
+        var topics = new List<HelpTopic> { new("Fit", "Text.") };
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.fit", help: topics))).IsTrue();
+        topics.Add(new("Later", "Text."));
+        await Assert.That(host.Help.Select(h => (h.ModuleId, h.Topic.Title)).Single()).IsEqualTo(("dev.larik.fit", "Fit"));
+        await host.DisableAsync("dev.larik.fit");
+        await Assert.That(host.Help).IsEmpty();
     }
 }
