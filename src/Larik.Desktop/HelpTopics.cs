@@ -10,7 +10,7 @@ internal static class HelpTopics
         string State(string moduleId) => workspace is null ? ""
             : workspace.IsOn(moduleId) ? "On in this project."
             : workspace.SafeMode ? "Off, because the project was opened in safe mode."
-            : "Off. Turn it on in the side panel under Library, Modules.";
+            : "Off. Turn it on under Modules in the Project menu.";
         var others = (workspace?.Modules.Help ?? []).Where(help => !BundledModule.Knows(help.ModuleId));
         return
         [
@@ -303,10 +303,10 @@ internal static class HelpTopics
             - **Language** changes the menus that are translated so far. It does not change the language of your text.
             - **Shortcuts** changes the keys. Type one such as `Ctrl+Shift+E` and press Enter.
             """);
-        yield return new("Setting up", "Modules", """
+        yield return new("Setting up", "Modules", $"""
             Modules add features that not everyone needs. All of them are off until you turn them on.
 
-            Open **Library** in the side panel, then Modules, and use the switches. The question mark beside a switch explains what the module does. Your choice holds for this project on this computer.
+            Press {keys["modules"]}, or choose **Modules…** in the Project menu, and use the switches. The settings of a module are under its switch, and the question mark explains it. What a module adds for the open document is in the side panel, under Library. Your choice holds for this project on this computer.
 
             If a module keeps failing, Larik turns it off and says so. Your text does not depend on any module.
 

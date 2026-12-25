@@ -17,7 +17,8 @@ public sealed class HelpTests
         public void Update(AccessibilityTree tree) => Tree = tree;
     }
 
-    private sealed class Host : EmbeddedWindowHost
+    /// <summary>The whole window without a display, found and pressed by the names a screen reader gets.</summary>
+    internal sealed class Host : EmbeddedWindowHost
     {
         private readonly Reader reader = new();
 
@@ -55,10 +56,20 @@ public sealed class HelpTests
             Frame();
         }
 
-        public void Key(Goo.Key key)
+        public void Type(string text)
         {
-            Input.KeyPress(key, KeyModifiers.None);
-            Input.KeyRelease(key, KeyModifiers.None);
+            if (!Input.CommitText(text))
+            {
+                throw new InvalidOperationException("The text is not focused.");
+            }
+
+            Frame();
+        }
+
+        public void Key(Goo.Key key, KeyModifiers modifiers = default)
+        {
+            Input.KeyPress(key, modifiers);
+            Input.KeyRelease(key, modifiers);
             Frame();
         }
 
@@ -191,16 +202,17 @@ public sealed class HelpTests
     {
         using var window = new Window();
         using var host = new Host(window.Launcher);
-        host.Press("Library");
-        window.Desk.Folds.Set("Modules", true);
-        window.Desk.Folds.Set("Images", false);
-        window.Desk.Say("");
+        window.Desk.Pane!.Handle.Focus();
         host.Frame();
+        host.Key(Goo.Key.U, KeyModifiers.Ctrl | KeyModifiers.Shift);
         host.Press("Help on Reading time");
         await Assert.That(host.Shows("Keyboard shortcuts")).IsTrue();
         await Assert.That(host.Shows("Adds a reading time")).IsTrue();
         // A line of text takes the width of the page. In a column of its own it would be a letter wide.
         await Assert.That(host.WidthOf("Adds a reading time")).IsGreaterThan(400);
+        // Back to the switches, not to the text.
+        host.Key(Goo.Key.F1);
+        await Assert.That(host.Shows("Search the modules")).IsTrue();
     }
 
     [Test]

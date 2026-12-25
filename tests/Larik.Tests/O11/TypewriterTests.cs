@@ -89,8 +89,7 @@ public sealed class TypewriterTests
         await Eventually.TrueAsync(() => window.Workspace.SoundsReady);
         await Assert.That((Setting(window, "typewriter"), Setting(window, "volume"))).IsEqualTo(("electric", "30"));
         using var library = new LibraryView(window.Desk);
-        window.Desk.Folds.Set("Modules", true);
-        library.View(null);
+        new ModulesView(library, window.Desk, () => { }).View("en", () => { });
     }
 
     [Test]

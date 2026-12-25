@@ -39,6 +39,26 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
         (SyncModule.Id, "Synchronization"),
     ];
 
+    /// <summary>What a module is for, in a sentence, to choose it by.</summary>
+    public static string About(string id) => id switch
+    {
+        ReadingTimeModule.Id => "Shows how long the open document takes to read.",
+        ChecklistViewModule.Id => "Shows task lists with boxes, so that you can see what is done.",
+        TextExchangeModule.Id => "Exports the manuscript as plain text and imports text files by their headings.",
+        HeadingSplitModule.Id => "Cuts one long document into chapters and scenes at its headings.",
+        CharactersModule.Id => "Keeps a page for each character and shows which scenes name them.",
+        ScenePlanModule.Id => "Adds planning fields to every scene of the manuscript.",
+        TypewriterModule.Id => "Plays the sound of a typewriter while you write.",
+        ReviewModule.Id => "Adds suggestions and reviews to the Revise panel.",
+        TablesModule.Id => "Shows lists of your manuscript as tables that keep themselves up to date.",
+        ScriptsModule.Id => "Adds a page where you write and run small programs in JavaScript.",
+        AssistantModule.Id => "Asks a language model about passages that you choose.",
+        DesksModule.Id => "Shows assignments from an editorial desk and submits finished work to it.",
+        SitesModule.Id => "Keeps documents as drafts on a website and takes in images from outside libraries.",
+        SyncModule.Id => "Keeps this project the same as a copy on a server.",
+        _ => "",
+    };
+
     /// <summary>The help of every bundled module, whether it is on or not.</summary>
     public static IReadOnlyList<(string ModuleId, HelpTopic Topic)> Topics => field ??=
         [.. All.SelectMany(module => Create(module.Id).Descriptor.Help.Select(topic => (module.Id, topic)))];
@@ -91,7 +111,7 @@ internal sealed class ChecklistViewModule() : BundledModule(Id, Help)
         Shows task lists with boxes, so that you can see at a glance what is done.
 
         1. Write tasks as `- [ ] Buy rope`, and `- [x] Buy rope` once they are done.
-        2. Press **Show Checklist** in Library, under Modules.
+        2. Press **Show Checklist** in Library, under Module tools.
 
         Your text stays as you wrote it. Tick a task by typing the `x` yourself.
         """;
@@ -108,7 +128,7 @@ internal sealed class TextExchangeModule() : BundledModule(Id, Help)
     public const string Id = "dev.larik.text-exchange";
 
     private const string Help = """
-        Adds two buttons to Library, under Modules.
+        Adds two buttons to Library, under Module tools.
 
         - **Export as Text** writes the manuscript to a `.txt` file. Private fields, notes and whatever is left out of the manuscript do not go along. Markdown marks stay in it.
         - **Import Text by heading** reads a `.txt` or `.md` file and makes a document of every line that starts with `# `. You see the titles before anything is added, and they go to the end of the Manuscript.

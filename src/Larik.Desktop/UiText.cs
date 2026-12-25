@@ -30,6 +30,8 @@ internal static class UiText
         ["binder"] = ("Show or hide the binder", "إظهار لوحة المستندات أو إخفاؤها", "Tampilkan atau sembunyikan panel dokumen"),
         ["help"] = ("Help", "المساعدة", "Bantuan"),
         ["emoji"] = ("Emoji names after a colon", "أسماء الرموز التعبيرية بعد النقطتين", "Nama emoji setelah titik dua"),
+        ["modules"] = ("Modules", "الوحدات", "Modul"),
+        ["askModules"] = ("Search the modules", "البحث في الوحدات", "Cari modul"),
         ["askHelp"] = ("Search the help", "البحث في المساعدة", "Cari dalam bantuan"),
         ["shortcuts"] = ("Shortcuts", "الاختصارات", "Pintasan"),
         ["findText"] = ("Find in the text", "البحث في النص", "Cari dalam teks"),

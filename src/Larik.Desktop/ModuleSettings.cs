@@ -84,7 +84,7 @@ internal static class ModuleSettingsView
 
         return new Column([.. settings.Select(s => Control(s.Setting, s.Value))])
         {
-            Gap = 8, Padding = new Edges(0, 0, 6, 20), FlexShrink = 0,
+            Gap = 8, Padding = new Edges(4, 0, 6, 0), FlexShrink = 0,
         };
     }
 }

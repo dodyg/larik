@@ -490,43 +490,11 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     /// <summary>Opens the help on a module. Set by the window.</summary>
     public Action<string> Explain { get; set; } = _ => { };
 
-    private const string SafeModeNote =
+    /// <summary>Opens the page of the modules. Set by the window.</summary>
+    public Action ChooseModules { get; set; } = () => { };
+
+    internal const string SafeModeNote =
         "Safe mode: modules stay off. To use them, close the project, turn safe mode off on the start screen and open it again.";
-
-    private IEnumerable<Blob> ModuleSwitches()
-    {
-        if (Workspace.SafeMode)
-        {
-            yield return Kit.Muted(SafeModeNote);
-            yield break;
-        }
-
-        foreach (var module in Bundled)
-        {
-            yield return new Row(
-                new Column(new ToggleSwitch(
-                    IsOn(module.Id), turned => { _ = Kit.Run(desk, () => ToggleAsync(module.Id)); }, module.Name)
-                {
-                    Density = Density.Compact,
-                })
-                {
-                    FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
-                },
-                Kit.Picture(Icon.Help, $"Help on {module.Name}", () => Explain(module.Id)))
-            {
-                AlignItems = AlignItems.Center, FlexShrink = 0,
-            };
-            if (Workspace.ModuleProblem(module.Id) is { } problem)
-            {
-                yield return Kit.Muted(problem);
-            }
-
-            if (ModuleSettingsView.Of(desk, module.Id) is { } settings)
-            {
-                yield return settings;
-            }
-        }
-    }
 
     /// <summary>Opens what a row of a module's list stands for, with the text it points at selected.</summary>
     public void OpenRow(PanelRow row)
@@ -793,8 +761,10 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         string? Count(int count) => count > 0 ? $"{count}" : null;
 
         var backlinks = new Lazy<IReadOnlyList<InternalLink>>(() => Backlinks);
-        var sections = new List<Blob>([.. Panels(), .. Connected()])
-        {
+        List<Blob> sections =
+        [
+            .. Panels(),
+            .. Connected(),
             folds.Show("Images", Count(Workspace.Assets.Count), true, () => Images(window)),
             folds.Show("Sources", Count(Workspace.Sources.Count), false, References.Items),
             folds.Show("Links", null, false, () =>
@@ -817,14 +787,15 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             folds.Show("Preview and Word export", null, false, Publication.Items),
             folds.Show("Editable copy", null, false, Editable.Items),
             Heading("Project"),
-            folds.Show("Modules", Count(Bundled.Count(m => IsOn(m.Id))) is { } on ? $"{on} on" : null, false, () =>
-            [
-                .. ModuleSwitches(),
-                .. ModuleControls(),
-            ]),
+            new Column(Kit.Line(Kit.Press("Modules\u2026", ChooseModules), Kit.Muted($"{Bundled.Count(m => IsOn(m.Id))} on")))
+            {
+                Padding = new Edges(4, 14, 10, 14), FlexShrink = 0,
+            },
+            .. Workspace.Modules is { Exporters.Count: 0, Importers.Count: 0, Views.Count: 0 } ? Array.Empty<Blob>()
+                : [folds.Show("Module tools", null, true, ModuleControls)],
             folds.Show("Backups", null, false, () => BackupLines.Of(Workspace)),
             folds.Show("Check the project", null, false, Health.Items),
-        };
+        ];
 
         var column = Kit.Scroll(sections);
         column.DropTarget = new DropTarget(

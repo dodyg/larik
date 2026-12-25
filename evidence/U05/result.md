@@ -165,3 +165,13 @@ Run on ARM64, Debug build, because the Release files were in use: 28 new cases t
 Ctrl+Space, added the same day at the owner's request, opens the list after a colon alone, after one letter or a digit, and again after Escape. It can be changed under Shortcuts. Opened that way the list stays while the name is typed or deleted back to the colon. With nothing typed it holds every name, eight common ones first and then by the alphabet; Page Up and Page Down go through it. Where no name can be, a line says what to type. Some input methods for Chinese use Ctrl+Space themselves; that was not tried.
 
 Run on ARM64, Debug build: seven new cases, all failing before the change. Real key presses in a live window opened the list with Ctrl+Space at a colon and put in a name. Two full runs of the 781 tests failed on time limits only: `Checking_and_reading_metadata_do_not_slow_down_with_each_directive` in both (5.0 and 5.2 s, limit 4 s; 1.3 to 1.5 s alone) and `A_whole_novel_splits_and_undoes_without_a_long_wait` in one (20.8 s, limit 20 s). Four more full runs passed, two Debug and two Release, and so did two without the change. The same tests took between 17 and 43 seconds in all, so the load of the machine is the likely reason. Not run: proofs, native publish, x64.
+
+## Modules on a page of their own, 2026-12-25
+
+Asked for by the owner, because the list in the side panel keeps growing. The page has a search box and, for each module, its switch, a sentence on what it does, its help and, once it is on, its settings. It opens from a button in Library, the Project menu, the command search and Ctrl+Shift+U, which can be changed. Escape, the same key, another page or another document lead away, and help opened from a switch leads back to the page. In safe mode the page says why there are no switches.
+
+What modules add for the open document stays in Library: their lists as before, and their buttons under Module tools, which is there only when a module has some.
+
+Limits: the sentences are in English only and belong to the bundled modules. A module from elsewhere has no switch, as before. Ctrl+Shift+X was tried first, but does not reach the window while the text has the focus.
+
+Run on ARM64, Debug build: five new cases and a changed one in the whole window without a display, which did not compile before the change; the full tests, 789, none skipped. The page and the Library panel were drawn offscreen and looked at. Not run: a live window, a screen reader, proofs, native publish, x64.

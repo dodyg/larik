@@ -141,7 +141,7 @@ public sealed class PanelTests
         }
 
         Build();
-        await Assert.That(window.Desk.Folds.Titles).Contains("Spelling").And.Contains("Sources").And.Contains("Modules");
+        await Assert.That(window.Desk.Folds.Titles).Contains("Spelling").And.Contains("Sources");
         foreach (var folds in new[] { window.Desk.Folds, look.Folds })
         {
             foreach (var title in folds.Titles.ToList())

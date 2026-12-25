@@ -191,7 +191,7 @@ internal sealed partial class Workspace : IDisposable
         host.Refreshed += () => services.Ui.Post(ShowModules);
         host.TurnedOff += id => services.Ui.Post(() =>
         {
-            Notice?.Invoke($"{BundledModule.NameOf(id)} stopped working and was turned off. Library, Modules says why.");
+            Notice?.Invoke($"{BundledModule.NameOf(id)} stopped working and was turned off. The Modules page says why.");
             ModulesChanged?.Invoke();
         });
         outputs = new(host, services.Ui, ShowModules);
