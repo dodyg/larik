@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -246,6 +247,7 @@ public sealed partial class Project
     /// </summary>
     public string ImportOriginal(Guid intentId, byte[] bytes, string extension)
     {
+        Origin.Demand("change stored originals");
         lock (gate)
         {
             if (extension.Length is 0 or > 8 || !extension.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)))
@@ -321,6 +323,7 @@ public sealed partial class Project
     /// </summary>
     public void RestoreOriginal(Guid intentId, byte[] bytes, string extension, string digest)
     {
+        Origin.Demand("change stored originals");
         if (StorageFiles.Digest(bytes) != digest)
         {
             throw new InvalidDataException("These are not the bytes of the original.");
@@ -341,6 +344,7 @@ public sealed partial class Project
     /// <summary>Removes the catalog row and records that the file is to go. The bytes stay for now.</summary>
     public void RemoveOriginal(Guid intentId, string digest)
     {
+        Origin.Demand("change stored originals");
         lock (gate)
         {
             if (ReadReceipt(intentId) is { } done)

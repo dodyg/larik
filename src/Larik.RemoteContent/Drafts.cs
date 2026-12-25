@@ -107,6 +107,7 @@ public sealed class DraftQueue
     public (Guid? Id, string? Problem) Queue(
         string source, string title, string locale, string remoteId = "", string baseRevision = "", Guid? featured = null)
     {
+        Larik.Contracts.Origin.Demand("send to a site");
         if (!boundary.Available(site).Contains(RemoteCommand.SaveDraft))
         {
             return (null, "This connection cannot save drafts.");

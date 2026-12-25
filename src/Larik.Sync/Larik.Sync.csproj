@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\Larik.Protocol\Larik.Protocol.csproj" />
+    <ProjectReference Include="..\Larik.Contracts\Larik.Contracts.csproj" />
     <ProjectReference Include="..\Larik.Application\Larik.Application.csproj" />
   </ItemGroup>
 </Project>

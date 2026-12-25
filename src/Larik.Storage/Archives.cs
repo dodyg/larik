@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -16,6 +17,7 @@ public static partial class ProjectArchive
 
     public static void Create(Project project, string archivePath, CancellationToken stop = default)
     {
+        Origin.Demand("copy the project");
         var staging = archivePath + ".staging";
         var temporary = archivePath + ".tmp";
         if (Directory.Exists(staging))

@@ -25,7 +25,11 @@ public sealed record ChangePreview(Guid NodeId, string Kind, string Before, stri
 
 public sealed record ScriptProposal(
     Guid Id, string Title, ScriptPackage Package, ScriptAccess Used, long BaseVersion,
-    IReadOnlyList<ProjectChange> Changes, IReadOnlyList<ChangePreview> Preview);
+    IReadOnlyList<ProjectChange> Changes, IReadOnlyList<ChangePreview> Preview)
+{
+    /// <summary>Made in a model's flow, so it can only be applied through approval.</summary>
+    public bool FromModel { get; } = Origin.Current == OriginKind.Ai;
+}
 
 public sealed record ScriptTable(IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<string>> Rows);
 
@@ -176,7 +180,7 @@ public sealed class ScriptHost(
         }
 
         var allowed = grants.Of(proposal.Package, session.State.ProjectId);
-        if (safeMode || !grants.Enabled(proposal.Package, session.State.ProjectId) || (allowed & proposal.Used) != proposal.Used)
+        if (proposal.FromModel || Origin.Current != OriginKind.Human || safeMode || !grants.Enabled(proposal.Package, session.State.ProjectId) || (allowed & proposal.Used) != proposal.Used)
         {
             return Rejection.NotPermitted;
         }

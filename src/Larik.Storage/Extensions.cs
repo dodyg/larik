@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using Larik.Plugin.Abstractions;
 using Larik.Plugin.Hosting;
 
@@ -30,6 +31,7 @@ public sealed partial class Project : IExtensionStore
 
     public void WriteExtension(string moduleId, ExtensionValue value)
     {
+        Origin.Demand("change project data");
         if (System.Text.Encoding.UTF8.GetByteCount(value.Json) > MaximumExtensionBytes)
         {
             throw new ArgumentException("The value is too large.", nameof(value));

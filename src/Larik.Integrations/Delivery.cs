@@ -62,6 +62,7 @@ public sealed class DeliveryQueue(IDeliveryDestination destination, TimeProvider
         string assignmentId, long assignmentVersion, Guid documentId, string markdown, IReadOnlyList<string> assetDigests,
         string userId)
     {
+        Larik.Contracts.Origin.Demand("submit work");
         var submission = new Submission(
             newId(), assignmentId, assignmentVersion, documentId, markdown, [.. assetDigests], destination.Name, userId,
             newId(), time.GetUtcNow());

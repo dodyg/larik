@@ -31,8 +31,19 @@ public static class Origin
         return new Restore(previous);
     }
 
+    /// <summary>Refuses a change or a disclosure that a model's flow reached.</summary>
+    public static void Demand(string what)
+    {
+        if (Current != OriginKind.Human)
+        {
+            throw new UnapprovedOriginException($"A model may not {what}.");
+        }
+    }
+
     private sealed class Restore(string? previous) : IDisposable
     {
         public void Dispose() => source.Value = previous;
     }
 }
+
+public sealed class UnapprovedOriginException(string message) : InvalidOperationException(message);

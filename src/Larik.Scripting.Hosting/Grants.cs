@@ -14,6 +14,7 @@ public sealed class Grants
 
     public void Grant(ScriptPackage package, Guid projectId, ScriptAccess access)
     {
+        Larik.Contracts.Origin.Demand("grant access");
         lock (gate)
         {
             // Never more than the script declared.

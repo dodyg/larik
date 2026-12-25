@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using SkiaSharp;
 
 namespace Larik.Publishing;
@@ -26,8 +27,11 @@ internal static class WordImages
 /// <summary>Writes the Word document to a file the writer chose, the same way as Markdown.</summary>
 public static class WordExport
 {
-    public static ExportResult Write(string path, byte[] docx, bool confirmedReplace) =>
-        path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)
+    public static ExportResult Write(string path, byte[] docx, bool confirmedReplace)
+    {
+        Origin.Demand("export");
+        return path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)
             ? MarkdownExport.Write(path, docx, confirmedReplace, File.Replace)
             : new(ExportOutcome.Failed, "Choose a file name that ends in .docx.");
+    }
 }

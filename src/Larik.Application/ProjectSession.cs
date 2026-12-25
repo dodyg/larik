@@ -127,6 +127,11 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
     /// </summary>
     public async Task<Rejection> ExecuteAsync(Func<ProjectState, ReplaceBodyCommand?> command)
     {
+        if (Origin.Current != OriginKind.Human)
+        {
+            return Rejection.NotPermitted;
+        }
+
         await saving.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -178,8 +183,17 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
         }
     }
 
+    /// <summary>
+    /// Every change passes here. A model's flow is refused whatever role the session has: what it proposes
+    /// goes through <see cref="Approvals"/>, which a person applies.
+    /// </summary>
     private Rejection Commit(Decision decision)
     {
+        if (Origin.Current != OriginKind.Human)
+        {
+            return Rejection.NotPermitted;
+        }
+
         if (!decision.Accepted)
         {
             return decision.Rejection;

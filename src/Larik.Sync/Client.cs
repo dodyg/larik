@@ -129,6 +129,7 @@ public sealed class SyncClient
     /// <summary>Only the writer connects, after seeing <see cref="Preview"/>. A restored copy is not connected.</summary>
     public void Connect(ISyncTransport connection)
     {
+        Larik.Contracts.Origin.Demand("connect a project");
         transport = connection;
         Save(state with { Connected = true });
         Status = SyncStatus.Pending;
@@ -153,6 +154,7 @@ public sealed class SyncClient
 
     public async Task<SyncStatus> SyncAsync(CancellationToken cancellation = default)
     {
+        Larik.Contracts.Origin.Demand("synchronize");
         if (transport is null)
         {
             return Status = SyncStatus.Off;

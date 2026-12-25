@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using System.Text;
 using Larik.Markdown;
 
@@ -25,8 +26,11 @@ public static class MarkdownExport
 {
     private const string PreviousSuffix = ".larik-previous";
 
-    public static ExportResult Write(string path, string markdown, bool confirmedReplace) =>
-        Write(path, markdown, confirmedReplace, File.Replace);
+    public static ExportResult Write(string path, string markdown, bool confirmedReplace)
+    {
+        Origin.Demand("export");
+        return Write(path, markdown, confirmedReplace, File.Replace);
+    }
 
     /// <summary>The folder beside an output that holds its images.</summary>
     public static string AssetsFolderOf(string path) => Path.GetFileNameWithoutExtension(path) + ".assets";
@@ -37,6 +41,7 @@ public static class MarkdownExport
     /// </summary>
     public static ExportResult Write(string path, Publication publication, bool confirmedReplace)
     {
+        Origin.Demand("export");
         if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
         {
             return new(ExportOutcome.Failed, "Choose a file name that ends in .md.");

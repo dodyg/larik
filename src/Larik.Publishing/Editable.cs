@@ -167,6 +167,7 @@ public static class Editable
     /// <summary>Writes into a folder that is new or empty, so that nothing there is replaced.</summary>
     public static ExportResult Write(string folder, IReadOnlyDictionary<string, byte[]> files)
     {
+        Origin.Demand("export");
         var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (File.Exists(target) || (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()))
         {

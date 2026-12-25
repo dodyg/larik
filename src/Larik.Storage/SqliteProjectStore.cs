@@ -56,6 +56,11 @@ public sealed class SqliteProjectStore : IProjectStore, IDisposable
     /// </summary>
     internal Rejection Append(EventBatch batch, Func<SqliteTransaction, Rejection>? project, Action? beforeCommit)
     {
+        if (Origin.Current != OriginKind.Human)
+        {
+            return Rejection.NotPermitted;
+        }
+
         if (batch.ProjectId != projectId)
         {
             return Rejection.WrongProject;

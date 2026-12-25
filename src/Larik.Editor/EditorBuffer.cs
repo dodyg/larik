@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using Goo;
 
 namespace Larik.Editor;
@@ -64,6 +65,8 @@ public sealed class EditorBuffer
     /// <summary>Replaces a range as one edit of its own in the typing history.</summary>
     public void Patch(int start, int length, string inserted)
     {
+        // An edit here would be saved later as the writer's own.
+        Origin.Demand("edit the open text");
         Document.BreakUndoGroup();
         Document.Apply(new TextChange(new TextRange(start, length), inserted));
         Document.BreakUndoGroup();

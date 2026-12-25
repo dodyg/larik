@@ -86,6 +86,7 @@ public sealed class RemoteBoundary
     /// </summary>
     public RemoteOutcome SaveDraft(IRemoteSite site, SiteMapping mapping, string source, Guid operationId)
     {
+        Larik.Contracts.Origin.Demand("send to a site");
         if (sent.TryGetValue(operationId, out var done))
         {
             return new(true, Mapping: done);
