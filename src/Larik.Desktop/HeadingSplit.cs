@@ -6,9 +6,19 @@ using Markdig.Syntax.Inlines;
 namespace Larik.Desktop;
 
 /// <summary>Proposes a chapter for every level one heading and a scene for every level two heading.</summary>
-internal sealed class HeadingSplitModule() : BundledModule(Id)
+internal sealed class HeadingSplitModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.heading-split";
+
+    private const string Help = """
+        Cuts one long document into chapters and scenes at its headings.
+
+        1. Choose the document in the binder.
+        2. Choose **Split by headings…** in the Project menu, in the menu of a right click on the document, or in the command search.
+        3. Look at what would change, then accept or cancel.
+
+        A heading with `#` becomes a chapter and one with `##` a scene. The heading becomes the title and its line leaves the text. One press of undo takes all of it back.
+        """;
 
     protected override void Register(IPluginContext context) =>
         context.AddProposer(new(Id, "Split by headings\u2026", Propose));

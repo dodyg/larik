@@ -28,6 +28,8 @@ internal static class UiText
         ["paragraphFocus"] = ("Paragraph focus", "التركيز على الفقرة", "Fokus paragraf"),
         ["preview"] = ("Preview", "معاينة", "Pratinjau"),
         ["binder"] = ("Show or hide the binder", "إظهار لوحة المستندات أو إخفاؤها", "Tampilkan atau sembunyikan panel dokumen"),
+        ["help"] = ("Help", "المساعدة", "Bantuan"),
+        ["askHelp"] = ("Search the help", "البحث في المساعدة", "Cari dalam bantuan"),
         ["shortcuts"] = ("Shortcuts", "الاختصارات", "Pintasan"),
         ["findText"] = ("Find in the text", "البحث في النص", "Cari dalam teks"),
         ["documents"] = ("Documents", "المستندات", "Dokumen"),

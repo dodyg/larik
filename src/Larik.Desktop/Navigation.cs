@@ -39,7 +39,7 @@ internal sealed class Keymap
         ("quickOpen", "Ctrl+P"), ("findText", "Ctrl+F"), ("commandSearch", "Ctrl+Shift+P"), ("gotoLine", "Ctrl+G"), ("headings", "Ctrl+H"),
         ("bookmark", "Ctrl+D"), ("back", "Ctrl+Alt+Left"), ("forward", "Ctrl+Alt+Right"), ("lastEdit", "Ctrl+E"),
         ("recent", "Ctrl+R"), ("pin", "Ctrl+Shift+D"), ("focusMode", "F11"), ("typewriter", "F12"), ("paragraphFocus", "F4"),
-        ("preview", "Ctrl+Shift+M"), ("binder", "Ctrl+Shift+B"),
+        ("preview", "Ctrl+Shift+M"), ("binder", "Ctrl+Shift+B"), ("help", "F1"),
         ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"),
         ("heading1", "Ctrl+1"), ("heading2", "Ctrl+2"), ("heading3", "Ctrl+3"),
         ("bullets", "Ctrl+Shift+8"), ("numbers", "Ctrl+Shift+7"), ("quote", "Ctrl+Shift+9"),
@@ -69,6 +69,9 @@ internal sealed class Keymap
     }
 
     public static IReadOnlyList<string> Commands { get; } = [.. Defaults.Select(d => d.Command)];
+
+    /// <summary>The shortcuts that cannot be changed, with what they do.</summary>
+    public static IReadOnlyDictionary<string, string> Fixed => Reserved;
 
     public Chord this[string command] => chords[command];
 
@@ -183,7 +186,7 @@ internal sealed class Navigator
     {
         this.desk = desk;
         path = Path.Combine(preferencesDirectory, "navigation.json");
-        preferences = Load();
+        preferences = Load(path);
         written = Places();
         Keys = new(preferences.Shortcuts);
     }
@@ -512,7 +515,7 @@ internal sealed class Navigator
         ];
     }
 
-    private static string Group(string command) => command is "focusMode" or "typewriter" or "paragraphFocus" or "preview" or "binder" ? "view"
+    private static string Group(string command) => command is "focusMode" or "typewriter" or "paragraphFocus" or "preview" or "binder" or "help" ? "view"
         : Formats.Find(command) is null ? "goTo" : "format";
 
     private Entry Document(Guid id, string group) =>
@@ -610,7 +613,10 @@ internal sealed class Navigator
         (preferences.Bookmarks.ToDictionary(p => p.Key, p => p.Value.ToList()),
             preferences.Pinned?.ToDictionary(p => p.Key, p => p.Value.ToList()));
 
-    private NavigationPreferences Load()
+    /// <summary>The shortcuts chosen on this device, for where no project is open.</summary>
+    public static Keymap KeysOf(string preferencesDirectory) => new(Load(Path.Combine(preferencesDirectory, "navigation.json")).Shortcuts);
+
+    private static NavigationPreferences Load(string path)
     {
         try
         {
@@ -648,36 +654,6 @@ internal sealed class Navigator
         return true;
     }
 
-    /// <summary>The box to type in. The ready-made field keeps the arrow keys and Escape to itself.</summary>
-    private Blob Box(Action<string> changed, string placeholder) => new Row(
-        Look.Draw(Icon.Search),
-        new TextEntry
-        {
-            Value = Query,
-            OnChange = changed,
-            OnSubmit = _ => Choose(),
-            OnKeyDown = Key,
-            Handle = Field,
-            Placeholder = placeholder,
-            PlaceholderColor = Look.Muted,
-            Color = Look.Body,
-            CaretColor = Look.Body,
-            AccessibilityName = UiText.Get(Locale, Mode),
-            FlexGrow = 1,
-            FlexBasis = 0,
-            MinWidth = 0,
-        })
-    {
-        Gap = 8,
-        Padding = new Edges(6, 10),
-        AlignItems = AlignItems.Center,
-        FlexShrink = 0,
-        BorderWidth = 1,
-        BorderRadius = 6,
-        BorderColor = Look.Muted,
-        BackgroundColor = Look.Canvas,
-    };
-
     /// <summary>One box, what it looks through, and what was found.</summary>
     public Blob View()
     {
@@ -688,7 +664,7 @@ internal sealed class Navigator
             _ => Mode,
         };
         var head = new Column(
-            Box(value =>
+            Kit.Search(Query, value =>
             {
                 Query = value;
                 if (Mode == "findText")
@@ -697,14 +673,14 @@ internal sealed class Navigator
                 }
 
                 desk.Say("");
-            }, UiText.Get(Locale, Mode switch
+            }, Choose, Key, Field, UiText.Get(Locale, Mode switch
             {
                 "headings" => "askHeading",
                 "findText" => "askWords",
                 "commandSearch" => "askCommand",
                 "gotoLine" => "askLine",
                 _ => "askDocument",
-            })),
+            }), UiText.Get(Locale, Mode)),
             new ToggleGroup(
                 [.. Modes.Select(m => new ToggleOption(m.Mode, UiText.Get(Locale, m.Name), null!, false))], lit,
                 mode =>

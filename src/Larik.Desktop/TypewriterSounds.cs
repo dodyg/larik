@@ -3,9 +3,17 @@ using Larik.Plugin.Abstractions;
 namespace Larik.Desktop;
 
 /// <summary>The sound of a typewriter while writing, one of five. It is not told what is written.</summary>
-internal sealed class TypewriterModule() : BundledModule(Id)
+internal sealed class TypewriterModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.typewriter-sounds";
+
+    private const string Help = """
+        Plays the sound of a typewriter while you write in the text.
+
+        Under the switch you choose one of five typewriters, the volume, and whether a bell rings at a new line. These choices hold for all your projects on this computer.
+
+        The module is told what kind of key was pressed, never which letter.
+        """;
 
     protected override void Register(IPluginContext context)
     {

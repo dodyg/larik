@@ -30,6 +30,7 @@ internal enum Icon
     Numbers,
     Quote,
     Tag,
+    Help,
 }
 
 /// <summary>Colours, spacing and icons shared by the whole window.</summary>
@@ -143,6 +144,7 @@ internal static class Look
         Icon.Numbers => "M10 6 H20 M10 12 H20 M10 18 H20 M3 5 L5 4 V9 M3 15 A1.5 1.5 0 0 1 6 15 C6 16.5 3 18 3 20 H6",
         Icon.Quote => "M4 5 V19 M9 7 H20 M9 12 H20 M9 17 H16",
         Icon.Tag => "M3 4 H12 L21 13 L13 21 L3 12 Z M7.5 8 H7.51",
+        Icon.Help => "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M9.5 9.5 A2.5 2.5 0 1 1 13 11.8 C12.3 12.2 12 12.7 12 13.5 M12 17 H12.01",
         Icon.Up => "M6 15 L12 9 L18 15",
         _ => "M6 9 L12 15 L18 9",
     };
@@ -177,6 +179,37 @@ internal static class Kit
 
     public static Blob Field(string value, Action<string> changed, string label, string? placeholder = null) =>
         new TextField(value, changed, placeholder!) { Label = label, Density = Density.Compact };
+
+    /// <summary>A box to search in. The ready-made field keeps the arrow keys and Escape to itself.</summary>
+    public static Blob Search(
+        string value, Action<string> changed, Action submit, Func<KeyEvent, bool> key, ElementHandle handle, string placeholder, string name) => new Row(
+        Look.Draw(Icon.Search),
+        new TextEntry
+        {
+            Value = value,
+            OnChange = changed,
+            OnSubmit = _ => submit(),
+            OnKeyDown = key,
+            Handle = handle,
+            Placeholder = placeholder,
+            PlaceholderColor = Look.Muted,
+            Color = Look.Body,
+            CaretColor = Look.Body,
+            AccessibilityName = name,
+            FlexGrow = 1,
+            FlexBasis = 0,
+            MinWidth = 0,
+        })
+    {
+        Gap = 8,
+        Padding = new Edges(6, 10),
+        AlignItems = AlignItems.Center,
+        FlexShrink = 0,
+        BorderWidth = 1,
+        BorderRadius = 6,
+        BorderColor = Look.Muted,
+        BackgroundColor = Look.Canvas,
+    };
 
     /// <summary>One choice of several. The value has to be one of the options.</summary>
     public static Blob Choose<T>(string label, IEnumerable<(T Value, string Title)> options, T value, Action<T> set)

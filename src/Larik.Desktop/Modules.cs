@@ -5,9 +5,11 @@ using Larik.Plugin.Abstractions;
 namespace Larik.Desktop;
 
 /// <summary>A module that only adds to the host; each bundled one is off until it is turned on.</summary>
-internal abstract class BundledModule(string id, bool readsProject = false) : ILarikPlugin
+/// <param name="help">What it does and how to use it, in Markdown, for the help under its name.</param>
+internal abstract class BundledModule(string id, string help, bool readsProject = false) : ILarikPlugin
 {
-    public PluginDescriptor Descriptor { get; } = new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject);
+    public PluginDescriptor Descriptor { get; } =
+        new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject) { Help = [new(NameOf(id), help)] };
 
     public ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
     {
@@ -37,6 +39,10 @@ internal abstract class BundledModule(string id, bool readsProject = false) : IL
         (SyncModule.Id, "Synchronization"),
     ];
 
+    /// <summary>The help of every bundled module, whether it is on or not.</summary>
+    public static IReadOnlyList<(string ModuleId, HelpTopic Topic)> Topics => field ??=
+        [.. All.SelectMany(module => Create(module.Id).Descriptor.Help.Select(topic => (module.Id, topic)))];
+
     public static string NameOf(string id) => All.FirstOrDefault(module => module.Id == id).Name ?? id;
 
     public static ILarikPlugin Create(string id) => id switch
@@ -62,18 +68,33 @@ internal abstract class BundledModule(string id, bool readsProject = false) : IL
 }
 
 /// <summary>Reading time of the scene in front, from its word count alone.</summary>
-internal sealed class ReadingTimeModule() : BundledModule(Id)
+internal sealed class ReadingTimeModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.reading-time";
+
+    private const string Help = """
+        Adds a reading time to the line at the bottom of the window. It is for the document you have open and counts 230 words a minute, rounded up.
+
+        It sees the number of words and not the text.
+        """;
 
     protected override void Register(IPluginContext context) =>
         context.AddStatus(new(Id, words => words == 0 ? "0 min" : $"{(words + 229) / 230} min"));
 }
 
 /// <summary>Shows task list lines as boxes. The Markdown stays as it is written.</summary>
-internal sealed class ChecklistViewModule() : BundledModule(Id)
+internal sealed class ChecklistViewModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.checklist-view";
+
+    private const string Help = """
+        Shows task lists with boxes, so that you can see at a glance what is done.
+
+        1. Write tasks as `- [ ] Buy rope`, and `- [x] Buy rope` once they are done.
+        2. Press **Show Checklist** in Library, under Modules.
+
+        Your text stays as you wrote it. Tick a task by typing the `x` yourself.
+        """;
 
     protected override void Register(IPluginContext context) =>
         context.AddView(new(Id, "Checklist", source => source
@@ -82,9 +103,16 @@ internal sealed class ChecklistViewModule() : BundledModule(Id)
 }
 
 /// <summary>The sample exporter and importer: plain text out, one document per level one heading in.</summary>
-internal sealed class TextExchangeModule() : BundledModule(Id)
+internal sealed class TextExchangeModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.text-exchange";
+
+    private const string Help = """
+        Adds two buttons to Library, under Modules.
+
+        - **Export as Text** writes the manuscript to a `.txt` file. Private fields, notes and whatever is left out of the manuscript do not go along. Markdown marks stay in it.
+        - **Import Text by heading** reads a `.txt` or `.md` file and makes a document of every line that starts with `# `. You see the titles before anything is added, and they go to the end of the Manuscript.
+        """;
 
     protected override void Register(IPluginContext context)
     {

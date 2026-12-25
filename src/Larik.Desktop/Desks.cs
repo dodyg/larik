@@ -10,9 +10,17 @@ using Larik.Plugin.Abstractions;
 namespace Larik.Desktop;
 
 /// <summary>Shows what assignment desks ask for. It adds nothing through the plugin host.</summary>
-internal sealed class DesksModule() : BundledModule(Id)
+internal sealed class DesksModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.desks";
+
+    private const string Help = """
+        Shows assignments from an editorial desk, and submits finished work to it. Its panel is in Library, under Assignment desks.
+
+        No desk can be connected in this version, so the panel stays empty.
+
+        Once there is one, you can accept an assignment, make a project for it and submit the open document. A desk is asked only when you press the button, and what you submit goes without your private notes.
+        """;
 
     protected override void Register(IPluginContext context)
     {

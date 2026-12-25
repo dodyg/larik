@@ -16,9 +16,21 @@ using RemoteComparison = Larik.RemoteContent.Comparison;
 namespace Larik.Desktop;
 
 /// <summary>Lets documents be kept as drafts on websites. It adds nothing through the plugin host.</summary>
-internal sealed class SitesModule() : BundledModule(Id)
+internal sealed class SitesModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.websites";
+
+    private const string Help = """
+        Keeps documents as drafts on a website, and takes in images from outside libraries. Its panels are in Library, under Websites and Image libraries.
+
+        No website and no image library can be connected in this version, so the panels stay empty.
+
+        Once there is one:
+
+        - Saving a draft never changes what readers see. Publishing asks you once more.
+        - Private lines and comments are never sent.
+        - When the text changed on the site too, you compare both and choose.
+        """;
 
     protected override void Register(IPluginContext context)
     {

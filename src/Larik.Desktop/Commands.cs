@@ -84,8 +84,9 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
             }),
         RenameDialog())
     {
+        // In a narrow window the name is cut before any button is.
         Width = 196,
-        FlexShrink = 0,
+        MinWidth = 60,
         OnPointerDown = press =>
         {
             if (press.Button == PointerButton.Secondary)
@@ -313,6 +314,6 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
             Density = Density.Compact,
             Placement = PortalPlacement.BottomEnd,
         });
-        return new Row([.. items]) { Gap = 6, AlignItems = AlignItems.Center };
+        return new Row([.. items]) { Gap = 6, AlignItems = AlignItems.Center, FlexShrink = 0 };
     }
 }

@@ -47,6 +47,11 @@ internal sealed class WorkspaceWindow : Cell
     private FormatBar? formats;
     private ScriptsView? scripts;
     private bool scripting;
+    private HelpView? help;
+    private bool helping;
+
+    /// <summary>What was chosen in the binder when the help was opened. Another choice is shown instead of it.</summary>
+    private Guid? helpedAt;
 
     internal WorkspaceWindow(Launcher launcher, ThemeService? themes = null)
     {
@@ -226,8 +231,24 @@ internal sealed class WorkspaceWindow : Cell
     {
         if (launcher.Desk is not { } desk)
         {
-            shown = null;
-            return launcher.View();
+            if (shown is not null)
+            {
+                (shown, help, helping) = (null, null, false);
+            }
+
+            launcher.Help = () =>
+            {
+                var keys = Navigator.KeysOf(launcher.PreferencesDirectory);
+                (help, helping) = (new HelpView(() => HelpTopics.All(keys, null), Rebuild), true);
+                Rebuild();
+            };
+            return helping
+                ? help!.View("en", () =>
+                {
+                    helping = false;
+                    Rebuild();
+                })
+                : launcher.View();
         }
 
         if (!ReferenceEquals(shown, desk))
@@ -249,6 +270,12 @@ internal sealed class WorkspaceWindow : Cell
             navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory) { Library = library };
             desk.Actions.Keys = navigator.Keys;
             navigator.Elsewhere = command => Aid(desk, command);
+            (help, helping) = (new HelpView(() => HelpTopics.All(navigator.Keys, desk.Workspace), Rebuild), false);
+            library.Explain = module =>
+            {
+                Aid(desk, "help");
+                help.Open(module);
+            };
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
             formats = new FormatBar(desk, navigator)
             {
@@ -290,7 +317,10 @@ internal sealed class WorkspaceWindow : Cell
         // Turned off while its page was open: back to the text.
         scripting &= desk.Workspace.IsOn(ScriptsModule.Id);
 
-        Blob center = scripting && OperatingSystem.IsWindows() ? scripts!.View()
+        helping &= desk.Selected == helpedAt;
+
+        Blob center = helping ? help!.View(navigator!.Locale, () => Aid(desk, "help"))
+            : scripting && OperatingSystem.IsWindows() ? scripts!.View()
             : continuous ? Reading(desk)
             : boarding ? Boarding()
             : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh, choice, scene =>
@@ -307,13 +337,13 @@ internal sealed class WorkspaceWindow : Cell
             }
             : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
         // Going over the cards is not opening them.
-        if (!boarding && !scripting)
+        if (!boarding && !scripting && !helping)
         {
             navigator!.Observe();
         }
 
         // Always the same shape: a mounted editor cannot move to another parent.
-        var tabs = !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
+        var tabs = !helping && !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
         center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
@@ -392,7 +422,7 @@ internal sealed class WorkspaceWindow : Cell
         Kit.Run(desk, () => navigator.Run(command));
         if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent" or "findText")
         {
-            (side, beside) = (Side.Find, true);
+            (side, beside, helping) = (Side.Find, true, false);
             Rebuild();
             desk.Workspace.Ui.Post(() => navigator.Field.Focus());
         }
@@ -406,12 +436,18 @@ internal sealed class WorkspaceWindow : Cell
         if (command == "focusMode")
         {
             board?.KeepAll();
-            (boarding, scripting) = (false, false);
+            (boarding, scripting, helping) = (false, false, false);
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header, previewing));
             (splitting, beside, outlining, binding, header, previewing) =
                 (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header, next.Previewing);
             // What had the focus may be hidden now, and without a focus no key would lead back.
             desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+        }
+        else if (command == "help")
+        {
+            board?.KeepAll();
+            (helping, helpedAt) = (!helping, desk.Selected);
+            desk.Workspace.Ui.Post(() => (helping ? help!.Field : desk.Pane?.Handle)?.Focus());
         }
         else if (command == "preview")
         {
@@ -494,7 +530,7 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
+        var writing = !helping && !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
         // These act on the text being written, so the other pages do not have them.
         Blob[] tools = !writing ? [] :
         [
@@ -510,13 +546,13 @@ internal sealed class WorkspaceWindow : Cell
         return new Row(
             Kit.Picture(Icon.Binder, $"{(binding ? "Hide" : "Show")} the binder ({navigator!.Keys["binder"]})", () => navigator.Run("binder"), binding),
             commands!.NameView(),
-            new ToggleGroup(
+            new Column(new ToggleGroup(
                 [
                     new ToggleOption("write", "Write", null!, false), new ToggleOption("board", "Board", null!, false),
                     new ToggleOption("outline", "Outline", null!, false), new ToggleOption("read", "Read", null!, false),
                     .. desk.Workspace.IsOn(ScriptsModule.Id) ? [new ToggleOption("scripts", "Scripts", null!, false)] : Array.Empty<ToggleOption>(),
                 ],
-                scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
+                helping ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
                 id =>
                 {
                     board!.KeepAll();
@@ -524,6 +560,7 @@ internal sealed class WorkspaceWindow : Cell
                     outlining = id == "outline";
                     continuous = id == "read";
                     scripting = id == "scripts";
+                    helping = false;
                     if (continuous)
                     {
                         reader!.Open();
@@ -534,11 +571,12 @@ internal sealed class WorkspaceWindow : Cell
             {
                 Density = Density.Compact,
                 AccessibilityName = "View",
-            },
+            }) { FlexShrink = 0 },
             Kit.Picture(Icon.Undo, commands!.UndoName, () => { _ = Kit.Run(desk, commands!.UndoAsync); }),
             Kit.Picture(Icon.Redo, commands!.RedoName, () => { _ = Kit.Run(desk, commands!.RedoAsync); }),
             new Column { FlexGrow = 1 },
-            new Row(tools) { Gap = 8, AlignItems = AlignItems.Center },
+            new Row(tools) { Gap = 8, AlignItems = AlignItems.Center, FlexShrink = 0 },
+            Kit.Picture(Icon.Help, $"{UiText.Get(navigator!.Locale, "help")} ({navigator.Keys["help"]})", () => navigator.Run("help"), helping),
             commands!.View())
         {
             Gap = 8,

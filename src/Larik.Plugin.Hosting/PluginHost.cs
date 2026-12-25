@@ -138,6 +138,18 @@ public sealed partial class PluginHost(
         return true;
     }
 
+    /// <summary>The help of the active modules, by module and then in the order each gave it.</summary>
+    public IReadOnlyList<(string ModuleId, HelpTopic Topic)> Help
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. modules.Values.OrderBy(module => module.Id, StringComparer.Ordinal).SelectMany(module => module.Help.Select(topic => (module.Id, topic)))];
+            }
+        }
+    }
+
     /// <summary>By module and then as each registered them, which is the order they are filled in.</summary>
     public IReadOnlyList<FieldContribution> Fields
     {
@@ -289,6 +301,13 @@ public sealed partial class PluginHost(
                 return Refuse(id, "incompatible", $"It needs API {descriptor.MinApi} to {descriptor.MaxApi}; this is {PluginApi.Current}.");
             }
 
+            // A copy, so that what was looked at is what is shown.
+            IReadOnlyList<HelpTopic> help = [.. descriptor.Help];
+            if (HelpRules.Problem(help) is { } unfit)
+            {
+                return Refuse(id, "descriptor", unfit);
+            }
+
             if (safeMode && descriptor.Optional)
             {
                 return Refuse(id, "safe-mode", "Optional modules are off in safe mode.");
@@ -305,7 +324,7 @@ public sealed partial class PluginHost(
                 failures.RemoveAll(f => f.ModuleId == id);
             }
 
-            var made = module = new Module(plugin, id, store, descriptor.ReadsProject ? Read : null, Refresh, settings);
+            var made = module = new Module(plugin, id, store, descriptor.ReadsProject ? Read : null, Refresh, settings, help);
             using var limit = new CancellationTokenSource(activationLimit, time);
             var token = limit.Token;
             await Task.Run(() => plugin.ActivateAsync(made, token).AsTask(), CancellationToken.None).WaitAsync(token).ConfigureAwait(false);
@@ -490,7 +509,7 @@ public sealed partial class PluginHost(
 
     private sealed class Module(
         ILarikPlugin plugin, string id, IExtensionStore store, Func<ReadableProject>? read, Action refresh,
-        ISettingStore? settings) : IPluginContext, IPluginData, IPluginSettings
+        ISettingStore? settings, IReadOnlyList<HelpTopic> help) : IPluginContext, IPluginData, IPluginSettings
     {
         private readonly CancellationTokenSource lifetime = new();
         private readonly List<Action<PluginEvent>> listeners = [];
@@ -502,6 +521,8 @@ public sealed partial class PluginHost(
         public ILarikPlugin Plugin => plugin;
 
         public string Id => id;
+
+        public IReadOnlyList<HelpTopic> Help => help;
 
         public bool Stopped => stopped;
 

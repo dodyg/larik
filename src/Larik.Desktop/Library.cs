@@ -464,6 +464,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             : $"{name} could not be turned on. {Workspace.ModuleProblem(moduleId)}");
     }
 
+    /// <summary>Opens the help on a module. Set by the window.</summary>
+    public Action<string> Explain { get; set; } = _ => { };
+
     private const string SafeModeNote =
         "Safe mode: modules stay off. To use them, close the project, turn safe mode off on the start screen and open it again.";
 
@@ -477,10 +480,18 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
         foreach (var module in Bundled)
         {
-            yield return new ToggleSwitch(
-                IsOn(module.Id), turned => { _ = Kit.Run(desk, () => ToggleAsync(module.Id)); }, module.Name)
+            yield return new Row(
+                new Column(new ToggleSwitch(
+                    IsOn(module.Id), turned => { _ = Kit.Run(desk, () => ToggleAsync(module.Id)); }, module.Name)
+                {
+                    Density = Density.Compact,
+                })
+                {
+                    FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
+                },
+                Kit.Picture(Icon.Help, $"Help on {module.Name}", () => Explain(module.Id)))
             {
-                Density = Density.Compact,
+                AlignItems = AlignItems.Center, FlexShrink = 0,
             };
             if (Workspace.ModuleProblem(module.Id) is { } problem)
             {

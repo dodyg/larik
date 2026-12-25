@@ -7,9 +7,25 @@ namespace Larik.Desktop;
 /// Characters are the documents in a folder named Characters, so writing, undo, drafts and backups work
 /// on them as on any other. The module adds new ones and lists where in the manuscript each is named.
 /// </summary>
-internal sealed class CharactersModule() : BundledModule(Id, readsProject: true)
+internal sealed class CharactersModule() : BundledModule(Id, Help, readsProject: true)
 {
     public const string Id = "dev.larik.characters";
+
+    private const string Help = """
+        Keeps a page for each character and shows which scenes name them.
+
+        ## Add a character
+
+        Press **New character…** in Library, under Characters, and type a name. It is a document in a folder named Characters, with headings for role, appearance, background and notes. You can also put any document into that folder yourself.
+
+        ## See where someone appears
+
+        Library, Characters lists every character with the scenes that name them. Choose a scene to go to the name in the text.
+
+        ## Other names
+
+        Names are found as whole words, the way they are written. If someone is also called something else, add those names to the `aliases` field of the character, in the Metadata panel, with commas between them.
+        """;
     public const string New = Id + ".new";
     public const string Folder = "Characters";
 

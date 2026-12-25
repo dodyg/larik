@@ -1,0 +1,313 @@
+namespace Larik.Desktop;
+
+/// <summary>What the help says. The app's own topics are here; each module brings its own.</summary>
+internal static class HelpTopics
+{
+    /// <summary>The topics of the app, then of the bundled modules, on or off, then of any other module that is on.</summary>
+    /// <param name="workspace">The open project, or null on the start screen.</param>
+    public static IReadOnlyList<HelpPage> All(Keymap keys, Workspace? workspace)
+    {
+        string State(string moduleId) => workspace is null ? ""
+            : workspace.IsOn(moduleId) ? "On in this project."
+            : workspace.SafeMode ? "Off, because the project was opened in safe mode."
+            : "Off. Turn it on in the side panel under Library, Modules.";
+        var others = (workspace?.Modules.Help ?? []).Where(help => !BundledModule.Knows(help.ModuleId));
+        return
+        [
+            .. App(keys),
+            .. BundledModule.Topics.Concat(others).Select(help => new HelpPage(
+                "Modules", help.Topic.Title, help.Topic.Markdown, help.ModuleId, State(help.ModuleId))),
+        ];
+    }
+
+    private static IEnumerable<HelpPage> App(Keymap keys)
+    {
+        yield return new("Start here", "First steps", $"""
+            A project holds everything about one book or paper: its text, notes, images and sources. It is a folder on your computer whose name ends in `.larik`.
+
+            1. On the start screen, type a name and choose a template: Blank, Novel or Research paper.
+            2. Press **Choose a folder and create**. Use a folder that OneDrive or Dropbox does not sync.
+            3. Choose a document in the binder on the left and start writing.
+
+            You never have to save. The line at the bottom says **Saved** once your text is safely written.
+
+            ## The parts of the window
+
+            - The **binder** on the left holds your documents and folders.
+            - The **pages** at the top show your work in different ways: Write, Board, Outline and Read.
+            - The **side panel** on the right has Metadata, Revise, Find, Library and Settings. It shows on the Write page.
+            - The **Project** menu holds backups and whatever concerns the whole project.
+
+            Press {keys["commandSearch"]} to find any command by its name.
+            """);
+        yield return new("Start here", "Projects", """
+            ## Open and close
+
+            The start screen lists the projects you opened last. **Open a project folder** opens any other: choose its `.larik` folder. To go back to the start screen, choose **Close project** in the Project menu.
+
+            ## Rename
+
+            Right-click the project's name at the top, or choose **Rename project…** in the Project menu. Its folder gets the same name.
+
+            ## Safe mode
+
+            If a module causes trouble, close the project, turn on **Safe mode** on the start screen and open it again. All modules stay off.
+            """);
+        yield return new("Start here", "Keyboard shortcuts", $"""
+            You can change the shortcuts in this first table in the side panel, under Settings, Shortcuts.
+
+            | Command | Shortcut |
+            | --- | --- |
+            {string.Join('\n', Keymap.Commands.Select(command => $"| {UiText.Get("en", command)} | {keys[command]} |"))}
+
+            ## Always the same
+
+            | Command | Shortcut |
+            | --- | --- |
+            {string.Join('\n', Keymap.Fixed.Select(fixedKey => $"| {fixedKey.Value} | {fixedKey.Key} |"))}
+
+            The keys with Alt, and Delete, work on the chosen item in the binder.
+            """);
+
+        yield return new("Writing", "The text", $"""
+            You write plain text with Markdown marks, such as `**bold**`. The marks stay visible while you write. **Preview** shows the result beside your text ({keys["preview"]}).
+
+            ## Format
+
+            Use the buttons above the text, their shortcuts, or a right click in the text.
+
+            | You write | You get |
+            | --- | --- |
+            | `# Title`, `## Title` | Headings |
+            | `**bold**`, `*italic*`, `~~gone~~` | **bold**, *italic*, ~~gone~~ |
+            | `- item`, `1. item` | Lists |
+            | `- [ ] task` | A task |
+            | `> words` | A quotation |
+            | `[words](address)` | A link |
+            | `:smile:` | An emoji, by its GitHub name |
+            | `text[^1]` and `[^1]: note` | A footnote |
+
+            ## Undo
+
+            The arrows at the top take back your newest change, whether you typed it or changed the project. Hold the mouse over an arrow to see what it would undo.
+
+            ## Two views
+
+            The button with two columns shows the same document twice, so that you can read one part while you write another.
+            """);
+        yield return new("Writing", "Writing without distraction", $"""
+            - **Focus mode** ({keys["focusMode"]}) hides everything but your text. The same key brings it back.
+            - **Typewriter scrolling** ({keys["typewriter"]}) keeps the line you write at one height.
+            - **Paragraph focus** ({keys["paragraphFocus"]}) dims every other paragraph.
+            - **Show or hide the binder** ({keys["binder"]}) makes room for the text.
+
+            In the side panel, Settings, Writing aids sets the height of the line. The panel button at the top hides the side panel.
+            """);
+        yield return new("Writing", "Metadata and private fields", """
+            Metadata is what you note about a document or a paragraph without publishing it. It stands at the top of the document or above the paragraph, and it stays out of Markdown and Word exports.
+
+            ## Details
+
+            Under **Metadata** in the side panel, every document and folder has a synopsis, a status, a target number of words, and a switch **In the manuscript**. Turn that off to leave it out of exports and word counts.
+
+            ## Fields
+
+            Press the tag button above the text, or use **Add a field**. Choose whether it belongs to the document or to the paragraph at the cursor. Some names mean something to Larik:
+
+            | Field | What it does |
+            | --- | --- |
+            | `title` | The title of the document |
+            | `language` | The language for the spelling check |
+            | `tags` | Words to find it by |
+            | `word-target` | How many words it should have |
+
+            Any other name is yours to use.
+            """);
+        yield return new("Writing", "Spelling", """
+            Open **Revise** in the side panel and then Spelling, and press **Check spelling**. It checks the open document with the dictionaries of Windows and sends nothing anywhere.
+
+            For each unknown word you can take a suggestion, ignore it once or everywhere, or learn it for yourself or for this project.
+
+            Set the language of the project in the same place. A document or paragraph in another language can have a `language` field of its own. If a dictionary is missing, add that language in the settings of Windows.
+            """);
+
+        yield return new("Organizing", "The binder", """
+            The binder holds three areas:
+
+            - **Manuscript** is what you publish.
+            - **Research** is for notes. Nothing in it is ever exported.
+            - **Trash** keeps what you removed until you delete it for good.
+
+            ## Add, rename and move
+
+            Use the two buttons above the binder for a new document or folder. Right-click an item for everything you can do with it, such as renaming.
+
+            Drag an item to move it, or choose it and use Alt with the arrow keys: up and down change its order, left and right move it out of a folder or into the one above.
+
+            ## Remove
+
+            Delete moves an item to Trash. From there you can restore it, or delete it for good, which cannot be undone.
+            """);
+        yield return new("Organizing", "Board and Outline", """
+            ## Board
+
+            Shows the items of a folder as cards with their synopsis and status. Write in a card directly. Drag a card to change the order, and open a folder to see its own cards. **New card** adds a scene.
+
+            ## Outline
+
+            Shows the whole project as a table with status and word counts. Use the arrows in a row to move it, and the box to say whether it is in the manuscript. Choose a title to open it.
+
+            With the module Scene planning, the outline can also be filtered and put in the order of the story.
+            """);
+        yield return new("Organizing", "Split and merge documents", """
+            - **F7** splits the document at the cursor. What follows becomes a new document.
+            - **F8** merges the next document into this one. The next one goes to Trash.
+
+            Both are also in Revise, under Split and merge, where you can type a title for the new part. Comments and private fields go with their text.
+
+            To cut a long document at all its headings at once, turn on the module Split by headings.
+            """);
+        yield return new("Organizing", "Find your way", $"""
+            - **Quick open** ({keys["quickOpen"]}): type part of a title to open a document.
+            - **Find in the text** ({keys["findText"]}): looks through this document or all of them. You can replace words in the open document.
+            - **Headings** ({keys["headings"]}): jumps to a heading of this document.
+            - **Go to line** ({keys["gotoLine"]}): type a number.
+            - **Back** and **Forward** ({keys["back"]}, {keys["forward"]}): the places where you have been.
+            - **Return to the last edit** ({keys["lastEdit"]}).
+            - **Bookmark this place** ({keys["bookmark"]}): bookmarks are listed in quick open.
+            - **Pin this document** ({keys["pin"]}): keeps it among the tabs above the text.
+
+            The history stays on this computer. Settings, History has a private session that writes none down, and a button to clear it.
+            """);
+
+        yield return new("Revising", "Comments", """
+            Select some text and press **F9**, or right-click and choose **Comment on the selection…**. Your comments are in the side panel under **Revise**.
+
+            Choose a comment to go to its text. You can reply, resolve it, mark it as yours, or attach it to another place when its text is gone. Comments are private to the project and are never exported.
+
+            For suggestions and review rounds, turn on the module Review suggestions.
+            """);
+        yield return new("Revising", "Drafts", """
+            A draft is a named copy of a document that you can go back to. Open **Revise**, Drafts, type a name and press **Keep as draft**.
+
+            - **Read** shows the draft.
+            - **Compare** shows what differs. Tick the changes you want from the draft and press **Apply chosen changes**.
+            - **Restore** puts the whole draft back.
+
+            The text you have now is kept as a draft first, so nothing is lost.
+            """);
+        yield return new("Revising", "Read", """
+            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text.
+
+            Change how it looks under Settings, Text, in the side panel.
+            """);
+
+        yield return new("Library", "Images", """
+            Open **Library** in the side panel, then Images.
+
+            1. Add an image from a file, paste it, or drop it on the panel. PNG, JPEG, WebP and SVG files up to 20 MB are taken.
+            2. Put the cursor where it should go and press **Place**.
+            3. Describe it for readers who cannot see it. You can add a caption.
+
+            The image is copied into the project. An image that a document or a draft uses cannot be removed.
+            """);
+        yield return new("Library", "Sources and citations", """
+            Open **Library**, Sources. Add a source by hand, or import a CSL-JSON file, which most reference managers can write.
+
+            Press **Cite** to put a citation at the cursor. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one.
+
+            To export citations, choose a citation style once: a `.csl` file. Larik formats the citations and adds the list of references when you export.
+            """);
+        yield return new("Library", "Links between documents", """
+            Open **Library**, Links, type part of a title and choose the document to link to. The link goes in at the cursor and still works after you rename or move the document.
+
+            Below it you see which documents link to the open one.
+
+            If a linked document is not part of an export, only the words of the link remain.
+            """);
+        yield return new("Library", "Diagrams", """"
+            Write a diagram in Mermaid, in a block like this:
+
+            ~~~
+            ```mermaid
+            flowchart TD
+              Plan --> Write --> Revise
+            ```
+            ~~~
+
+            Its picture appears in **Library**, Diagrams, together with any mistake and its line. A Word export has the picture; a Markdown export keeps the block.
+            """");
+
+        yield return new("In and out", "Export", """
+            ## Markdown
+
+            Press **Export** at the top to write the manuscript to one Markdown file.
+
+            ## Word
+
+            Open **Library**, Preview and Word export. Press **Preview** to see the order and the headings, then **Export as Word…**.
+
+            ## What is left out
+
+            Research, Trash, private fields and comments are never exported, and neither is whatever is switched off with **In the manuscript**. To leave something out of just the next export, choose it in the binder and then **Leave out of the next export** in the Project menu.
+
+            If something would be lost, such as a missing image, the export stops and says why.
+
+            ## Editable copy
+
+            Library, Editable copy writes one Markdown file for each document, which Larik can import again.
+            """);
+        yield return new("In and out", "Import Markdown", """
+            Open **Library**, Import Markdown, and choose a file or a folder. You see what would be added and what is wrong with it. Nothing changes until you press **Import**. The documents go to the end of the Manuscript.
+
+            Images on the web stay as links. Larik fetches nothing.
+            """);
+        yield return new("In and out", "Backups", """
+            While a project is open, Larik backs it up every day it changes and keeps the last seven days. **Library**, Backups says where they are and when the last one was made.
+
+            - **Back up now** in the Project menu makes one yourself. Those are never removed.
+            - **Restore a backup…** makes a new project from a backup. The one you have is not touched.
+
+            A backup holds everything, also private notes, comments and Trash.
+
+            Keep a copy of your backups on another drive. If this computer breaks, the ones on it are gone too.
+            """);
+        yield return new("In and out", "When something goes wrong", """
+            ## Not saved
+
+            If the line at the bottom says **Not saved**, for example because the disk is full, your text is still in the window. Press **Retry saving** at the top, or choose **Save a copy of unsaved text…** in the Project menu.
+
+            ## Check the project
+
+            **Library**, Check the project looks for damage and changes nothing. If it finds any, **Repair into a new copy** makes a repaired project beside this one.
+
+            ## A damaged project
+
+            If a project does not open because it is damaged, restore a backup on the start screen.
+            """);
+
+        yield return new("Setting up", "Look and text", """
+            Everything is in the side panel under **Settings**, and holds for all projects on this computer.
+
+            - **Theme** changes the colors. You can try one before you keep it. **Follow Windows** changes with the light and dark mode of Windows.
+            - **Text** sets font, size, line height and width, once for writing and once for reading, and the scale of the window.
+            - **Your colors** makes a theme of your own.
+            - **Language** changes the menus that are translated so far. It does not change the language of your text.
+            - **Shortcuts** changes the keys. Type one such as `Ctrl+Shift+E` and press Enter.
+            """);
+        yield return new("Setting up", "Modules", """
+            Modules add features that not everyone needs. All of them are off until you turn them on.
+
+            Open **Library** in the side panel, then Modules, and use the switches. The question mark beside a switch explains what the module does. Your choice holds for this project on this computer.
+
+            If a module keeps failing, Larik turns it off and says so. Your text does not depend on any module.
+
+            Every module has a topic of its own at the end of this list.
+            """);
+        yield return new("Setting up", "Your privacy", """
+            Your project stays on this computer. Larik sends no usage data, uploads nothing and fetches nothing from the web on its own.
+
+            Research, private fields and comments never go into an export. Backups and copies of the project do hold them, so be careful with whom you share those.
+            """);
+    }
+}

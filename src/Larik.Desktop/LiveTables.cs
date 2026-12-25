@@ -7,9 +7,28 @@ using Larik.Scripting.Editor;
 namespace Larik.Desktop;
 
 /// <summary>Shows the query blocks of a note as tables. It adds nothing through the plugin host.</summary>
-internal sealed class TablesModule() : BundledModule(Id)
+internal sealed class TablesModule() : BundledModule(Id, Help)
 {
     public const string Id = "dev.larik.live-tables";
+
+    private const string Help = """
+        Shows lists of your manuscript as tables. Write a block like this in a research note, and the table appears in Library, under Live tables:
+
+        ~~~
+        ```query
+        FROM manuscript
+        WHERE status = "Draft"
+        ORDER BY wordCount ASC
+        SELECT title, wordCount
+        ```
+        ~~~
+
+        - The fields are `title`, `status`, `wordCount` and `target`.
+        - `WHERE` and `ORDER BY` can be left out. Put `AND` between several conditions.
+        - Compare with `=`, `!=`, `<`, `>`, `<=` or `>=`. Texts can also use `contains`.
+
+        The table follows the project as it changes. It is never written into your note or an export.
+        """;
 
     protected override void Register(IPluginContext context)
     {
