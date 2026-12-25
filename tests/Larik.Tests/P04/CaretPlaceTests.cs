@@ -15,8 +15,6 @@ public sealed class CaretPlaceTests
     private const string Before = "The boat left early.\n\nNobody waved.\n\nThe harbour was quiet.\n";
     private const string After = "The old boat left early.\n\nNobody waved.\n\nThe #harbour was quiet.\n";
 
-    static CaretPlaceTests() => Goo.Application.Renderer = RendererPreference.Software;
-
     private sealed class Page(EditorPane pane) : Cell
     {
         protected override Blob Build()

@@ -10,8 +10,6 @@ namespace Larik.Tests.U05;
 [NotInParallel]
 public sealed class HelpTests
 {
-    static HelpTests() => Goo.Application.Renderer = RendererPreference.Software;
-
     private sealed class Reader : AccessibilityAdapter
     {
         public AccessibilityTree? Tree { get; private set; }
