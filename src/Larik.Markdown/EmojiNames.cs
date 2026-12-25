@@ -3,7 +3,7 @@ using Markdig.Extensions.Emoji;
 namespace Larik.Markdown;
 
 /// <summary>The names GitHub gives to emoji. Names only: a smiley such as :) stays as written.</summary>
-internal static class EmojiNames
+public static class EmojiNames
 {
     /// <summary>
     /// What Markdig 1.8.0 lacks, or shows differently, of the names in GitHub's gemoji 4.1.0 (MIT):
@@ -52,7 +52,37 @@ internal static class EmojiNames
         woman_with_veil 👰‍♀️ wood 🪵 woozy_face 🥴 worm 🪱 x_ray 🩻 yarn 🧶 yawning_face 🥱 yellow_circle 🟡 yellow_square 🟨 yo_yo 🪀
         """;
 
-    public static EmojiMapping Mapping()
+    private static readonly Lazy<IReadOnlyList<(string Name, string Emoji)>> all = new(() =>
+        [.. Shortcodes().Select(e => (Name: e.Key.Trim(':'), Emoji: e.Value)).OrderBy(e => e.Name.Length).ThenBy(e => e.Name, StringComparer.Ordinal)]);
+
+    /// <summary>What a writer sees first when nothing is typed yet.</summary>
+    private static readonly string[] Common = ["smile", "joy", "heart", "+1", "tada", "rocket", "eyes", "fire"];
+
+    private static readonly Lazy<IReadOnlyList<(string Name, string Emoji)>> browsed = new(() =>
+        [.. all.Value.OrderBy(e => Array.IndexOf(Common, e.Name) is >= 0 and var at ? at : Common.Length).ThenBy(e => e.Name, StringComparer.Ordinal)]);
+
+    /// <summary>
+    /// Every name when nothing is typed, some common ones first and then by the alphabet. Otherwise
+    /// the names that begin with what was typed, the shortest first, and then those with a later word that does.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Emoji)> Find(string typed)
+    {
+        if (typed.Length == 0)
+        {
+            return browsed.Value;
+        }
+
+        var start = typed.ToLowerInvariant();
+        return
+        [
+            .. all.Value.Where(e => e.Name.StartsWith(start, StringComparison.Ordinal)),
+            .. all.Value.Where(e => !e.Name.StartsWith(start, StringComparison.Ordinal) && e.Name.Contains($"_{start}", StringComparison.Ordinal)),
+        ];
+    }
+
+    internal static EmojiMapping Mapping() => new(Shortcodes(), new Dictionary<string, string>());
+
+    private static IDictionary<string, string> Shortcodes()
     {
         var names = EmojiMapping.GetDefaultEmojiShortcodeToUnicode();
         var parts = Newer.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
@@ -61,6 +91,6 @@ internal static class EmojiNames
             names[$":{parts[i]}:"] = parts[i + 1];
         }
 
-        return new(names, new Dictionary<string, string>());
+        return names;
     }
 }

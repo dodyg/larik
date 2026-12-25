@@ -87,6 +87,14 @@ internal static class HelpTopics
             | `:smile:` | An emoji, by its GitHub name |
             | `text[^1]` and `[^1]: note` | A footnote |
 
+            ## Emoji
+
+            Type a colon and at least two letters, such as `:smi`, and a list of matching emoji opens. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. Any word of a name works: `:heart` also finds `:sparkling_heart:`.
+
+            To look through all of them, type a colon and press {keys["emoji"]}. Page Down and Page Up go faster. The same key brings back a list you closed, and finds names that begin with a digit, such as `:100:`.
+
+            Your text keeps the name. The emoji itself shows in the preview, on the Read page and in Word.
+
             ## Undo
 
             The arrows at the top take back your newest change, whether you typed it or changed the project. Hold the mouse over an arrow to see what it would undo.

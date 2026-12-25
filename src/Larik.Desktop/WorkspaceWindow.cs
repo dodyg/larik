@@ -45,6 +45,8 @@ internal sealed class WorkspaceWindow : Cell
     private ThemeView? looks;
     private Window? watched;
     private FormatBar? formats;
+    private EmojiList? emoji;
+    private readonly ElementHandle page = new();
     private ScriptsView? scripts;
     private bool scripting;
     private HelpView? help;
@@ -277,6 +279,7 @@ internal sealed class WorkspaceWindow : Cell
                 help.Open(module);
             };
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
+            emoji = new EmojiList(Rebuild);
             formats = new FormatBar(desk, navigator)
             {
                 AddMetadata = paragraph =>
@@ -356,6 +359,7 @@ internal sealed class WorkspaceWindow : Cell
             },
             Footer(desk),
             formats!.Menu(launcher.Window),
+            emoji!.View(page),
             binder!.Overlays(launcher.Window),
             desk.Actions.Dialog(),
             Kit.Dialog(desk))
@@ -363,6 +367,7 @@ internal sealed class WorkspaceWindow : Cell
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = desk.Theme.Canvas,
+            Handle = page,
             OnKeyDown = key => formats!.Key(key) || Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key) || desk.Actions.Key(key),
             Direction = UiText.RightToLeft(navigator!.Locale) ? Direction.RightToLeft : Direction.LeftToRight,
         };
@@ -414,7 +419,7 @@ internal sealed class WorkspaceWindow : Cell
         var modifiers = key.Modifiers;
         if (navigator!.Keys.Match(key.Key, modifiers.HasCtrl, modifiers.HasShift, modifiers.HasAlt) is not { } command
             || key.IsComposing && command is not ("focusMode" or "typewriter" or "paragraphFocus")
-            || Formats.Find(command) is not null && desk.Pane?.Controller.IsFocused != true)
+            || (command == "emoji" || Formats.Find(command) is not null) && desk.Pane?.Controller.IsFocused != true)
         {
             return false;
         }
@@ -448,6 +453,20 @@ internal sealed class WorkspaceWindow : Cell
             board?.KeepAll();
             (helping, helpedAt) = (!helping, desk.Selected);
             desk.Workspace.Ui.Post(() => (helping ? help!.Field : desk.Pane?.Handle)?.Focus());
+        }
+        else if (command == "emoji")
+        {
+            if (desk.Pane is not { } pane)
+            {
+                desk.Say("Open a document first.");
+                return true;
+            }
+
+            pane.Handle.Focus();
+            if (!emoji!.Open(pane))
+            {
+                desk.Say($"Type a colon and the beginning of an emoji name, such as :smi, and then press {navigator!.Keys["emoji"]}.");
+            }
         }
         else if (command == "preview")
         {
@@ -597,14 +616,20 @@ internal sealed class WorkspaceWindow : Cell
             pane.OnCommand(command =>
             {
                 desk.Workspace.Typed(command);
+                emoji!.Before(pane, command.Kind);
                 desk.Workspace.Ui.Post(() => Follow(desk));
             });
             var view = pane.CreateView(desk.Theme, styled: false);
             view.Handle = pane.Handle;
             var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
             view.OnFocus = _ => desk.Use(pane);
+            view.OnChange = change => emoji!.Follow(pane, change);
+            view.OnKeyDown = emoji!.Key;
+            view.OnBlur = _ => emoji.Close();
+            view.OnWheel = _ => emoji.Close();
             view.OnPointerDown = press =>
             {
+                emoji.Close();
                 pane.Buffer.Settle();
                 formats!.Press(pane, press);
             };

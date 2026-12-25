@@ -61,6 +61,9 @@ public sealed class EditorBuffer
 
     public string Text => Document.GetText();
 
+    /// <summary>At most <paramref name="most"/> characters before a place, without reading the whole text.</summary>
+    public string Before(int place, int most) => Document.GetText(new TextRange(Math.Max(0, place - most), Math.Min(place, most)));
+
     public long Version => Document.Version;
 
     public bool CanUndo => Document.CanUndo;
