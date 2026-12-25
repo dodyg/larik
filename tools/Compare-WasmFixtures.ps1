@@ -6,8 +6,8 @@ $output = Join-Path $root 'artifacts/wasm-fixtures'
 Remove-Item -LiteralPath $output -Recurse -Force -ErrorAction Ignore
 dotnet publish "$root/tools/WasmFixtures/Larik.WasmFixtures.csproj" -c Release -o $output
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$main = Get-ChildItem -LiteralPath $output -Recurse -Filter main.mjs | Select-Object -First 1
-$lines = node $main.FullName
+Copy-Item -LiteralPath "$root/tools/WasmFixtures/main.mjs" -Destination "$output/wwwroot"
+$lines = node "$output/wwwroot/main.mjs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $found = $lines | Where-Object { $_.StartsWith('FIXTURE ') } | Select-Object -First 1
 $wasm = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($found.Substring(8)))
