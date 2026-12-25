@@ -183,3 +183,9 @@ A page that edits a Markdown list in a Research document as rows: add, nest, mov
 Run (Release, not native): OutlineTextTests 11/11, OutlinerTests 4/4, HeaderTests, HelpTests and ModulesPageTests. The page was rendered offscreen once and looked at, which found missing indentation, now fixed. Full checks, proofs, native publish and CI: not run.
 
 Not met: folding is not remembered; a line cannot be split at the caret. Not in the plan or requirements.
+
+## Outlines under Write, 2026-12-25
+
+Asked for by the owner: the Outliner page is gone, and a document with `view: outline` in its header is edited as an outline on the Write page. A Markdown or Outline switch sets and removes the field. The binder offers New Markdown document and New outline; an outline made in the Manuscript starts left out of it. The Outline page is now called Overview.
+
+Not met: in an outline, a jump from Find, headings or comments does not show the place; two views and preview are not there.

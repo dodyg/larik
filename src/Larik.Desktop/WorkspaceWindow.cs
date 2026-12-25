@@ -54,7 +54,6 @@ internal sealed class WorkspaceWindow : Cell
     private ModulesView? modules;
     private bool managing;
     private OutlinerView? outliner;
-    private bool planning;
 
     /// <summary>What was chosen in the binder when the help or the modules were opened. Another choice is shown instead.</summary>
     private Guid? helpedAt;
@@ -277,7 +276,7 @@ internal sealed class WorkspaceWindow : Cell
             desk.Actions.Keys = navigator.Keys;
             navigator.Elsewhere = command => Aid(desk, command);
             (help, helping) = (new HelpView(() => HelpTopics.All(navigator.Keys, desk.Workspace), Rebuild), false);
-            (outliner, planning) = (new OutlinerView(desk, Rebuild), false);
+            outliner = new OutlinerView(desk, Rebuild) { Mode = () => Mode(desk) };
             (modules, managing) = (new ModulesView(library, desk, Rebuild), false);
             commands.Modules = library.ChooseModules = () =>
             {
@@ -313,6 +312,7 @@ internal sealed class WorkspaceWindow : Cell
                     revise!.StartComment();
                 },
                 Split = () => { _ = Kit.Run(desk, revise!.SplitAsync); },
+                Mode = () => Mode(desk),
             };
             desk.Workspace.SaveStateChanged += FollowSaving;
             (scripts, scripting) = (null, false);
@@ -323,7 +323,7 @@ internal sealed class WorkspaceWindow : Cell
                     Show = () =>
                     {
                         board?.KeepAll();
-                        (boarding, outlining, continuous, scripting, helping, managing, planning) = (false, false, false, true, false, false, false);
+                        (boarding, outlining, continuous, scripting, helping, managing) = (false, false, false, true, false, false);
                         Rebuild();
                     },
                 };
@@ -334,10 +334,9 @@ internal sealed class WorkspaceWindow : Cell
         scripting &= desk.Workspace.IsOn(ScriptsModule.Id);
 
         (helping, managing) = (helping && desk.Selected == helpedAt, managing && desk.Selected == helpedAt);
-        // Another document chosen in the binder is shown for writing.
-        planning &= outliner!.Target() is not { } outlined || outlined == desk.Document;
+        var outlined = outliner!.Applies;
         // Elsewhere the text is written in another way, which must not join the step the outliner holds open.
-        if (!planning || helping || managing || continuous)
+        if (!outlined || helping || managing || scripting || continuous || boarding || outlining)
         {
             outliner.Settle();
         }
@@ -347,7 +346,6 @@ internal sealed class WorkspaceWindow : Cell
             : scripting && OperatingSystem.IsWindows() ? scripts!.View()
             : continuous ? Reading(desk)
             : boarding ? Boarding()
-            : planning ? outliner!.View()
             : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh, choice, scene =>
             {
                 outlining = false;
@@ -360,15 +358,18 @@ internal sealed class WorkspaceWindow : Cell
                 FlexGrow = 1,
                 JustifyContent = JustifyContent.Center,
             }
-            : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
+            : new Row([outlined ? outliner.View() : Editors(desk), .. beside ? [SidePanel(desk)] : Array.Empty<Blob>()])
+            {
+                FlexGrow = 1, MinHeight = 0,
+            };
         // Going over the cards is not opening them.
-        if (!boarding && !planning && !scripting && !helping && !managing)
+        if (!boarding && !scripting && !helping && !managing)
         {
             navigator!.Observe();
         }
 
         // Always the same shape: a mounted editor cannot move to another parent.
-        var tabs = !helping && !managing && !continuous && !outlining && !boarding && !planning && !scripting && header && navigator!.Tabs.Count > 1;
+        var tabs = !helping && !managing && !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
         center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
@@ -463,7 +464,7 @@ internal sealed class WorkspaceWindow : Cell
         if (command == "focusMode")
         {
             board?.KeepAll();
-            (boarding, scripting, helping, managing, planning) = (false, false, false, false, false);
+            (boarding, scripting, helping, managing) = (false, false, false, false);
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header, previewing));
             (splitting, beside, outlining, binding, header, previewing) =
                 (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header, next.Previewing);
@@ -570,6 +571,20 @@ internal sealed class WorkspaceWindow : Cell
         });
     }
 
+    /// <summary>The choice of how the open document is edited.</summary>
+    private Blob Mode(Desk desk) => new Column(new ToggleGroup(
+        [new ToggleOption("markdown", "Markdown", null!, false), new ToggleOption("outline-editor", "Outline", null!, false)],
+        outliner!.Applies ? "outline-editor" : "markdown",
+        id =>
+        {
+            Kit.Run(desk, () => outliner.Choose(id == "outline-editor"));
+            Rebuild();
+        })
+    {
+        Density = Density.Compact,
+        AccessibilityName = "How the document is edited",
+    }) { FlexShrink = 0 };
+
     private Blob Header(Desk desk)
     {
         void Flip(ref bool value)
@@ -578,9 +593,10 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !helping && !managing && !continuous && !outlining && !boarding && !planning && !scripting && desk.Left is not null;
+        var writing = !helping && !managing && !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
         // These act on the text being written, so the other pages do not have them.
-        Blob[] tools = !writing ? [] :
+        // What acts on the Markdown itself is not there for an outline.
+        Blob[] tools = !writing ? [] : outliner!.Applies ? [Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside)] :
         [
             Kit.Picture(Icon.Columns, "Two views of the document", () =>
             {
@@ -597,11 +613,10 @@ internal sealed class WorkspaceWindow : Cell
             new Column(new ToggleGroup(
                 [
                     new ToggleOption("write", "Write", null!, false), new ToggleOption("board", "Board", null!, false),
-                    new ToggleOption("outline", "Outline", null!, false), new ToggleOption("read", "Read", null!, false),
-                    new ToggleOption("outliner", "Outliner", null!, false),
+                    new ToggleOption("outline", "Overview", null!, false), new ToggleOption("read", "Read", null!, false),
                     .. desk.Workspace.IsOn(ScriptsModule.Id) ? [new ToggleOption("scripts", "Scripts", null!, false)] : Array.Empty<ToggleOption>(),
                 ],
-                helping || managing ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : planning ? "outliner" : outlining ? "outline" : "write",
+                helping || managing ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
                 id =>
                 {
                     board!.KeepAll();
@@ -609,15 +624,10 @@ internal sealed class WorkspaceWindow : Cell
                     outlining = id == "outline";
                     continuous = id == "read";
                     scripting = id == "scripts";
-                    planning = id == "outliner";
                     (helping, managing) = (false, false);
                     if (continuous)
                     {
                         reader!.Open();
-                    }
-                    else if (planning)
-                    {
-                        outliner!.Open();
                     }
 
                     Rebuild();

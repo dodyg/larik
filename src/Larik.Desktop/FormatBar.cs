@@ -32,6 +32,9 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
 
     public Action Split { get; set; } = () => { };
 
+    /// <summary>The switch between Markdown and outline, which stands with what acts on the document.</summary>
+    public Func<Blob> Mode { get; set; } = () => new Column();
+
     /// <summary>Where the menu of the text is open, in the window.</summary>
     public Point? MenuAt { get; private set; }
 
@@ -62,6 +65,7 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
             Button("quote", Look.Draw(Icon.Quote)), Gap(),
             Kit.Picture(Icon.Tag, "Add metadata", () => AddMetadata(false)),
             new Column { FlexGrow = 1 },
+            Mode(),
             new Tooltip($"Show the text formatted, beside where you write ({navigator.Keys["preview"]})", Kit.Press(
                 Name("preview"), () => Run("preview"), Previewing ? ButtonVariant.Primary : ButtonVariant.Outline)))
         {

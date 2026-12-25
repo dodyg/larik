@@ -69,7 +69,7 @@ public sealed class HeaderTests
         using var window = new Window();
         using var host = new Host(window);
         string[] tools = ["Two views of the document", "Side panel", "Use the reading text settings"];
-        foreach (var page in new[] { "Board", "Outline", "Read", "Write" })
+        foreach (var page in new[] { "Board", "Overview", "Read", "Write" })
         {
             host.Press(page);
             foreach (var tool in tools)
@@ -84,7 +84,7 @@ public sealed class HeaderTests
     {
         using var window = new Window();
         using var host = new Host(window);
-        foreach (var page in new[] { "Write", "Board", "Outline", "Read" })
+        foreach (var page in new[] { "Write", "Board", "Overview", "Read" })
         {
             host.Press(page);
             await Assert.That(host.Shows("New folder")).IsTrue();

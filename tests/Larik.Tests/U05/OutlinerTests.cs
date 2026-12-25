@@ -42,6 +42,8 @@ public sealed class OutlinerTests
 
         private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
 
+        public bool Shows(string name) => Under(reader.Tree!.Root!).Any(n => n.Name == name);
+
         public void Press(string name)
         {
             var node = Under(reader.Tree!.Root!).First(n => n.Name == name
@@ -93,83 +95,138 @@ public sealed class OutlinerTests
         }
     }
 
+    private const string Header = "---\nview: outline\n---\n";
+
+    /// <summary>A document in Research that is marked as an outline, chosen and holding these lines.</summary>
+    private static Guid Outline(Window window, string lines)
+    {
+        var (id, _) = window.Workspace.AddItem(window.Workspace.ResearchId, NodeKinds.Document, "Plan");
+        window.Desk.Select(id);
+        window.Type(Header + lines);
+        return id;
+    }
+
     [Test]
-    public async Task A_story_is_outlined_by_typing_and_keys_and_kept_as_a_list_in_Research()
+    public async Task A_new_outline_is_written_under_Write_by_typing_and_keys()
     {
         using var window = new Window();
+        window.Desk.Select(window.Workspace.ResearchId);
         var host = new Host(window);
-        host.Press("Outliner");
-        host.Press("Start an outline");
-        var id = window.Node("Story outline");
-        await Assert.That(window.Workspace.Nodes.Single(n => n.NodeId == id).ParentId).IsEqualTo(window.Workspace.ResearchId);
+        host.Press("New document");
+        host.Press("New outline");
+        var id = window.Desk.Document!.Value;
+        await Assert.That(host.Text).IsEqualTo(Header);
+        host.Key(Goo.Key.Escape);
 
+        host.Press("Line: Untitled line");
         host.Type("Act one");
         host.Key(Goo.Key.Enter);
         host.Type("Letter");
         host.Key(Goo.Key.Tab);
         host.Key(Goo.Key.Enter);
         host.Type("Train");
-        await Assert.That(host.Text).IsEqualTo("- Act one\n  - Letter\n  - Train\n");
+        await Assert.That(host.Text).IsEqualTo(Header + "\n- Act one\n  - Letter\n  - Train\n");
 
         host.Key(Goo.Key.Up, KeyModifiers.Alt);
-        await Assert.That(host.Text).IsEqualTo("- Act one\n  - Train\n  - Letter\n");
         host.Type("!");
         host.Key(Goo.Key.Down);
         host.Key(Goo.Key.Tab, KeyModifiers.Shift);
-        await Assert.That(host.Text).IsEqualTo("- Act one\n  - Train!\n- Letter\n");
+        await Assert.That(host.Text).IsEqualTo(Header + "\n- Act one\n  - Train!\n- Letter\n");
 
         // An empty line goes with Backspace and the keyboard returns to the one above.
         host.Key(Goo.Key.Enter);
         host.Key(Goo.Key.Backspace);
         host.Type("s");
-        await Assert.That(host.Text).IsEqualTo("- Act one\n  - Train!\n- Letters\n");
 
         // A note is written where Shift+Enter puts the keyboard, and Escape goes back to its line.
         host.Key(Goo.Key.Enter, KeyModifiers.Shift);
         host.Type("Soon");
-        await Assert.That(host.Text).IsEqualTo("- Act one\n  - Train!\n- Letters\n  Soon\n");
         host.Key(Goo.Key.Escape);
         host.Type(".");
-        await Assert.That(host.Text).IsEqualTo("- Act one\n  - Train!\n- Letters.\n  Soon\n");
+        const string kept = Header + "\n- Act one\n  - Train!\n- Letters.\n  Soon\n";
+        await Assert.That(host.Text).IsEqualTo(kept);
 
         // The window is closed here, on the thread that opened it: reopening goes on from another.
         host.Dispose();
         await window.ReopenAsync();
-        await Assert.That(window.Workspace.Stored(id)).IsEqualTo("- Act one\n  - Train!\n- Letters.\n  Soon\n");
+        await Assert.That(window.Workspace.Stored(id)).IsEqualTo(kept);
+    }
+
+    [Test]
+    public async Task The_writer_chooses_how_a_document_is_edited_and_the_document_remembers()
+    {
+        using var window = new Window();
+        window.Type("- a\n- b\n");
+        using var host = new Host(window);
+        await Assert.That(host.Shows("Line: a")).IsFalse();
+        host.Press("Outline");
+        await Assert.That(host.Text).IsEqualTo(Header + "- a\n- b\n");
+        await Assert.That(host.Shows("Line: a")).IsTrue();
+        await Assert.That(host.Shows("Two views of the document")).IsFalse();
+        host.Press("Markdown");
+        await Assert.That(host.Text).IsEqualTo("- a\n- b\n");
+        await Assert.That(host.Shows("Line: a")).IsFalse();
+    }
+
+    [Test]
+    public async Task A_new_outline_in_the_manuscript_is_left_out_of_it_and_a_new_document_is_not_an_outline()
+    {
+        using var window = new Window();
+        var binder = new BinderPanel(window.Desk);
+        window.Desk.Select(window.Node("Chapter 1"));
+        binder.AddOutline();
+        var outline = window.Desk.Document!.Value;
+        await Assert.That(window.Workspace.Outline().Row(outline).Details.Excluded).IsTrue();
+        await Assert.That(window.Workspace.Current(outline)).IsEqualTo(Header);
+        binder.Add(NodeKinds.Document);
+        await Assert.That(window.Workspace.Current(window.Desk.Document!.Value)).IsEqualTo("");
+    }
+
+    [Test]
+    public async Task An_empty_outline_has_a_line_to_type_on_and_stays_as_it_is_until_then()
+    {
+        using var window = new Window();
+        Outline(window, "");
+        using var host = new Host(window);
+        await Assert.That(host.Text).IsEqualTo(Header);
+        host.Press("Line: Untitled line");
+        host.Type("a");
+        await Assert.That(host.Text).IsEqualTo(Header + "\n- a\n");
     }
 
     [Test]
     public async Task A_line_is_dragged_by_its_mark_to_another_place()
     {
         using var window = new Window();
-        var (id, _) = window.Workspace.AddItem(window.Workspace.ResearchId, NodeKinds.Document, "Story outline");
-        window.Desk.Select(id);
-        window.Type("- a\n- b\n- c\n");
+        Outline(window, "- a\n- b\n- c\n");
         using var host = new Host(window);
-        host.Press("Outliner");
 
         host.Drag("c", "a", 0.1);
-        await Assert.That(host.Text).IsEqualTo("- c\n- a\n- b\n");
+        await Assert.That(host.Text).IsEqualTo(Header + "- c\n- a\n- b\n");
         host.Drag("c", "b", 0.9);
-        await Assert.That(host.Text).IsEqualTo("- a\n- b\n- c\n");
+        await Assert.That(host.Text).IsEqualTo(Header + "- a\n- b\n- c\n");
         host.Drag("c", "a", 0.5);
-        await Assert.That(host.Text).IsEqualTo("- a\n  - c\n- b\n");
+        await Assert.That(host.Text).IsEqualTo(Header + "- a\n  - c\n- b\n");
         // Below an open line with others under it is above the first of them.
         host.Drag("b", "a", 0.9);
-        await Assert.That(host.Text).IsEqualTo("- a\n  - b\n  - c\n");
+        await Assert.That(host.Text).IsEqualTo(Header + "- a\n  - b\n  - c\n");
         // The triangle is also the mark of its line: a press without a drag still folds.
         host.Press("Fold a");
         host.Press("Open a");
-        await Assert.That(host.Text).IsEqualTo("- a\n  - b\n  - c\n");
+        await Assert.That(host.Text).IsEqualTo(Header + "- a\n  - b\n  - c\n");
     }
 
     [Test]
     public async Task Undo_takes_back_what_was_typed_on_a_line_at_one_go()
     {
         using var window = new Window();
-        var host = new Host(window);
-        host.Press("Outliner");
-        host.Press("Start an outline");
+        Outline(window, "");
+        // What was typed to set it up is not part of what is undone.
+        var id = window.Desk.Document!.Value;
+        await window.ReopenAsync();
+        window.Desk.Select(id);
+        using var host = new Host(window);
+        host.Press("Line: Untitled line");
         host.Type("Act one");
         host.Key(Goo.Key.Enter);
         host.Type("Letter");
@@ -177,40 +234,36 @@ public sealed class OutlinerTests
         async Task Undo(string left)
         {
             host.Press("Undo");
-            await Assert.That(host.Text).IsEqualTo(left);
+            await Assert.That(host.Text).IsEqualTo(Header + left);
         }
 
-        await Undo("- Act one\n- \n");
+        await Undo("\n- Act one\n- \n");
         host.Press("Redo");
-        await Assert.That(host.Text).IsEqualTo("- Act one\n- Letter\n");
-        await Undo("- Act one\n- \n");
+        await Assert.That(host.Text).IsEqualTo(Header + "\n- Act one\n- Letter\n");
+        await Undo("\n- Act one\n- \n");
         // The new line was a step of its own, and so is what was typed before it.
-        await Undo("- Act one\n");
-        await Undo("- \n");
+        await Undo("\n- Act one\n");
+        await Undo("");
 
         // Writing goes on as before after an undo.
         host.Press("Line: Untitled line");
         host.Type("Act two");
-        await Assert.That(host.Text).IsEqualTo("- Act two\n");
-        await Undo("- \n");
-        host.Dispose();
+        await Assert.That(host.Text).IsEqualTo(Header + "\n- Act two\n");
+        await Undo("");
     }
 
     [Test]
     public async Task Folding_hides_what_is_under_a_line_and_changes_nothing()
     {
         using var window = new Window();
-        var (id, _) = window.Workspace.AddItem(window.Workspace.ResearchId, NodeKinds.Document, "Story outline");
-        window.Desk.Select(id);
-        window.Type("- a\n  - b\n- c\n");
+        var id = Outline(window, "- a\n  - b\n- c\n");
         var view = new OutlinerView(window.Desk, () => { });
-        view.Open();
         view.Fold(view.Visible()[0].Id);
         await Assert.That(string.Join(",", view.Visible().Select(i => i.Title))).IsEqualTo("a,c");
-        await Assert.That(window.Workspace.Current(id)).IsEqualTo("- a\n  - b\n- c\n");
+        await Assert.That(window.Workspace.Current(id)).IsEqualTo(Header + "- a\n  - b\n- c\n");
 
         // What was typed in the text itself is read again.
-        window.Desk.Left!.Controller.Selection = new(new TextPosition(0), new TextPosition(0));
+        window.Desk.Left!.Controller.Selection = new(new TextPosition(Header.Length), new TextPosition(Header.Length));
         window.Type("- z\n");
         await Assert.That(view.Visible().Any(i => i.Title == "z")).IsTrue();
     }

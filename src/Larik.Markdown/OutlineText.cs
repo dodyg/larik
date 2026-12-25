@@ -49,6 +49,25 @@ public sealed partial class OutlineText
 
     public IReadOnlyList<Item> Items => items;
 
+    /// <summary>Whether there is text before the list other than the header of private fields.</summary>
+    public bool HasOtherText { get; private set; }
+
+    /// <summary>Whether the header of a document asks for it to be edited as an outline: <c>view: outline</c>.</summary>
+    public static bool IsMarked(string text)
+    {
+        // Asked at every redraw, so only the header is read.
+        var from = text.StartsWith('\uFEFF') ? 1 : 0;
+        if (string.CompareOrdinal(text, from, "---", 0, 3) != 0)
+        {
+            return false;
+        }
+
+        var close = text.IndexOf("\n---", from + 3, StringComparison.Ordinal);
+        return close >= 0
+            && LarikMarkdown.Analyze(text[..(close + 4)] + "\n").Header.TryGetValue("view", out var view)
+            && view is ["outline"];
+    }
+
     public static OutlineText Parse(string text)
     {
         var outline = new OutlineText { newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n" };
@@ -61,6 +80,7 @@ public sealed partial class OutlineText
             var next = text.IndexOf('\n', at) is >= 0 and var found ? found + 1 : text.Length;
             var whole = text[at..next];
             var line = whole.TrimEnd('\r', '\n');
+            line = number == 0 ? line.TrimStart('\uFEFF') : line;
             var trimmed = line.TrimStart();
             at = next;
 
@@ -87,7 +107,7 @@ public sealed partial class OutlineText
                     Lead = match.Groups["lead"].Value,
                     Mark = match.Groups["mark"].Value,
                     Title = match.Groups["title"].Value,
-                    End = whole[line.Length..],
+                    End = whole[whole.TrimEnd('\r', '\n').Length..],
                 };
                 outline.items.Add(item);
             }
@@ -102,6 +122,7 @@ public sealed partial class OutlineText
         }
 
         outline.before = preamble.ToString();
+        outline.HasOtherText = !string.IsNullOrWhiteSpace(LarikMarkdown.Analyze(outline.before).PublicSource);
         return outline;
     }
 

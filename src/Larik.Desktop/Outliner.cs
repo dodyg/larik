@@ -7,12 +7,13 @@ using Larik.Markdown;
 namespace Larik.Desktop;
 
 /// <summary>
-/// A Research document's Markdown list as rows that are typed in and moved about. The document stays the
-/// only copy: every change is written into it at once and saved like typing.
+/// The open document's Markdown list as rows that are typed in and moved about. The document stays the only
+/// copy: every change is written into it at once and saved like typing. A field in its header, <c>view:
+/// outline</c>, has it edited this way.
 /// </summary>
 internal sealed class OutlinerView(Desk desk, Action changed)
 {
-    public const string Title = "Story outline";
+    private const string Field = "view";
 
     private readonly Dictionary<int, ElementHandle> handles = [];
     private readonly HashSet<int> folded = [];
@@ -32,58 +33,35 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
     private Workspace Workspace => desk.Workspace;
 
-    /// <summary>The chosen document when it is in Research, or else the story outline there, if any.</summary>
-    public Guid? Target() => desk.Selected is { } chosen && InResearch(chosen) ? chosen
-        : Workspace.Nodes.FirstOrDefault(n => n.Kind == NodeKinds.Document && n.Title == Title && InResearch(n.NodeId))?.NodeId;
+    /// <summary>The switch back to Markdown.</summary>
+    public Func<Blob> Mode { get; set; } = () => new Column();
 
-    private bool InResearch(Guid id)
+    /// <summary>Whether the open document asks to be edited as an outline.</summary>
+    public bool Applies => desk.Left is { } pane && OutlineText.IsMarked(pane.Buffer.Text);
+
+    /// <summary>Marks the open document as an outline or as ordinary Markdown.</summary>
+    public void Choose(bool outlined)
     {
-        var node = Workspace.Nodes.FirstOrDefault(n => n.NodeId == id);
-        if (node is not { Kind: NodeKinds.Document })
-        {
-            return false;
-        }
-
-        while (Workspace.Nodes.FirstOrDefault(n => n.NodeId == node.ParentId) is { } parent)
-        {
-            node = parent;
-        }
-
-        return node.ParentId == Workspace.ResearchId;
-    }
-
-    /// <summary>Shows the outline there is, with the keyboard in its first row.</summary>
-    public void Open()
-    {
-        if (Target() is not { } id)
+        if (desk.Document is not { } id || outlined == Applies)
         {
             return;
         }
 
-        desk.Select(id);
-        Load();
-        if (outline.Items.Count > 0)
+        Settle();
+        var text = Workspace.Current(id);
+        var header = Metadata.Read(text).FirstOrDefault(block => block.Scope == MetadataScope.Document);
+        var edit = Metadata.Change(text, header?.Line ?? 0, Field, outlined ? ["outline"] : null);
+        if (edit.Patch is not { } patch || !Workspace.Patch(id, patch))
+        {
+            desk.Say(edit.Problem ?? "The text changed. Try again.");
+            return;
+        }
+
+        changed();
+        if (outlined && Load().Items.Count > 0)
         {
             Focus(outline.Items[0].Id);
         }
-    }
-
-    public void Start()
-    {
-        if (Target() is null)
-        {
-            var (node, rejection) = Workspace.AddItem(Workspace.ResearchId, NodeKinds.Document, Title);
-            if (rejection != Rejection.None)
-            {
-                desk.Report(rejection);
-                return;
-            }
-
-            desk.Select(node);
-        }
-
-        Open();
-        Add();
     }
 
     /// <summary>The rows as the document has them now, whatever changed it.</summary>
@@ -97,6 +75,12 @@ internal sealed class OutlinerView(Desk desk, Action changed)
             folded.Clear();
             noting.Clear();
             handles.Clear();
+            // There is always a line to type on. It is written only once something is typed in it.
+            if (outline.Items.Count == 0)
+            {
+                outline.Insert(null, folded: false);
+            }
+
             notes.Clear();
             lines.Clear();
             over = null;
@@ -133,6 +117,14 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         var next = outline.ToString();
         if (desk.Left is { } pane && desk.Document == loaded && next != written)
         {
+            if (!Metadata.Kept(written, next))
+            {
+                // Read again, so that the rows show what the document still holds.
+                loaded = null;
+                desk.Say("Not changed: that would change or detach private metadata.");
+                return;
+            }
+
             var (start, end) = (0, 0);
             var most = Math.Min(next.Length, written.Length);
             while (start < most && next[start] == written[start])
@@ -175,11 +167,9 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         Write($"note {id}");
     }
 
-    public void Add(int? after = null)
+    public void Add(int after)
     {
-        Load();
-        after ??= outline.Items.Count > 0 ? outline.Items[^1].Id : null;
-        var made = outline.Insert(after, after is { } id && folded.Contains(id));
+        var made = Load().Insert(after, folded.Contains(after));
         wanted = made;
         Write();
         Focus(made);
@@ -367,35 +357,36 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
     public Blob View()
     {
-        if (Target() is null)
-        {
-            return new Column(
-                new EmptyState("No story outline yet", "Plan the story as a list you can nest and rearrange. It is kept in Research and never exported."),
-                new Row(Kit.Press(desk, "Start an outline", Start, ButtonVariant.Primary)) { JustifyContent = JustifyContent.Center })
-            {
-                FlexGrow = 1, Gap = 12, JustifyContent = JustifyContent.Center,
-            };
-        }
-
         Load();
-        var title = Workspace.Nodes.FirstOrDefault(n => n.NodeId == loaded)?.Title ?? Title;
+        var title = Workspace.Nodes.FirstOrDefault(n => n.NodeId == loaded)?.Title ?? "";
         var rows = new List<Blob>
         {
             new Column(
-                Kit.Strong(title, 20),
+                new Row(new Column(Kit.Strong(title, 20)) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 }, Mode())
+                {
+                    Gap = 12, AlignItems = AlignItems.Center,
+                },
                 Kit.Muted("Enter: new line. Tab and Shift+Tab: nest. Alt+Up and Alt+Down, or drag the mark: move. Shift+Enter: note. Ctrl+Enter: fold."))
             {
                 Gap = 4, Padding = new Edges(0, 0, 12, 0), FlexShrink = 0,
             },
         };
+        if (outline.HasOtherText)
+        {
+            rows.Add(Kit.Muted("This document has other text before its list. Choose Markdown to see it."));
+        }
+
         foreach (var item in Visible())
         {
             rows.Add(Line(item));
         }
 
-        rows.Add(new Row(Kit.Press(desk, "Add a line", () => Add(), ButtonVariant.Ghost)) { FlexShrink = 0, Padding = new Edges(8, 0) });
         var page = Kit.Scroll(rows);
         page.Padding = new Edges(24, 28);
+        page.FlexGrow = 1;
+        page.FlexBasis = 0;
+        page.MinWidth = 0;
+        page.Key = "outliner";
         return page;
     }
 

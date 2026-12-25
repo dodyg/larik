@@ -34,7 +34,7 @@ internal static class HelpTopics
             ## The parts of the window
 
             - The **binder** on the left holds your documents and folders.
-            - The **pages** at the top show your work in different ways: Write, Board, Outline, Read and Outliner.
+            - The **pages** at the top show your work in different ways: Write, Board, Overview and Read.
             - The **side panel** on the right has Metadata, Revise, Find, Library and Settings. It shows on the Write page.
             - The **Project** menu holds backups and whatever concerns the whole project.
 
@@ -156,21 +156,27 @@ internal static class HelpTopics
 
             Delete moves an item to Trash. From there you can restore it, or delete it for good, which cannot be undone.
             """);
-        yield return new("Organizing", "Board and Outline", """
+        yield return new("Organizing", "Board and Overview", """
             ## Board
 
             Shows the items of a folder as cards with their synopsis and status. Write in a card directly. Drag a card to change the order, and open a folder to see its own cards. **New card** adds a scene.
 
-            ## Outline
+            ## Overview
 
             Shows the whole project as a table with status and word counts. Use the arrows in a row to move it, and the box to say whether it is in the manuscript. Choose a title to open it.
 
-            With the module Scene planning, the outline can also be filtered and put in the order of the story.
+            With the module Scene planning, the overview can also be filtered and put in the order of the story.
             """);
-        yield return new("Organizing", "Outliner", """
-            The **Outliner** page is for planning a story before you write it: a list in which lines hold other lines, such as acts, scenes and beats.
+        yield return new("Writing", "Outlines", """
+            An outline is a document that you edit as a list in which lines hold other lines, such as acts, scenes and beats. It is for planning a story before you write it.
 
-            Press **Start an outline**. It makes a document named Story outline in Research, so it is never exported.
+            ## Make one
+
+            Press the new document button above the binder and choose **New outline**. To turn any document into an outline, or back, choose **Outline** or **Markdown** above the text on the Write page.
+
+            The choice is kept in the document itself, as `view: outline` in the header at its top. An outline made in the Manuscript is left out of exports and word counts until you turn on **In the manuscript**.
+
+            ## Keys
 
             | Key | What it does |
             | --- | --- |
@@ -184,7 +190,9 @@ internal static class HelpTopics
 
             You can also drag a line by its dot or triangle, with everything under it. Let go near the top of another line to put it before, near the bottom to put it after, and in the middle to put it inside.
 
-            The outline is ordinary Markdown: `- ` lines, set further in for each level. You can also edit it on the Write page. To keep a second outline, make another document in Research, choose it and open the Outliner.
+            ## The text underneath
+
+            The list is ordinary Markdown: `- ` lines, set further in for each level. Text that stands before the list is kept, and you see it when you choose Markdown.
             """);
         yield return new("Organizing", "Split and merge documents", """
             - **F7** splits the document at the cursor. What follows becomes a new document.
