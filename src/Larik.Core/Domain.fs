@@ -119,6 +119,10 @@ type ProjectState internal (shared: Shared) =
     member _.Version = shared.Version
     member internal _.Shared = shared
 
+    /// The nodes in binder order, once something asked for them. States that hold the same nodes share
+    /// it, so a saved text does not have the whole tree walked again. Never part of what is compared.
+    member val internal Ordered: Larik.Contracts.NodeSnapshot array | null = null with get, set
+
 /// Builds states that commands cannot reach in a test's lifetime.
 module internal Testing =
     let atVersion (state: ProjectState) (version: int64) =

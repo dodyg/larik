@@ -22,10 +22,7 @@ internal sealed partial class Workspace
     public event Action? SaveStateChanged;
 
     /// <summary>Why something is not saved, whichever document it is in.</summary>
-    public string? SaveFailure => Nodes
-        .Where(node => node.Kind == NodeKinds.Document)
-        .Select(node => saves.Failure(node.NodeId))
-        .FirstOrDefault(failure => failure is not null);
+    public string? SaveFailure => saves.AnyFailure;
 
     public void RetrySaves() => saves.Retry();
 
@@ -222,31 +219,13 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
             : desk.LeftOut.Remove(chosen) ? $"The next export includes {title} again." : "");
     }
 
-    public async Task ExportAsync()
-    {
-        if (await desk.Picker.SaveFileAsync("Export the manuscript as Markdown", Workspace.Name + ".md") is { } path)
-        {
-            await ExportAsync(path, confirmedReplace: false);
-        }
-    }
-
-    private async Task ExportAsync(string path, bool confirmedReplace)
-    {
-        var result = await Workspace.ExportMarkdownAsync(path, desk.LeftOut, confirmedReplace, desk.Retitled);
-        if (result.Outcome == ExportOutcome.ConfirmReplace)
-        {
-            desk.Ask(new(
-                $"Replace {Path.GetFileName(path)}?",
-                $"{path} exists already.",
-                () => ExportAsync(path, confirmedReplace: true)));
-            return;
-        }
-
-        desk.Say(result.Outcome == ExportOutcome.Written ? $"Exported to {path}. {result.Reason}" : $"Not exported: {result.Reason}");
-    }
+    public Task ExportAsync() => Exporting.ToFileAsync(
+        desk, "Export the manuscript as Markdown", Workspace.Name + ".md", ".md",
+        (path, replace) => Workspace.ExportMarkdownAsync(path, desk.LeftOut, replace, desk.Retitled));
 
     public async Task BackupAsync()
     {
+        desk.Say("Backing up\u2026");
         var path = await Workspace.BackupAsync(Workspace.Backups);
         desk.Say($"Backed up to {path}.");
     }

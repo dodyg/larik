@@ -148,8 +148,14 @@ internal sealed class BoardView
 
     public void Keep(Guid card)
     {
-        if (!typed.Remove(card, out var held) || Item(card) is not { } item)
+        if (!typed.TryGetValue(card, out var held))
         {
+            return;
+        }
+
+        if (Item(card) is not { } item)
+        {
+            typed.Remove(card);
             return;
         }
 
@@ -157,14 +163,15 @@ internal sealed class BoardView
         var details = before with { Synopsis = held.Synopsis, Status = held.Status.Trim() };
         if (details == before)
         {
+            typed.Remove(card);
             return;
         }
 
+        // What was typed stays in the box until it is kept.
         var rejection = Workspace.SetDetails(card, details);
-        if (rejection != Rejection.None)
+        if (rejection == Rejection.None)
         {
-            // What was typed stays in the box.
-            typed[card] = held;
+            typed.Remove(card);
         }
 
         desk.Report(rejection);
@@ -197,9 +204,12 @@ internal sealed class BoardView
             return;
         }
 
-        KeepAll();
-        Pick(card);
-        binder.Drop(new([BinderPanel.Id(card)], BinderPanel.Id(place), at));
+        Kit.Run(desk, () =>
+        {
+            KeepAll();
+            Pick(card);
+            binder.Drop(new([BinderPanel.Id(card)], BinderPanel.Id(place), at));
+        });
     }
 
     private ElementHandle Handle(Guid card)
@@ -359,7 +369,7 @@ internal sealed class BoardView
             Focusable = true,
             AccessibilityName = $"{card.Title}, {words}",
             OnFocus = _ => Pick(id),
-            OnBlur = _ => Keep(id),
+            OnBlur = _ => Kit.Run(desk, () => Keep(id)),
             OnKeyDown = key => Key(id, key),
             OnPointerDown = press =>
             {
@@ -398,7 +408,7 @@ internal sealed class BoardView
         trail.Add(Kit.Strong(path[^1].Title, 20));
         var head = new Row(
             new Row([.. trail]) { Gap = 6, FlexGrow = 1, FlexBasis = 0, MinWidth = 0, FlexWrap = FlexWrap.Wrap, AlignItems = AlignItems.Center },
-            trash ? new Column() : Kit.Press("New card", Add))
+            trash ? new Column() : Kit.Press(desk, "New card", Add))
         {
             Gap = 12, AlignItems = AlignItems.Center, FlexShrink = 0, Padding = new Edges(0, 7, 14, 7),
         };

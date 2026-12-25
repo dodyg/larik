@@ -76,7 +76,10 @@ public sealed partial class Project : ICommitSource
     /// Queues the batch and completes once it is durably committed or refused. Waits for room when
     /// the queue is full, so that no write is dropped.
     /// </summary>
-    public async Task<Rejection> AppendAsync(EventBatch batch)
+    public Task<Rejection> AppendAsync(EventBatch batch) => SendAsync(batch, settled: false);
+
+    /// <param name="settled">Also waits for a checkpoint that the write made due.</param>
+    private async Task<Rejection> SendAsync(EventBatch batch, bool settled)
     {
         if (notifyingThread == Environment.CurrentManagedThreadId)
         {
@@ -99,11 +102,17 @@ public sealed partial class Project : ICommitSource
             throw new ObjectDisposedException(nameof(Project));
         }
 
-        return await write.Done.Task.ConfigureAwait(false);
+        var rejection = await write.Done.Task.ConfigureAwait(false);
+        if (settled)
+        {
+            await write.Settled.Task.ConfigureAwait(false);
+        }
+
+        return rejection;
     }
 
     /// <summary>Like <see cref="AppendAsync"/>, waiting for the result. Not for a UI thread.</summary>
-    public Rejection Append(EventBatch batch) => AppendAsync(batch).GetAwaiter().GetResult();
+    public Rejection Append(EventBatch batch) => SendAsync(batch, settled: true).GetAwaiter().GetResult();
 
     private void StartWriting() => writing = Task.Run(WriteQueued);
 
@@ -133,11 +142,20 @@ public sealed partial class Project : ICommitSource
                 }
 
                 write.Done.SetResult(rejection);
+                if (rejection == Rejection.None)
+                {
+                    // The write is durable. A checkpoint can take long, so whoever saved does not wait for it.
+                    CheckpointWhenDue();
+                }
             }
             catch (Exception error)
             {
                 // The transaction rolled back. The sender hears why, and later writes still run.
-                write.Done.SetException(error);
+                write.Done.TrySetException(error);
+            }
+            finally
+            {
+                write.Settled.SetResult();
             }
         }
     }
@@ -152,7 +170,6 @@ public sealed partial class Project : ICommitSource
             {
                 reached?.Invoke("commit:after");
                 BaselineWhenDue();
-                CheckpointWhenDue();
             }
 
             return rejection;
@@ -500,6 +517,9 @@ public sealed partial class Project : ICommitSource
         public EventBatch Batch { get; } = batch;
 
         public TaskCompletionSource<Rejection> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>The upkeep after the write is over too.</summary>
+        public TaskCompletionSource Settled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private sealed class Unsubscribe(Project project, Action<EventBatch> observer) : IDisposable

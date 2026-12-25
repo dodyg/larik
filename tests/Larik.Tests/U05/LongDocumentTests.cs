@@ -38,6 +38,17 @@ public sealed class LongDocumentTests
         }).Check(Config.QuickThrowOnFailure.WithMaxTest(20_000).WithEndSize(24));
 
     [Test]
+    public async Task A_note_before_a_fence_that_holds_a_directive_does_not_hide_an_open_fence_below()
+    {
+        const string Private = ":::metadata {scope=next}\nnote: x\n:::\n";
+        var source = $"{Private}Under\n\tcode\n[^1]: note\n```\nsee [^1] and [x]\n{Private}words here\n```\n{Private}<div>\n{Private}\tcode\n````\n{Private}";
+        var found = LarikMarkdown.Analyze(source);
+        await Assert.That(Show(found.PublicSource, found.Metadata.Select(m => m.Line), found.Diagnostics.Select(d => (d.Code, d.Line))))
+            .IsEqualTo(Reference(source));
+        await Assert.That(found.Blocked).IsTrue();
+    }
+
+    [Test]
     public async Task A_lone_carriage_return_before_a_directive_does_not_hide_a_later_marker()
     {
         var found = LarikMarkdown.Analyze("word\n\r:::metadata {scope=next}\nnote: x\n:::\n:::\n- ```\n");

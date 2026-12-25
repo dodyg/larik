@@ -6,6 +6,7 @@ using Larik.Contracts;
 using Larik.Core;
 using Larik.Markdown;
 using Larik.Plugin.Abstractions;
+using Larik.Publishing;
 using Larik.Search;
 
 namespace Larik.Desktop;
@@ -66,7 +67,6 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private static readonly string[] ImageTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 
     private readonly Dictionary<string, ImageSource?> thumbnails = [];
-    private SearchIndex? index;
     private Finding? finding;
     private ImportView? imports;
     private ReferenceView? references;
@@ -188,7 +188,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
         var alt = Alt.Trim().Length > 0 ? Alt.Trim() : asset.Title;
         var done = Workspace.InsertImage(
-            document, desk.Left!.Controller.Selection.Active.Offset, asset.AssetId, alt,
+            document, desk.Pane!.Controller.Selection.Active.Offset, asset.AssetId, alt,
             Caption.Trim().Length > 0 ? Caption.Trim() : null);
         desk.Report(Rejection.None, done ? $"Placed {asset.Title}." : "Not placed.");
     }
@@ -215,11 +215,17 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     /// <summary>Each image with the titles of the documents and drafts that use it.</summary>
     public IReadOnlyList<(AssetRecord Asset, IReadOnlyList<string> Uses)> Usages()
     {
+        if (Workspace.Assets is not { Count: > 0 } assets)
+        {
+            return [];
+        }
+
         var titles = Workspace.Nodes.ToDictionary(n => n.NodeId, n => n.Title);
+        var uses = Workspace.ImageUses();
         return
         [
-            .. Workspace.AssetUses().Assets.Select(a => (a.Asset, (IReadOnlyList<string>)
-                [.. a.Uses.Select(u => u.DocumentId).Distinct().Select(id => titles.GetValueOrDefault(id, "?"))])),
+            .. assets.Select(asset => (asset, (IReadOnlyList<string>)
+                [.. uses[asset.AssetId].Select(u => u.DocumentId).Distinct().Select(id => titles.GetValueOrDefault(id, "?"))])),
         ];
     }
 
@@ -227,9 +233,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     {
         if (finding is null)
         {
-            index = new SearchIndex(Path.Combine(Workspace.CacheDirectory, "search"));
-            finding = new Finding(index, Workspace.Searchable, Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message));
-            desk.Owned.Add(this);
+            finding = new Finding(() => Workspace.Index, Workspace.CaptureSearchable, Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message));
         }
 
         finding.Query(Query, Scope);
@@ -251,7 +255,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     /// <summary>Selects the match after the cursor, or the first one again.</summary>
     public void Next()
     {
-        var at = desk.Left?.Controller.Selection is { } now ? Math.Max(now.Anchor.Offset, now.Active.Offset) : 0;
+        var at = desk.Pane?.Controller.Selection is { } now ? Math.Max(now.Anchor.Offset, now.Active.Offset) : 0;
         if (InDocument && (Matches.FirstOrDefault(m => m.Start >= at) ?? Matches.FirstOrDefault()) is { } match)
         {
             Point(match.Start, match.Length);
@@ -297,6 +301,13 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
         if (!InDocument)
         {
+            if (Results.Count == 0 && finding is { } search)
+            {
+                yield return new Column(Kit.Muted(search.Problem is { } problem ? $"The search did not work: {problem}"
+                    : search.Searching ? "Searching\u2026" : "Nothing matches.")) { Padding = new Edges(2, 8), FlexShrink = 0 };
+                yield break;
+            }
+
             yield return Kit.List(Results.Take(50).Select(hit => Kit.Pick(hit.Path, $"{hit.Field}: {hit.Excerpt}", () => Open(hit))));
             yield break;
         }
@@ -378,7 +389,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     private void Point(int start, int length)
     {
-        desk.Left!.Controller.Selection = new TextSelection(new TextPosition(start), new TextPosition(start + length));
+        desk.Pane!.Controller.Selection = new TextSelection(new TextPosition(start), new TextPosition(start + length));
         desk.Say("");
     }
 
@@ -393,7 +404,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         int? occurrence = null;
         if (!all)
         {
-            var at = desk.Left!.Controller.Selection.Active.Offset;
+            var at = desk.Pane!.Controller.Selection.Active.Offset;
             var matches = Workspace.Occurrences(document, Find);
             occurrence = matches.TakeWhile(m => m.Start + m.Length < at).Count();
             if (occurrence >= matches.Count)
@@ -417,7 +428,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             return;
         }
 
-        Workspace.InsertLink(document, desk.Left!.Controller.Selection.Active.Offset, target.NodeId, target.Title);
+        Workspace.InsertLink(document, desk.Pane!.Controller.Selection.Active.Offset, target.NodeId, target.Title);
         LinkText = "";
         desk.Report(Rejection.None, $"Linked to {target.Path}.");
     }
@@ -504,7 +515,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         }
 
         // The text may have changed since the list was made, and a module can be wrong.
-        var text = desk.Left!.Buffer.Text;
+        var text = desk.Pane!.Buffer.Text;
         bool Between(int at) => at == text.Length || !char.IsLowSurrogate(text[at]);
         if (row.Start >= 0 && row.Start <= text.Length && row.Length <= text.Length - row.Start
             && Between(row.Start) && Between(row.Start + row.Length))
@@ -570,51 +581,43 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         desk.Say("");
     }
 
-    public async Task ExportAsync(string exporterId)
-    {
-        if (await desk.Picker.SaveFileAsync("Export the manuscript", Workspace.Name + ".txt") is { } path)
-        {
-            await ExportAsync(exporterId, path, confirmedReplace: false);
-        }
-    }
+    public Task ExportAsync(string exporterId) => Exporting.ToFileAsync(
+        desk, "Export the manuscript", Workspace.Name + ".txt", ".txt", (path, replace) => WriteAsync(exporterId, path, replace));
 
-    private async Task ExportAsync(string exporterId, string path, bool confirmedReplace)
+    private async Task<ExportResult> WriteAsync(string exporterId, string path, bool replace)
     {
         // A mistyped destination must not be able to replace a project database.
         if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
         {
-            desk.Say("Not exported: choose a file name that ends in .txt.");
-            return;
+            return new(ExportOutcome.Failed, "Choose a file name that ends in .txt.", Elsewhere: true);
         }
 
-        if (File.Exists(path) && !confirmedReplace)
+        if (File.Exists(path) && !replace)
         {
-            desk.Ask(new(
-                $"Replace {Path.GetFileName(path)}?",
-                $"{path} exists already.",
-                () => ExportAsync(exporterId, path, confirmedReplace: true)));
-            return;
+            return new(ExportOutcome.ConfirmReplace);
         }
 
         var (output, problem) = await Workspace.ExportWithAsync(exporterId, desk.LeftOut);
         if (output is null)
         {
-            desk.Say($"Not exported: {problem}");
-            return;
+            return new(ExportOutcome.Failed, problem);
         }
 
         var staged = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
             await File.WriteAllBytesAsync(staged, output);
-            File.Move(staged, path, confirmedReplace);
+            File.Move(staged, path, replace);
+            return new(ExportOutcome.Written);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new(ExportOutcome.Failed, error.Message, Elsewhere: true);
         }
         finally
         {
             File.Delete(staged);
         }
-
-        desk.Say($"Exported to {path}.");
     }
 
     /// <summary>Reads a file and says what it holds. Nothing is added until that is confirmed.</summary>
@@ -657,13 +660,12 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     {
         finding?.Dispose();
         diagrams?.Dispose();
-        index?.Dispose();
         foreach (var image in thumbnails.Values)
         {
             image?.Dispose();
         }
 
-        (finding, index, diagrams) = (null, null, null);
+        (finding, diagrams) = (null, null);
         thumbnails.Clear();
     }
 
@@ -756,6 +758,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         Blob Heading(string text) => new Column(Kit.Muted(text)) { Padding = new Edges(16, 14, 2, 14), FlexShrink = 0 };
         string? Count(int count) => count > 0 ? $"{count}" : null;
 
+        var backlinks = new Lazy<IReadOnlyList<InternalLink>>(() => Backlinks);
         var sections = new List<Blob>([.. Panels(), .. Connected()])
         {
             folds.Show("Images", Count(Workspace.Assets.Count), true, () => Images(window)),
@@ -771,8 +774,8 @@ internal sealed class LibraryView(Desk desk) : IDisposable
                     },
                     "Link to", "Title of a document"),
                 Kit.List(Targets().Take(20).Select(target => Kit.Pick(target.Path, null, () => Link(target)))),
-                Kit.Muted(Backlinks.Count == 0 ? "Nothing links to this document." : "Linked from"),
-                Kit.List(Backlinks.Select(link => Kit.Pick(titles.GetValueOrDefault(link.SourceId, "?"), null, () => Follow(link)))),
+                Kit.Muted(backlinks.Value.Count == 0 ? "Nothing links to this document." : "Linked from"),
+                Kit.List(backlinks.Value.Select(link => Kit.Pick(titles.GetValueOrDefault(link.SourceId, "?"), null, () => Follow(link)))),
             ]),
             folds.Show("Diagrams", null, false, Diagrams),
             Heading("In and out"),

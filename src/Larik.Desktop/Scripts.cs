@@ -513,32 +513,13 @@ internal sealed class ScriptsView : IDisposable
         open.Handle.Focus();
     }
 
-    public async Task ExportAsync(ScriptPackage package)
-    {
-        if (await desk.Picker.SaveFileAsync("Export the rewritten manuscript", desk.Workspace.Name + ".md") is { } path)
+    public Task ExportAsync(ScriptPackage package) => Exporting.ToFileAsync(
+        desk, "Export the rewritten manuscript", desk.Workspace.Name + ".md", ".md",
+        async (path, replace) =>
         {
-            await ExportAsync(package, path, confirmed: false);
-        }
-    }
-
-    private async Task ExportAsync(ScriptPackage package, string path, bool confirmed)
-    {
-        var (publication, problem) = await desk.Workspace.RewriteAsync(package, path, desk.LeftOut, desk.Retitled);
-        if (publication is null)
-        {
-            desk.Say($"Not exported: {problem}");
-            return;
-        }
-
-        var result = MarkdownExport.Write(path, publication, confirmed);
-        if (result.Outcome == ExportOutcome.ConfirmReplace)
-        {
-            desk.Ask(new($"Replace {System.IO.Path.GetFileName(path)}?", $"{path} exists already.", () => ExportAsync(package, path, confirmed: true)));
-            return;
-        }
-
-        desk.Say(result.Outcome == ExportOutcome.Written ? $"Exported to {path}." : $"Not exported: {result.Reason}");
-    }
+            var (publication, problem) = await desk.Workspace.RewriteAsync(package, path, desk.LeftOut, desk.Retitled);
+            return publication is null ? new(ExportOutcome.Failed, problem) : MarkdownExport.Write(path, publication, replace);
+        });
 
     public Blob View()
     {

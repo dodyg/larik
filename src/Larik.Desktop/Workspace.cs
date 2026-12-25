@@ -461,9 +461,45 @@ internal sealed partial class Workspace : IDisposable
             : Rejection.StaleRevision));
 
     /// <summary>What search looks through, with open buffers ahead of what is saved.</summary>
-    public IReadOnlyList<SearchEntry> Searchable() => Corpus.Build(session.State, Nodes
-        .Where(n => n.Kind == NodeKinds.Document)
-        .ToDictionary(n => n.NodeId, n => Current(n.NodeId)));
+    public IReadOnlyList<SearchEntry> Searchable() => CaptureSearchable()();
+
+    /// <summary>Takes the texts as they are now, on the UI thread. What it returns reads them, on any thread.</summary>
+    public Func<IReadOnlyList<SearchEntry>> CaptureSearchable()
+    {
+        // Made here, on the UI thread, so that the workers share one.
+        _ = SharedIndex;
+        var (state, typed) = (session.State, Typed());
+        return () => Corpus.Build(state, typed);
+    }
+
+    private string IndexDirectory => Path.Combine(CacheDirectory, "search");
+
+    private Lazy<SearchIndex> SharedIndex => field ??= new(() => new(IndexDirectory), LazyThreadSafetyMode.PublicationOnly);
+
+    /// <summary>The words of this project on this device. Throws when its folder cannot be used.</summary>
+    public SearchIndex Index => SharedIndex.Value;
+
+    /// <summary>Text that was deleted for good does not stay behind among the search words.</summary>
+    private void EraseIndex()
+    {
+        var shared = SharedIndex;
+        if (!Directory.Exists(IndexDirectory))
+        {
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                shared.Value.Erase();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // The first search of each opening begins by deleting what is there.
+            }
+        });
+    }
 
     /// <summary>Occurrences in one document, to review before replacing.</summary>
     public IReadOnlyList<Match> Occurrences(Guid documentId, string find, bool matchCase = false) =>
@@ -498,9 +534,10 @@ internal sealed partial class Workspace : IDisposable
     }
 
     /// <summary>Where each image is used, counting what is typed and not yet saved.</summary>
-    public UsageReport AssetUses() => Usage.Scan(project, session.State, Nodes
-        .Where(n => n.Kind == NodeKinds.Document)
-        .ToDictionary(n => n.NodeId, n => Current(n.NodeId)));
+    public UsageReport AssetUses() => Usage.Scan(project, session.State, Typed());
+
+    /// <summary>The same places without reading any image file, for a view that is drawn often.</summary>
+    public ILookup<Guid?, AssetUse> ImageUses() => Usage.Uses(session.State, Typed()).ToLookup(use => use.Placement.AssetId);
 
     /// <summary>Puts an image at an offset as a paragraph of its own, as one undoable edit.</summary>
     public bool InsertImage(Guid documentId, int offset, Guid assetId, string alt, string? caption = null)
@@ -692,15 +729,50 @@ internal sealed partial class Workspace : IDisposable
         }
 
         var request = (frozen ?? Publication(excluded, retitled)) with { AssetsFolder = MarkdownExport.AssetsFolderOf(path) };
-        var compiled = Publisher.CompileMarkdown(request);
+        return await ApartAsync(() => Write(
+            Publisher.CompileMarkdown(request), publication => MarkdownExport.Write(path, publication, confirmedReplace)));
+    }
+
+    private static ExportResult Write(PublishResult compiled, Func<Publication, ExportResult> write)
+    {
         if (compiled.Publication is not { } publication)
         {
             return new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
         }
 
-        var result = MarkdownExport.Write(path, publication, confirmedReplace);
+        var result = write(publication);
         var warnings = string.Join(" ", compiled.Diagnostics.Where(d => !d.Blocks).Select(d => d.Message).Take(5));
         return result.Outcome == ExportOutcome.Written && warnings.Length > 0 ? result with { Reason = warnings } : result;
+    }
+
+    /// <summary>The last slow thing done apart from the window on the files of this project.</summary>
+    private Task working = Task.CompletedTask;
+
+    /// <summary>
+    /// Like <see cref="AwayAsync{T}(Func{T})"/>, for work that reads the open project. One at a time, and
+    /// the project does not close under it.
+    /// </summary>
+    private async Task<T> ApartAsync<T>(Func<T> work)
+    {
+        await SettledAsync();
+        var running = AwayAsync(work);
+        working = running;
+        return await running;
+    }
+
+    private async Task SettledAsync()
+    {
+        while (!working.IsCompleted)
+        {
+            try
+            {
+                await working;
+            }
+            catch (Exception)
+            {
+                // Whoever asked for it is told.
+            }
+        }
     }
 
     public async Task<ExportResult> ExportWordAsync(
@@ -712,15 +784,9 @@ internal sealed partial class Workspace : IDisposable
             return new(ExportOutcome.Failed, "Some changes are not saved, so the export would miss them.");
         }
 
-        var compiled = Publisher.Publish(frozen ?? Publication(excluded, retitled));
-        if (compiled.Publication is not { } publication)
-        {
-            return new(ExportOutcome.Failed, string.Join(" ", compiled.Diagnostics.Where(d => d.Blocks).Select(d => d.Message)));
-        }
-
-        var result = WordExport.Write(path, publication.Docx, confirmedReplace);
-        var warnings = string.Join(" ", compiled.Diagnostics.Where(d => !d.Blocks).Select(d => d.Message).Take(5));
-        return result.Outcome == ExportOutcome.Written && warnings.Length > 0 ? result with { Reason = warnings } : result;
+        var request = frozen ?? Publication(excluded, retitled);
+        return await ApartAsync(() => Write(
+            Publisher.Publish(request), publication => WordExport.Write(path, publication.Docx, confirmedReplace)));
     }
 
     /// <summary>Puts a missing original back. Only the very same bytes are taken.</summary>
@@ -763,10 +829,13 @@ internal sealed partial class Workspace : IDisposable
 
         try
         {
-            return backups.Manual(project);
+            var made = ApartAsync(() => backups.Manual(project));
+            making = true;
+            return await made;
         }
         finally
         {
+            making = false;
             LastBackup = backups.Status(ProjectId);
         }
     }
@@ -794,6 +863,11 @@ internal sealed partial class Workspace : IDisposable
         }
 
         Closing?.Invoke();
+        await SettledAsync();
+        if (closed)
+        {
+            return true;
+        }
 
         if (!await saves.FlushAllAsync())
         {

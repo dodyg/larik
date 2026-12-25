@@ -11,6 +11,7 @@ public sealed class EditorPane : IDisposable
     {
         Buffer = buffer;
         Controller = new TextEditorController(buffer.Document);
+        OnCommand(_ => { });
         buffer.Panes++;
     }
 
@@ -42,6 +43,8 @@ public sealed class EditorPane : IDisposable
             FlexBasis = 0,
             MinHeight = 0,
             MinWidth = 0,
+            // Before the click is taken, so that it lands where it is seen.
+            OnPointerDown = _ => Buffer.Settle(),
         };
         var layers = new List<TextPresentationLayer>();
         if (styled && Buffer.Layer is { } layer)
@@ -69,6 +72,12 @@ public sealed class EditorPane : IDisposable
     /// <summary>Called before each editor command, so work that follows the caret can be posted.</summary>
     public void OnCommand(Action<TextCommand> command) => Controller.OnCommand = given =>
     {
+        // Everything but typing on may look at the lines below.
+        if (given.Kind is not (TextCommandKind.Insert or TextCommandKind.DeleteBackward or TextCommandKind.DeleteForward))
+        {
+            Buffer.Settle();
+        }
+
         command(given);
         return false;
     };

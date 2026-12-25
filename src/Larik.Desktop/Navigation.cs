@@ -184,6 +184,7 @@ internal sealed class Navigator
         this.desk = desk;
         path = Path.Combine(preferencesDirectory, "navigation.json");
         preferences = Load();
+        written = Places();
         Keys = new(preferences.Shortcuts);
     }
 
@@ -231,7 +232,7 @@ internal sealed class Navigator
 
     public IReadOnlyList<Place> Bookmarks => preferences.Bookmarks.GetValueOrDefault(ProjectKey, []);
 
-    private Place? Here => desk.Document is { } document && desk.Left is { } pane
+    private Place? Here => desk.Document is { } document && desk.Pane is { } pane
         ? new(document, pane.Controller.Selection.Active.Offset)
         : null;
 
@@ -309,7 +310,7 @@ internal sealed class Navigator
         if (desk.Document == place.Document)
         {
             var at = new TextPosition(Math.Clamp(place.Offset, 0, Workspace.Current(place.Document).Length));
-            desk.Left!.Controller.Selection = new TextSelection(at, at);
+            desk.Pane!.Controller.Selection = new TextSelection(at, at);
         }
 
         // Arriving this way is not a new visit, so that forward still works after back.
@@ -411,11 +412,23 @@ internal sealed class Navigator
 
     public void SetPrivate(bool on)
     {
-        preferences = preferences with { Private = on };
+        // What was marked in the private session goes with it.
+        var (bookmarks, pinned) = on ? (preferences.Bookmarks, preferences.Pinned) : written;
+        preferences = preferences with { Private = on, Bookmarks = bookmarks, Pinned = pinned };
         Visits = new();
         Save();
         desk.Say(on ? "Private session: no history or bookmarks are written." : "History is kept again.");
     }
+
+    public void RequestForget() => desk.Ask(new(
+        "Clear the history of every project?",
+        "Visited places, bookmarks and pinned documents are forgotten in all your projects. The text is not touched. This cannot be undone.",
+        () =>
+        {
+            Forget();
+            return Task.CompletedTask;
+        },
+        Destructive: true));
 
     /// <summary>Forgets visited places, bookmarks, pins and what was searched for, in every project.</summary>
     public void Forget()
@@ -423,7 +436,7 @@ internal sealed class Navigator
         preferences.Bookmarks.Clear();
         preferences.Pinned?.Clear();
         Visits = new();
-        (Query, last) = ("", null);
+        (Query, last, forgotten) = ("", null, true);
         Save();
         desk.Say("History cleared.");
     }
@@ -567,11 +580,35 @@ internal sealed class Navigator
 
     private void Save()
     {
-        // A private session still keeps the choices, and writes no places.
-        var kept = Private ? preferences with { Bookmarks = [], Pinned = null } : preferences;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(kept, NavigationJson.Default.NavigationPreferences));
+        // A private session still keeps the choices. Of places it leaves what was written down before it.
+        if (!Private || forgotten)
+        {
+            (written, forgotten) = (Places(), false);
+        }
+
+        var kept = Private ? preferences with { Bookmarks = written.Bookmarks, Pinned = written.Pinned } : preferences;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var staged = path + ".tmp";
+            File.WriteAllBytes(staged, JsonSerializer.SerializeToUtf8Bytes(kept, NavigationJson.Default.NavigationPreferences));
+            File.Move(staged, path, overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // After what the caller says, which is true until the window closes.
+            Workspace.Ui.Post(() => desk.Say($"This is not kept for next time: {error.Message}"));
+        }
     }
+
+    /// <summary>The places as they are in the file.</summary>
+    private (Dictionary<string, List<Place>> Bookmarks, Dictionary<string, List<Guid>>? Pinned) written;
+
+    private bool forgotten;
+
+    private (Dictionary<string, List<Place>> Bookmarks, Dictionary<string, List<Guid>>? Pinned) Places() =>
+        (preferences.Bookmarks.ToDictionary(p => p.Key, p => p.Value.ToList()),
+            preferences.Pinned?.ToDictionary(p => p.Key, p => p.Value.ToList()));
 
     private NavigationPreferences Load()
     {
@@ -759,9 +796,9 @@ internal sealed class Navigator
         [
             new ToggleSwitch(Private, SetPrivate, "Private session")
             {
-                Description = "Keeps no history, bookmarks or pins.", Density = Density.Compact,
+                Description = "Writes down no history, and no new bookmarks or pins.", Density = Density.Compact,
             },
-            Kit.Line(Kit.Press("Clear history", Forget)),
+            Kit.Line(Kit.Press("Clear history", RequestForget)),
         ]);
     }
 

@@ -48,7 +48,7 @@ public sealed class ReviseTests
         await view.CommentAsync();
         var thread = view.Threads.Single();
         await Assert.That(thread.Excerpt).IsEqualTo("First");
-        view.Comment = "PRIVATE-NOTE reply";
+        view.Reply = "PRIVATE-NOTE reply";
         await view.ReplyAsync(thread.ThreadId);
         await view.AssignAsync(view.Threads.Single());
         await view.ResolveAsync(view.Threads.Single());

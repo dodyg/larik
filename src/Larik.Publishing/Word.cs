@@ -32,6 +32,6 @@ public static class WordExport
         Origin.Demand("export");
         return path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)
             ? MarkdownExport.Write(path, docx, confirmedReplace, File.Replace)
-            : new(ExportOutcome.Failed, "Choose a file name that ends in .docx.");
+            : new(ExportOutcome.Failed, "Choose a file name that ends in .docx.", Elsewhere: true);
     }
 }

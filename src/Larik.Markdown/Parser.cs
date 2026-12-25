@@ -41,7 +41,7 @@ public static partial class LarikMarkdown
     }
 
     /// <summary>The private blocks and the findings about them, without a look at the public text.</summary>
-    internal static MarkdownAnalysis Private(string source)
+    public static MarkdownAnalysis Private(string source)
     {
         var diagnostics = new List<Diagnostic>();
         var (header, directives, publicSource, map) = Separate(source, diagnostics);
@@ -70,7 +70,12 @@ public static partial class LarikMarkdown
         {
             if (!removed[i])
             {
-                segments.Add((text.Length, offset));
+                // Lines that follow each other are one run, so that looking a place up stays short.
+                if (segments.Count == 0 || removed[i - 1])
+                {
+                    segments.Add((text.Length, offset));
+                }
+
                 text.Append(lines[i]);
             }
 
@@ -262,9 +267,12 @@ public static partial class LarikMarkdown
                 visible[i] = Blank(lines[i]);
             }
 
-            // With no fence open, a letter at the margin after a blank line ends every block before it.
+            // With no fence open, a letter at the margin after a blank line ends every block before it. After a
+            // look at the whole text it is not known whether one was open just here, so there must be none.
             var next = visible.FindIndex(from, l => !string.IsNullOrWhiteSpace(l));
-            if (!fenceOpen && next >= 0 && char.IsLetter(visible[next][0]))
+            var certain = !fenceOpen && (code is null || !visible.Take(anchor..from).Any(
+                l => l.Contains("```", StringComparison.Ordinal) || l.Contains("~~~", StringComparison.Ordinal)));
+            if (certain && next >= 0 && char.IsLetter(visible[next][0]))
             {
                 anchor = next;
             }

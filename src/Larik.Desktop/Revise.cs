@@ -37,11 +37,24 @@ internal sealed partial class Workspace
 /// Split and merge, the private review threads, an item's details and the named
 /// drafts of the open document.
 /// </summary>
-internal sealed partial class ReviseView(Desk desk)
+internal sealed partial class ReviseView
 {
+    private readonly Desk desk;
+
+    public ReviseView(Desk desk)
+    {
+        this.desk = desk;
+        // The boxes are filled anew for the next item, and go away with the window.
+        desk.Leaving += KeepDetails;
+        desk.Workspace.Closing += KeepDetails;
+    }
+
     public string NewTitle { get; set; } = "";
 
     public string Comment { get; set; } = "";
+
+    /// <summary>What is typed under the thread being answered, apart from a comment that is still being written.</summary>
+    public string Reply { get; set; } = "";
 
     public string DraftName { get; set; } = "";
 
@@ -76,7 +89,7 @@ internal sealed partial class ReviseView(Desk desk)
 
     private (int Start, int Length) Selection()
     {
-        var selection = desk.Left!.Controller.Selection;
+        var selection = desk.Pane!.Controller.Selection;
         var (a, b) = (selection.Anchor.Offset, selection.Active.Offset);
         return (Math.Min(a, b), Math.Abs(a - b));
     }
@@ -100,7 +113,7 @@ internal sealed partial class ReviseView(Desk desk)
         }
 
         var title = NewTitle.Trim().Length > 0 ? NewTitle.Trim() : "Untitled";
-        var rejection = await Workspace.SplitAsync(document, desk.Left!.Controller.Selection.Active.Offset, title);
+        var rejection = await Workspace.SplitAsync(document, desk.Pane!.Controller.Selection.Active.Offset, title);
         if (rejection == Rejection.None)
         {
             NewTitle = "";
@@ -149,14 +162,21 @@ internal sealed partial class ReviseView(Desk desk)
         }
 
         var (start, length) = Selection();
-        await Threaded(Workspace.CommentAsync(document, start, length, Comment), "Comment added.");
+        if (await Threaded(Workspace.CommentAsync(document, start, length, Comment), "Comment added."))
+        {
+            Comment = "";
+        }
     }
 
     public async Task ReplyAsync(Guid thread)
     {
-        await Threaded(Workspace.ReplyAsync(thread, Comment), "Reply added.");
-        // It is still being written when it was refused.
-        if (Reviewing && Replying is null && Workspace.Threads.FirstOrDefault(t => t.ThreadId == thread) is { } answered)
+        if (!await Threaded(Workspace.ReplyAsync(thread, Reply), "Reply added."))
+        {
+            return;
+        }
+
+        (Reply, Replying) = ("", null);
+        if (Reviewing && Workspace.Threads.FirstOrDefault(t => t.ThreadId == thread) is { } answered)
         {
             Workspace.TellRounds(answered.OriginalDocumentId, [], replied: true);
         }
@@ -179,20 +199,16 @@ internal sealed partial class ReviseView(Desk desk)
         await Threaded(Workspace.ReattachAsync(thread, document, start, length), "Attached to the selection.");
     }
 
-    private async Task Threaded(Task<Rejection> change, string done)
+    private async Task<bool> Threaded(Task<Rejection> change, string done)
     {
         var rejection = await change;
-        if (rejection == Rejection.None)
-        {
-            (Comment, Replying) = ("", null);
-        }
-
         desk.Report(rejection, done);
+        return rejection == Rejection.None;
     }
 
     public void StartReply(Guid thread)
     {
-        (Replying, Comment) = (Replying == thread ? null : thread, "");
+        (Replying, Reply) = (Replying == thread ? null : thread, "");
         desk.Say("");
     }
 
@@ -235,17 +251,44 @@ internal sealed partial class ReviseView(Desk desk)
             return;
         }
 
-        var target = 0;
-        if (Target.Trim().Length > 0 && (!int.TryParse(Target.Trim(), out target) || target < 0))
+        KeepDetails();
+    }
+
+    /// <summary>Saves what is in the boxes for the item they were filled from, whichever is chosen by now.</summary>
+    private void KeepDetails()
+    {
+        if (detailsOf is not { } id || Workspace.Nodes.FirstOrDefault(n => n.NodeId == id) is not { } item)
         {
-            desk.Say("A target is a number of words.");
             return;
         }
 
-        var details = new NodeDetails(Synopsis, Status.Trim(), target, Excluded);
-        if (details != (Workspace.Nodes.FirstOrDefault(n => n.NodeId == id)?.Details ?? NodeDetails.None))
+        var before = item.Details ?? NodeDetails.None;
+        if (before != detailsWere)
         {
-            desk.Report(Workspace.SetDetails(id, details), "Details saved.");
+            // Changed elsewhere, such as on the board or by undo, which the boxes do not show yet.
+            return;
+        }
+
+        // A target that is no number stays in its box, and does not hold up the rest.
+        var target = 0;
+        var wrong = Target.Trim().Length > 0 && (!int.TryParse(Target.Trim(), out target) || target < 0);
+        var details = new NodeDetails(Synopsis, Status.Trim(), wrong ? before.Target : target, Excluded);
+        var rejection = details == before ? Rejection.None : Workspace.SetDetails(id, details);
+        if (rejection != Rejection.None)
+        {
+            desk.Report(rejection);
+            return;
+        }
+
+        var saved = details != before;
+        detailsWere = details;
+        if (wrong)
+        {
+            desk.Say("A target is a number of words.");
+        }
+        else if (saved)
+        {
+            desk.Report(Rejection.None, "Details saved.");
         }
     }
 
@@ -378,7 +421,7 @@ internal sealed partial class ReviseView(Desk desk)
                 },
             ]))
             {
-                FlexShrink = 0, OnBlur = _ => SaveDetails(),
+                FlexShrink = 0, OnBlur = _ => Kit.Run(desk, KeepDetails),
             });
         }
 
@@ -484,7 +527,7 @@ internal sealed partial class ReviseView(Desk desk)
 
         if (Replying == id)
         {
-            rows.Add(Kit.Area(new TextArea(Comment, text => Comment = text, "Write a reply")
+            rows.Add(Kit.Area(new TextArea(Reply, text => Reply = text, "Write a reply")
             {
                 AccessibilityName = "Reply", MinimumRows = 2, MaximumRows = 6,
             }));

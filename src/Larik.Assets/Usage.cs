@@ -44,8 +44,19 @@ public sealed record UsageReport(IReadOnlyList<AssetUsage> Assets, IReadOnlyList
 /// </summary>
 public static class Usage
 {
+    /// <summary>Where library images are shown, without a look at their files.</summary>
     /// <param name="unsaved">The text of open buffers, which may be ahead of what is saved.</param>
-    public static UsageReport Scan(Project project, ProjectState state, IReadOnlyDictionary<Guid, string>? unsaved = null)
+    public static IReadOnlyList<AssetUse> Uses(ProjectState state, IReadOnlyDictionary<Guid, string>? unsaved = null) =>
+        Uses(Texts(state, unsaved));
+
+    private static List<AssetUse> Uses(List<(Guid NodeId, string Source, UseArea Area)> texts) =>
+    [
+        .. texts.SelectMany(text => Placements.Find(text.Source)
+            .Where(p => p.Url.StartsWith(Placement.Scheme, StringComparison.OrdinalIgnoreCase))
+            .Select(p => new AssetUse(text.NodeId, text.Area, p))),
+    ];
+
+    private static List<(Guid NodeId, string Source, UseArea Area)> Texts(ProjectState state, IReadOnlyDictionary<Guid, string>? unsaved)
     {
         var snapshot = Engine.Snapshot(state);
         var areas = Areas(state, snapshot.Nodes);
@@ -56,12 +67,15 @@ public static class Usage
         texts.AddRange((unsaved ?? new Dictionary<Guid, string>())
             .Where(buffer => !texts.Any(t => t.NodeId == buffer.Key && t.Source == buffer.Value))
             .Select(buffer => (buffer.Key, buffer.Value, UseArea.Unsaved)));
+        return texts;
+    }
 
-        var uses = texts
-            .SelectMany(text => Placements.Find(text.Source)
-                .Where(p => p.Url.StartsWith(Placement.Scheme, StringComparison.OrdinalIgnoreCase))
-                .Select(p => new AssetUse(text.NodeId, text.Area, p)))
-            .ToList();
+    /// <summary>The uses, and whether each original is there and whole, which reads every file.</summary>
+    /// <param name="unsaved">The text of open buffers, which may be ahead of what is saved.</param>
+    public static UsageReport Scan(Project project, ProjectState state, IReadOnlyDictionary<Guid, string>? unsaved = null)
+    {
+        var texts = Texts(state, unsaved);
+        var uses = Uses(texts);
         var assets = Engine.Assets(state);
         var known = assets.Select(a => a.AssetId).ToHashSet();
         return new(
@@ -70,9 +84,9 @@ public static class Usage
                 var reference = Reference(asset.AssetId);
                 var own = uses.Where(use => use.Placement.AssetId == asset.AssetId).ToList();
                 // A reference that is not an image, or is in code, still stops removal.
-                var mentioned = texts.Any(t => t.Source.Contains(reference, StringComparison.OrdinalIgnoreCase));
+                bool Mentioned() => texts.Any(t => t.Source.Contains(reference, StringComparison.OrdinalIgnoreCase));
                 return new AssetUsage(
-                    asset, own, project.Remembers(reference) || (own.Count == 0 && mentioned),
+                    asset, own, project.Remembers(reference) || (own.Count == 0 && Mentioned()),
                     project.ReadOriginal(asset.Digest) is null);
             })],
             [.. uses.Where(use => use.Placement.AssetId is not { } id || !known.Contains(id))]);

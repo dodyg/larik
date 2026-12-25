@@ -66,6 +66,11 @@ internal static class Look
     /// <summary>Switches every part of the window at once. The next build draws with these.</summary>
     public static void Use(ThemeSnapshot next)
     {
+        if (ReferenceEquals(snapshot, next))
+        {
+            return;
+        }
+
         snapshot = next;
         Theme = Build(next);
         Editor = EditorTheme.Create(next.Name, next["canvas"], next["text"], next["secondary"], next["accent"], Themes.Families(next.CodeFont));
@@ -333,6 +338,7 @@ internal static class Kit
         ? new Goo.Widgets.Dialog(true, question.Title, Label(question.Body), _ => { })
         {
             Preset = question.Destructive ? DialogPreset.Destructive : DialogPreset.Confirm,
+            ConfirmText = question.Confirm!,
             OnConfirm = () => { _ = Run(desk, () => desk.AnswerAsync(true)); },
             OnCancel = () => { _ = Run(desk, () => desk.AnswerAsync(false)); },
         }
@@ -345,8 +351,11 @@ internal static class Kit
         {
             await action();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
-                                          or InvalidOperationException or ArgumentException)
+        catch (OperationCanceledException)
+        {
+            // Given up on purpose.
+        }
+        catch (Exception error)
         {
             desk.Say($"Not done: {error.Message}");
         }

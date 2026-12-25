@@ -144,7 +144,7 @@ public sealed class SearchTests
         var time = new FakeTimeProvider();
         using var published = new SemaphoreSlim(0);
         Finding? finding = null;
-        finding = new Finding(writing.Index, writing.Workspace.Searchable, new O06.OutlineTests.Immediate(), time, () =>
+        finding = new Finding(() => writing.Index, writing.Workspace.CaptureSearchable, new O06.OutlineTests.Immediate(), time, () =>
         {
             if (finding!.Results.Count > 0)
             {

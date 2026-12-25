@@ -124,6 +124,9 @@ public sealed class SaveCoordinator(
         : document.Latest > document.Saved ? SaveStatus.Unsaved
         : SaveStatus.Saved;
 
+    /// <summary>Why something is not saved, whichever document it is in.</summary>
+    public string? AnyFailure => documents.Values.FirstOrDefault(document => document.Error is not null)?.Error;
+
     public string? Failure(Guid documentId) => documents.GetValueOrDefault(documentId)?.Error;
 
     /// <summary>The text that is not durable yet, for saving a copy elsewhere.</summary>

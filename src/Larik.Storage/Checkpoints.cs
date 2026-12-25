@@ -67,7 +67,7 @@ public sealed partial class Project
             try
             {
                 var head = Count("SELECT COALESCE(MAX(sequence), 0) FROM operations");
-                if (head == 0 || ReadCheckpoint()?.Version == head)
+                if (head == 0 || (CheckpointSequences().LastOrDefault() == head && ReadCheckpoint()?.Version == head))
                 {
                     return false;
                 }
@@ -130,7 +130,10 @@ public sealed partial class Project
     {
         try
         {
-            CheckpointIfDue();
+            lock (gate)
+            {
+                CheckpointIfDue();
+            }
         }
         catch (Exception error)
         {
@@ -245,14 +248,15 @@ public sealed partial class Project
                 throw new InvalidDataException("The checkpoint does not read back.");
             }
 
-            Retire(transaction);
+            Retire(transaction, read);
             reached?.Invoke("checkpoint:before");
         });
         reached?.Invoke("checkpoint:after");
     }
 
     /// <summary>Keeps the newest verified checkpoints and the bodies they use.</summary>
-    private void Retire(SqliteTransaction transaction)
+    /// <param name="verified">One just read back, which need not be read again.</param>
+    private void Retire(SqliteTransaction transaction, CheckpointState? verified = null)
     {
         var sequences = new List<long>();
         using (var command = Command("SELECT sequence FROM checkpoints ORDER BY sequence DESC"))
@@ -269,7 +273,7 @@ public sealed partial class Project
         var kept = 0;
         foreach (var sequence in sequences)
         {
-            if (kept < Retained && Load(sequence, transaction) is { } state)
+            if (kept < Retained && (sequence == verified?.Version ? verified : Load(sequence, transaction)) is { } state)
             {
                 kept++;
                 used.UnionWith(state.Bodies.Select(body => StorageFiles.Digest(Encoding.UTF8.GetBytes(body.Source))));
