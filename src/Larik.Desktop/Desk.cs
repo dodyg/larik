@@ -162,6 +162,12 @@ internal sealed class Desk
                 && made.SelectionStart >= 0 && made.SelectionLength >= 0
                 && made.SelectionStart + made.SelectionLength <= text.Length - made.Length + made.Inserted.Length)
             {
+                if (made.Length == 0 && made.Inserted.Length == 0)
+                {
+                    Say($"{(tool.Menu.Length > 0 ? tool.Menu : tool.Title)}: nothing to change.");
+                    return;
+                }
+
                 Change(pane, new(made.Start, made.Length, made.Inserted, made.SelectionStart, made.SelectionLength));
                 pane.Handle.Focus();
             }
