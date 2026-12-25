@@ -40,7 +40,37 @@ public sealed class ReaderPlaceTests
 
         private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
 
-        public AccessibilityNode Named(string name) => Under(screen.Tree!.Root!).First(n => n.Name == name);
+        public AccessibilityNode Named(string name) => Under(screen.Tree!.Root!).Last(n => n.Name == name || n.Value == name);
+
+        public IEnumerable<AccessibilityNode> All => Under(screen.Tree!.Root!);
+
+        /// <summary>A click in the middle of what has this name, with the keys held.</summary>
+        public void Click(string name, KeyModifiers held)
+        {
+            var node = Named(name);
+            var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
+            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, held, 1);
+            Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, held, 0);
+            Frame();
+        }
+
+        /// <summary>A drag across what has this name.</summary>
+        public void Drag(string name)
+        {
+            var node = Named(name);
+            var y = node.Bounds.Y + (node.Bounds.Height / 2);
+            Input.PointerPress(1, PointerDevice.Mouse, node.Bounds.X + 1, y, PointerButton.Primary, KeyModifiers.None, 1);
+            Input.PointerMove(1, PointerDevice.Mouse, node.Bounds.X + node.Bounds.Width - 1, y, KeyModifiers.None, 1);
+            Input.PointerRelease(1, PointerDevice.Mouse, node.Bounds.X + node.Bounds.Width - 1, y, PointerButton.Primary, KeyModifiers.None, 0);
+            Frame();
+        }
+
+        public void Key(Goo.Key key, KeyModifiers held)
+        {
+            Input.KeyPress(key, held);
+            Input.KeyRelease(key, held);
+            Frame();
+        }
 
         public void Press(string name)
         {
@@ -80,7 +110,7 @@ public sealed class ReaderPlaceTests
 
         host.Press("Read");
 
-        await Assert.That(host.Named("Go to scene 6").Bounds.Y).IsBetween(50, 250);
+        await Assert.That(host.Named("scene 6").Bounds.Y).IsBetween(50, 250);
     }
 
     [Test]
@@ -98,6 +128,58 @@ public sealed class ReaderPlaceTests
 
         host.Press("Read");
 
-        await Assert.That(host.Named("Go to Later chapters").Bounds.Y).IsBetween(50, 250);
+        await Assert.That(host.Named("Later chapters").Bounds.Y).IsBetween(50, 250);
+    }
+
+    [Test]
+    public async Task A_plain_click_or_a_drag_reads_on()
+    {
+        using var window = new Window();
+        var ids = Chapters(window);
+        window.Desk.Select(ids[5]);
+        var host = new Host(window);
+        host.Press("Read");
+
+        host.Click("Paragraph 2 of scene 6.", KeyModifiers.None);
+        host.Drag("Paragraph 3 of scene 6.");
+
+        await Assert.That(host.All.Any(n => n.Name == "Back to writing")).IsTrue();
+        await Assert.That(host.Named("Paragraph 3 of scene 6.").SelectionLength ?? 0).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task A_click_with_Ctrl_goes_to_the_paragraph_in_the_text()
+    {
+        using var window = new Window();
+        var ids = Chapters(window);
+        window.Desk.Select(ids[5]);
+        var host = new Host(window);
+        host.Press("Read");
+
+        host.Click("Paragraph 3 of scene 6.", KeyModifiers.Ctrl);
+
+        var at = window.Workspace.Current(ids[5]).IndexOf("Paragraph 3", StringComparison.Ordinal);
+        await Assert.That(host.All.Any(n => n.Name == "Back to writing")).IsFalse();
+        await Assert.That(window.Desk.Left!.Controller.Selection.Active.Offset).IsEqualTo(at);
+    }
+
+    [Test]
+    public async Task A_link_still_opens_and_Ctrl_Enter_leads_to_the_text_without_a_pointer()
+    {
+        using var window = new Window();
+        var id = window.Workspace.CreateDocument("Links");
+        window.Workspace.Replace(id, "Plain words here.\n\n[A link that is long enough to reach well past the middle of the page it is on](https://example.org/)\n");
+        window.Workspace.FlushAsync().GetAwaiter().GetResult();
+        window.Desk.Select(id);
+        var host = new Host(window);
+        host.Press("Read");
+
+        host.Click("A link that is long enough to reach well past the middle of the page it is on", KeyModifiers.None);
+        var opened = window.Opened.Count;
+        host.Click("Plain words here.", KeyModifiers.None);
+        host.Key(Goo.Key.Enter, KeyModifiers.Ctrl);
+
+        await Assert.That(opened).IsEqualTo(1);
+        await Assert.That(host.All.Any(n => n.Name == "Back to writing")).IsFalse();
     }
 }

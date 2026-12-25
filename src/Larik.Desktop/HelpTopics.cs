@@ -249,7 +249,7 @@ internal static class HelpTopics
             The text you have now is kept as a draft first, so nothing is lost.
             """);
         yield return new("Revising", "Read", """
-            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text. A library image on a line of its own is shown as a picture, with its caption. A Mermaid block is shown as its diagram when the module Mermaid diagrams is on, and links are coloured. Press a web or email link to open it in your browser or mail program, or a link to a document to open that document; other kinds of address are not opened. The preview beside the editor does the same.
+            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. It reads like any page, and you can select words within a paragraph. To go to a paragraph's place in the text, hold Ctrl and click it, or press Ctrl+Enter while you are in it. A library image on a line of its own is shown as a picture, with its caption. A Mermaid block is shown as its diagram when the module Mermaid diagrams is on, and links are coloured. Press a web or email link to open it in your browser or mail program, or a link to a document to open that document; other kinds of address are not opened. The preview beside the editor does the same.
 
             Change how it looks under Settings, Text, in the side panel.
             """);

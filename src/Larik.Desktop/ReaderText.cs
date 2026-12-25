@@ -360,7 +360,7 @@ internal static partial class ReaderText
             : null;
 
     /// <summary>One line as it is drawn. Sizes come from the reading profile.</summary>
-    public static Blob Draw(ReaderLine line, Profile profile, string font, Blob? picture = null, Action<Uri>? open = null)
+    public static Blob Draw(ReaderLine line, Profile profile, string font, Blob? picture = null, Action<Uri>? open = null, bool selectable = false)
     {
         var size = Look.Size(profile.Size);
         if (picture is not null)
@@ -368,6 +368,7 @@ internal static partial class ReaderText
             return line.Caption is { Length: > 0 } caption
                 ? new Column(picture, new Text(caption)
                 {
+                    Selectable = selectable,
                     Color = Look.Muted, FontFamily = font, FontSize = size * 0.85, FontWeight = profile.Weight, LineHeight = profile.LineHeight,
                 })
                 {
@@ -385,6 +386,7 @@ internal static partial class ReaderText
         Text Words(IEnumerable<ReaderRun> runs) => new([.. runs.Select(r => new TextSpan(
             r.Text, StyleOf(r.Style), open is not null && Target(r.Address) is { } uri ? () => open(uri) : (Action)null!))])
         {
+            Selectable = selectable,
             Color = line.Boundary || (line.Quoted && line.Alert is null) ? Look.Muted : Look.Body,
             FontFamily = font,
             FontSize = size * (line.Boundary ? 0.8 : scale),

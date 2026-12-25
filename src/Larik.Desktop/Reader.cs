@@ -42,8 +42,8 @@ internal sealed record ReaderLine(Guid NodeId, int Start, string Text, bool Boun
 }
 
 /// <summary>
-/// The included manuscript read on, in compile order. Reading changes nothing; any paragraph leads back
-/// to its place in the document. Only a stretch of lines is drawn at a time.
+/// The included manuscript read on, in compile order. Reading changes nothing; a click with Ctrl on a
+/// paragraph leads back to its place in the document. Only a stretch of lines is drawn at a time.
 /// </summary>
 internal sealed class ReaderView
 {
@@ -148,26 +148,49 @@ internal sealed class ReaderView
         var picture = Pictures([.. Lines.Skip(First).Take(Window)], width);
         foreach (var (line, index) in Lines.Select((l, i) => (l, i)).Skip(First).Take(Window))
         {
-            var row = new Button(() =>
-            {
-                Return(line);
-                back();
-            }, new Column(ReaderText.Draw(line, profile, font, picture(line), link =>
+            var row = new Column(new Column(ReaderText.Draw(line, profile, font, picture(line), link =>
             {
                 if (desk.Open(link))
                 {
                     back();
                 }
-            }))
+            }, selectable: true))
             {
                 Width = width, MaxWidth = Length.Percent(100),
             })
             {
                 Padding = new Edges(6, 8),
                 FlexShrink = 0,
+                AlignItems = AlignItems.Center,
                 BackgroundColor = index == Current ? Themes.Color(Look.Current["selection"]) : Color.Transparent,
-                AccessibilityName = line.Boundary ? $"Go to {line.Text}" : "Go to this paragraph",
+                // With Ctrl a click leads to the text; without it the page reads as any page does.
+                OnPointerDown = press =>
+                {
+                    if (press.Button == PointerButton.Primary && press.Modifiers.HasCtrl)
+                    {
+                        press.PreventDefault();
+                        press.StopPropagation();
+                        Go();
+                    }
+                },
+                OnKeyDown = key =>
+                {
+                    if (key.Key != Goo.Key.Enter || !key.Modifiers.HasCtrl)
+                    {
+                        return false;
+                    }
+
+                    Go();
+                    return true;
+                },
             };
+
+            void Go()
+            {
+                Return(line);
+                back();
+            }
+
             if (index == Current)
             {
                 row.Handle = here;
