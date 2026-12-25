@@ -1,3 +1,5 @@
+using Markdig.Syntax;
+using Markdig.Extensions.TaskLists;
 using System.Text;
 using Larik.Markdown;
 using Larik.Plugin.Abstractions;
@@ -48,7 +50,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
         ReadingTimeModule.Id => "Shows how long the open document takes to read.",
         MermaidModule.Id => "Draws Mermaid code blocks as diagrams.",
         GitHubMarkdownModule.Id => "Adds GitHub's task lists, tables and alerts to the editor and to reading.",
-        ChecklistViewModule.Id => "Shows task lists with boxes, so that you can see what is done.",
+        ChecklistViewModule.Id => "Lists the tasks of the open document and how many are done.",
         TextExchangeModule.Id => "Exports the manuscript as plain text and imports text files by their headings.",
         HeadingSplitModule.Id => "Cuts one long document into chapters and scenes at its headings.",
         CharactersModule.Id => "Keeps a page for each character and shows which scenes name them.",
@@ -143,18 +145,41 @@ internal sealed class ChecklistViewModule() : BundledModule(Id, Help)
     public const string Id = "dev.larik.checklist-view";
 
     private const string Help = """
-        Shows task lists with boxes, so that you can see at a glance what is done.
+        Lists the tasks of the open document with how many are done, so that you do not have to look for them in the text.
 
         1. Write tasks as `- [ ] Buy rope`, and `- [x] Buy rope` once they are done.
         2. Press **Show Checklist** in Library, under Module tools.
 
-        Your text stays as you wrote it. Tick a task by typing the `x` yourself.
+        The list follows what you write. Your text stays as it is: tick a task by typing the `x` there yourself.
         """;
 
-    protected override void Register(IPluginContext context) =>
-        context.AddView(new(Id, "Checklist", source => source
-            .Replace("- [ ] ", "\u2610 ", StringComparison.Ordinal)
-            .Replace("- [x] ", "\u2611 ", StringComparison.Ordinal)));
+    protected override void Register(IPluginContext context) => context.AddView(new(Id, "Checklist", List));
+
+    private static string List(string source)
+    {
+        // As the text is read: private fields are left out, and an example in a block of code is not a task.
+        var text = LarikMarkdown.Analyze(source).PublicSource;
+        var tasks = LarikMarkdown.Parse(text).Descendants<TaskList>().ToList();
+        if (tasks.Count == 0)
+        {
+            return "No tasks in this document. Write one as - [ ] Buy rope.";
+        }
+
+        var lines = tasks.Select(task =>
+        {
+            var from = task.Span.End + 1;
+            var end = text.IndexOf('\n', from);
+            var depth = 0;
+            for (var at = task.Parent?.ParentBlock as Block; at is not null; at = at.Parent)
+            {
+                depth += at is ListItemBlock ? 1 : 0;
+            }
+
+            return new string(' ', 4 * Math.Max(0, depth - 1)) + (task.Checked ? "\u2611 " : "\u2610 ")
+                + text[from..(end < 0 ? text.Length : end)].Trim();
+        });
+        return $"{tasks.Count(t => t.Checked)} of {tasks.Count} done\n\n{string.Join('\n', lines)}";
+    }
 }
 
 /// <summary>The sample exporter and importer: plain text out, one document per level one heading in.</summary>

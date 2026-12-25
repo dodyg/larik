@@ -23,18 +23,25 @@ public sealed class ModuleControlTests
     }
 
     [Test]
-    public async Task The_checklist_view_shows_boxes_and_leaves_the_Markdown()
+    public async Task The_checklist_view_lists_the_tasks_and_leaves_the_Markdown()
     {
         using var window = new Window();
         using var library = new LibraryView(window.Desk);
-        window.Type("- [ ] buy rope\n");
+        const string source = "# Trip\n\nPack first.\n\n- [ ] buy **rope**\n  - [x] measure it\n- an ordinary item\n\n> 1. [X] check tides\n\n```\n- [ ] only an example\n```\n";
+        window.Type(source);
         await library.ToggleAsync(ChecklistViewModule.Id);
 
         library.ToggleView(ChecklistViewModule.Id);
 
         var scene = window.Desk.Document!.Value;
-        await O11.Eventually.IsAsync(() => window.Workspace.ViewOf(scene, library.ViewShown!), "\u2610 buy rope\n");
-        await Assert.That(window.Workspace.Current(scene)).IsEqualTo("- [ ] buy rope\n");
+        await O11.Eventually.IsAsync(
+            () => window.Workspace.ViewOf(scene, library.ViewShown!),
+            "2 of 3 done\n\n\u2610 buy **rope**\n    \u2611 measure it\n\u2611 check tides");
+        await Assert.That(window.Workspace.Current(scene)).IsEqualTo(source);
+
+        window.Workspace.Replace(scene, "No tasks here.\n");
+        await window.Workspace.FlushAsync();
+        await O11.Eventually.TrueAsync(() => window.Workspace.ViewOf(scene, library.ViewShown!)!.StartsWith("No tasks", StringComparison.Ordinal));
     }
 
     [Test]

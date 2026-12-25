@@ -19,3 +19,5 @@ Not met or not verified:
 2026-12-24, after PR 10. While on, the text exchange module gives export (to a .txt file, asking before replacing, honouring items left out of the export) and import (shown first, added only after confirming), and the checklist view can be read in the column. Which modules are on is remembered on this device per project copy. An image can be removed after confirming; one that a document or an earlier draft has used stays, with the reason.
 
 U04 8/8 and related tests pass. Not operated in the running app, and the app was not published again.
+
+Changed on 2026-12-25, asked for by the owner: the checklist view repeated the whole document with boxes. It now lists only the tasks, nested ones indented, with how many are done.
