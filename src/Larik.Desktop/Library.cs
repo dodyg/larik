@@ -71,6 +71,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     private ImportView? imports;
     private ReferenceView? references;
     private DiagramPreview? diagrams;
+    private DiagramPreview? illustrations;
     private PreviewView? publication;
     private EditableView? editable;
     private SpellView? spelling;
@@ -84,8 +85,10 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     public PreviewView Publication => publication ??= new PreviewView(desk);
 
+    private DiagramDrawing Draw(DiagramBlock block) => Workspace.Drawn(block.Language, block.Code);
+
     public DiagramPreview Preview => diagrams ??= new DiagramPreview(
-        Path.Combine(Workspace.CacheDirectory, "diagrams"), Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message));
+        Path.Combine(Workspace.CacheDirectory, "diagrams"), Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message), Draw);
 
     public ReferenceView References => references ??= new ReferenceView(desk);
 
@@ -662,12 +665,13 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     {
         finding?.Dispose();
         diagrams?.Dispose();
+        illustrations?.Dispose();
         foreach (var image in thumbnails.Values)
         {
             image?.Dispose();
         }
 
-        (finding, diagrams) = (null, null);
+        (finding, diagrams, illustrations) = (null, null, null);
         thumbnails.Clear();
     }
 
@@ -699,7 +703,12 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     private IEnumerable<Blob> Diagrams()
     {
-        Preview.Follow(desk.Document is { } open ? Workspace.Current(open) : "");
+        if (Workspace.Modules.Renderers.Count == 0)
+        {
+            return [Kit.Muted("Turn on Mermaid diagrams under Modules to draw the diagrams of a document.")];
+        }
+
+        Preview.Follow(desk.Document is { } open ? Larik.Markdown.Diagrams.Find(Workspace.Current(open), Workspace.Draws) : []);
         var items = new List<Blob>();
         foreach (var (block, result) in Preview.Current)
         {
@@ -750,6 +759,47 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         return new Image(image, ContentFit.Contain)
         {
             Width = asset.Width * scale, Height = asset.Height * scale, MaxWidth = Length.Percent(100), FlexShrink = 0,
+        };
+    }
+
+    /// <summary>
+    /// What stands for a line of the preview or the Read page: a library image or a drawn diagram.
+    /// Diagrams of the lines given are drawn in the background, and the window is built again when they are ready.
+    /// </summary>
+    /// <param name="small">Whether an image is shown as a small picture.</param>
+    public Func<ReaderLine, Blob?> Pictures(IReadOnlyList<ReaderLine> shown, double widest, bool small)
+    {
+        var drawings = illustrations ??= new DiagramPreview(
+            Path.Combine(Workspace.CacheDirectory, "diagrams"), Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message), Draw);
+        drawings.Follow(
+        [
+            .. shown.Select(line => line.Diagram).OfType<DiagramBlock>().Where(block => Workspace.Draws(block.Language))
+                .DistinctBy(block => block.Version),
+        ]);
+        var ready = drawings.Current.Where(c => c.Result is not null).ToDictionary(c => c.Block.Version, c => c.Result!);
+        return line =>
+        {
+            if (line.Diagram is not { } diagram)
+            {
+                return line.Image is not { } id ? null : small ? Picture(id) : Illustration(id, widest);
+            }
+
+            // Until it is drawn, the code is read.
+            if (!ready.TryGetValue(diagram.Version, out var result))
+            {
+                return null;
+            }
+
+            if (result.Drawing.Error is { } error)
+            {
+                return new Column(Kit.Muted($"This diagram cannot be drawn: {error}"), Kit.Muted(diagram.Code)) { Gap = 6 };
+            }
+
+            return new Image(drawings.Image(result), ContentFit.Contain)
+            {
+                Width = Math.Min(result.Drawing.Width / 2.0, widest), MaxWidth = Length.Percent(100),
+                AspectRatio = (double)result.Drawing.Width / result.Drawing.Height, FlexShrink = 0,
+            };
         };
     }
 

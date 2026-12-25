@@ -96,8 +96,8 @@ internal sealed class DocxWriter
             }
             catch (DiagramException error)
             {
-                var block = Larik.Markdown.Diagrams.Find(_plan.Parts[i].Source)
-                    .FirstOrDefault(b => DiagramRenderer.Draw(b.Code).Error is not null);
+                var block = Larik.Markdown.Diagrams.Find(_plan.Parts[i].Source, _ => true)
+                    .FirstOrDefault(b => _plan.Draw(b.Language, b.Code)?.Error is not null);
                 throw new DiagramException($"{Named(section)}, line {block?.Line ?? 1}: {error.Message}", error);
             }
         }
@@ -199,8 +199,8 @@ internal sealed class DocxWriter
 
                     target.Append(written);
                     break;
-                case FencedCodeBlock { Info: "mermaid" } diagram:
-                    target.Append(Diagram(diagram.Lines.ToString()));
+                case FencedCodeBlock { Info: { Length: > 0 } language } fence when _plan.Draw(language, fence.Lines.ToString()) is { } drawn:
+                    target.Append(Diagram(drawn));
                     break;
                 case CodeBlock code:
                     foreach (var line in code.Lines.ToString().Split('\n'))
@@ -456,11 +456,9 @@ internal sealed class DocxWriter
         return reference;
     }
 
-    private Paragraph Diagram(string source)
-    {
-        var image = DiagramRenderer.RenderPng(DiagramRenderer.RenderSvg(source));
-        return new Paragraph(Embed(image.Png, image.Width, image.Height, EmusPerPixel, "Diagram", "Diagram"));
-    }
+    private Paragraph Diagram(Larik.Markdown.DiagramDrawing drawn) => drawn.Png is { } png
+        ? new Paragraph(Embed(png, drawn.Width, drawn.Height, EmusPerPixel, "Diagram", "Diagram"))
+        : throw new DiagramException(drawn.Error ?? "The diagram could not be drawn.", line: drawn.Line);
 
     /// <summary>A library image, always as a new PNG, so that nothing a file carried besides the picture goes along.</summary>
     private Run Figure(string name, byte[] bytes, LinkInline link)

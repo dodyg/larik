@@ -70,6 +70,20 @@ public sealed class PluginTests
     }
 
     [Test]
+    public async Task Two_modules_cannot_both_draw_the_blocks_of_one_language()
+    {
+        static RendererContribution Renderer(string id) => new(id, "mermaid", _ => new BlockPicture(null, 0, 0, "none"));
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false);
+        await host.ActivateAsync(new Sample("dev.larik.first", c => c.AddRenderer(Renderer("first"))));
+
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.second", c => c.AddRenderer(Renderer("second"))))).IsFalse();
+
+        await Assert.That(host.Renderers.Single().Id).IsEqualTo("first");
+        await host.DisableAsync("dev.larik.first");
+        await Assert.That(host.Renderers).IsEmpty();
+    }
+
+    [Test]
     public async Task A_failed_activation_registers_nothing_and_is_reported_without_its_message()
     {
         await using var host = new PluginHost(new MemoryStore(), safeMode: false);

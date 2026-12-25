@@ -57,6 +57,16 @@ public sealed record StatusContribution(string Id, Func<int, string> Text);
 /// <summary>Another way to look at a document. The source stays what is edited and saved.</summary>
 public sealed record ViewContribution(string Id, string Title, Func<string, string> Render);
 
+/// <summary>The picture of a fenced block, or why there is none.</summary>
+/// <param name="Line">The line within the block that the error is on, when it is known.</param>
+public sealed record BlockPicture(byte[]? Png, int Width, int Height, string? Error = null, int? Line = null);
+
+/// <summary>
+/// Draws the fenced code blocks of one language, such as <c>mermaid</c>. It is given the code alone.
+/// The host shows the picture while writing, when reading and in a Word export; the text stays code.
+/// </summary>
+public sealed record RendererContribution(string Id, string Language, Func<string, BlockPicture> Draw);
+
 /// <summary>Turns an already compiled publication into another format. It sees nothing else.</summary>
 public sealed record ExporterContribution(string Id, string Title, Func<string, byte[]> Export);
 
@@ -264,6 +274,8 @@ public interface IPluginContext
     void AddSetting(SettingContribution setting);
 
     void AddSound(SoundContribution sound);
+
+    void AddRenderer(RendererContribution renderer);
 
     void Subscribe(Action<PluginEvent> listener);
 }

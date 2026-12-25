@@ -249,7 +249,7 @@ internal static class HelpTopics
             The text you have now is kept as a draft first, so nothing is lost.
             """);
         yield return new("Revising", "Read", """
-            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text. A library image on a line of its own is shown as a picture, with its caption.
+            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text. A library image on a line of its own is shown as a picture, with its caption. A Mermaid block is shown as its diagram when the module Mermaid diagrams is on, and links are coloured. Press a web or email link to open it in your browser or mail program; other kinds of address are not opened. The preview beside the editor does the same.
 
             Change how it looks under Settings, Text, in the side panel.
             """);
@@ -277,19 +277,6 @@ internal static class HelpTopics
 
             If a linked document is not part of an export, only the words of the link remain.
             """);
-        yield return new("Library", "Diagrams", """"
-            Write a diagram in Mermaid, in a block like this:
-
-            ~~~
-            ```mermaid
-            flowchart TD
-              Plan --> Write --> Revise
-            ```
-            ~~~
-
-            Its picture appears in **Library**, Diagrams, together with any mistake and its line. A Word export has the picture; a Markdown export keeps the block.
-            """");
-
         yield return new("In and out", "Export", """
             ## Markdown
 

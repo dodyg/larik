@@ -271,7 +271,7 @@ internal sealed class WorkspaceWindow : Cell
             desk.Owned.Add(library);
             preview = new TextPreview(desk, library, Rebuild);
             revise.Spelling = library.Spelling;
-            (reader, continuous) = (new ReaderView(desk) { Picture = library.Illustration }, false);
+            (reader, continuous) = (new ReaderView(desk) { Pictures = (lines, widest) => library.Pictures(lines, widest, small: false) }, false);
             navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory) { Library = library };
             desk.Actions.Keys = navigator.Keys;
             navigator.Elsewhere = command => Aid(desk, command);

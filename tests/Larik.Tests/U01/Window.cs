@@ -25,6 +25,9 @@ internal sealed class Window : IDisposable
     public readonly WorkspaceServices Services;
     public readonly Launcher Launcher;
 
+    /// <summary>The links the window was asked to open. No browser is started.</summary>
+    public List<Uri> Opened { get; } = [];
+
     /// <summary>Makes every write fail, as a full disk would.</summary>
     public bool DiskFull { get; set; }
 
@@ -49,6 +52,7 @@ internal sealed class Window : IDisposable
             }, Sounds: sounds)
         {
             Connections = connections ?? new(),
+            Browse = Opened.Add,
         };
         Launcher = new(Services, Choices);
         Choices.Answers.Enqueue(Root);

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Goo;
 using Larik.Markdown;
 using Markdig.Extensions.Emoji;
@@ -32,11 +33,52 @@ internal enum ReaderStyle
     Emoji = 64,
 }
 
-internal readonly record struct ReaderRun(string Text, ReaderStyle Style);
+/// <param name="Address">Where a link leads, as it was written.</param>
+internal readonly record struct ReaderRun(string Text, ReaderStyle Style, string? Address = null);
 
 /// <summary>Turns parsed Markdown into lines without its marks. The text itself is not changed.</summary>
-internal static class ReaderText
+internal static partial class ReaderText
 {
+    /// <summary>A web address written without marks. What ends a sentence or closes a bracket around it is not part of it.</summary>
+    [GeneratedRegex(@"(?<![\w/.@])(?:https?://|www\.)(?=\w)(?:[^\s<>()]|\([^\s<>()]*\))+(?<![.,;:!?'""\u2019\u201D])")]
+    private static partial Regex Address();
+
+    private static List<ReaderRun> Linked(List<ReaderRun> runs) =>
+    [
+        .. runs.SelectMany(run =>
+        {
+            if ((run.Style & (ReaderStyle.Link | ReaderStyle.Code)) != 0)
+            {
+                return [run];
+            }
+
+            var parts = new List<ReaderRun>();
+            var done = 0;
+            foreach (Match found in Address().Matches(run.Text))
+            {
+                if (found.Index > done)
+                {
+                    parts.Add(run with { Text = run.Text[done..found.Index] });
+                }
+
+                parts.Add(new(found.Value, run.Style | ReaderStyle.Link, found.Value));
+                done = found.Index + found.Length;
+            }
+
+            if (done == 0)
+            {
+                return [run];
+            }
+
+            if (done < run.Text.Length)
+            {
+                parts.Add(run with { Text = run.Text[done..] });
+            }
+
+            return parts;
+        }),
+    ];
+
     /// <summary>The cells of a table row are kept apart by a tab.</summary>
     private const string Cell = "\t";
 
@@ -53,6 +95,7 @@ internal static class ReaderText
             {
                 Runs = runs, Kind = kind, Level = level, Mark = place.Mark, Indent = place.Indent, Quoted = place.Quoted,
                 Image = alone?.AssetId, Caption = alone?.AssetId is null ? null : alone.Caption,
+                Diagram = block is FencedCodeBlock fence ? Diagrams.Of(fence) : null,
             });
         }
 
@@ -154,48 +197,48 @@ internal static class ReaderText
             runs[0] = runs[0] with { Text = runs[0].Text.TrimStart() };
         }
 
-        return runs;
+        return Linked(runs);
 
-        void Say(string text, ReaderStyle style)
+        void Say(string text, ReaderStyle style, string? address = null)
         {
             if (text.Length == 0)
             {
                 return;
             }
 
-            if (runs.Count > 0 && runs[^1].Style == style)
+            if (runs.Count > 0 && runs[^1].Style == style && runs[^1].Address == address)
             {
                 runs[^1] = runs[^1] with { Text = runs[^1].Text + text };
             }
             else
             {
-                runs.Add(new(text, style));
+                runs.Add(new(text, style, address));
             }
         }
 
-        void Add(ContainerInline? parent, ReaderStyle style)
+        void Add(ContainerInline? parent, ReaderStyle style, string? address = null)
         {
             foreach (var inline in parent ?? Enumerable.Empty<Inline>())
             {
                 switch (inline)
                 {
                     case EmojiInline emoji:
-                        Say(emoji.Content.ToString(), style | ReaderStyle.Emoji);
+                        Say(emoji.Content.ToString(), style | ReaderStyle.Emoji, address);
                         break;
                     case LiteralInline literal:
-                        Say(literal.Content.ToString(), style);
+                        Say(literal.Content.ToString(), style, address);
                         break;
                     case CodeInline code:
-                        Say(code.Content, style | ReaderStyle.Code);
+                        Say(code.Content, style | ReaderStyle.Code, address);
                         break;
                     case LineBreakInline end:
-                        Say(end.IsHard ? "\n" : " ", style);
+                        Say(end.IsHard ? "\n" : " ", style, address);
                         break;
                     case HtmlEntityInline entity:
-                        Say(entity.Transcoded.ToString(), style);
+                        Say(entity.Transcoded.ToString(), style, address);
                         break;
-                    case AutolinkInline address:
-                        Say(address.Url, style | ReaderStyle.Link);
+                    case AutolinkInline auto:
+                        Say(auto.Url, style | ReaderStyle.Link, auto.IsEmail ? $"mailto:{auto.Url}" : auto.Url);
                         break;
                     case FootnoteLink note:
                         Say(note.IsBackLink ? "" : $"[{note.Footnote.Order}]", style | ReaderStyle.Quiet);
@@ -205,16 +248,16 @@ internal static class ReaderText
                         Say(described.Length == 0 ? "[Image]" : $"[Image: {described}]", style | ReaderStyle.Quiet);
                         break;
                     case LinkInline link:
-                        Add(link, style | ReaderStyle.Link);
+                        Add(link, style | ReaderStyle.Link, link.Url);
                         break;
                     case EmphasisInline emphasis:
                         Add(emphasis, style | (emphasis.DelimiterChar == '~' ? ReaderStyle.Strike
-                            : emphasis.DelimiterCount >= 2 ? ReaderStyle.Strong : ReaderStyle.Emphasis));
+                            : emphasis.DelimiterCount >= 2 ? ReaderStyle.Strong : ReaderStyle.Emphasis), address);
                         break;
                     case TaskList:
                         break;
                     case ContainerInline container:
-                        Add(container, style);
+                        Add(container, style, address);
                         break;
                     default:
                         // Citations, and anything not known here, are shown as they were written.
@@ -225,8 +268,19 @@ internal static class ReaderText
         }
     }
 
+    /// <summary>
+    /// The address to open for a link, or null when it may not be opened. Text can come from anywhere, and
+    /// opening a file or a program's own kind of address can run things, so only web and email are taken.
+    /// </summary>
+    public static Uri? Target(string? address) =>
+        address is not null
+        && Uri.TryCreate(address.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? $"https://{address}" : address, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto)
+            ? uri
+            : null;
+
     /// <summary>One line as it is drawn. Sizes come from the reading profile.</summary>
-    public static Blob Draw(ReaderLine line, Profile profile, string font, Blob? picture = null)
+    public static Blob Draw(ReaderLine line, Profile profile, string font, Blob? picture = null, Action<Uri>? open = null)
     {
         var size = Look.Size(profile.Size);
         if (picture is not null)
@@ -248,7 +302,8 @@ internal static class ReaderText
         }
 
         var scale = line.Kind != ReaderKind.Heading ? 1 : line.Level switch { 1 => 1.6, 2 => 1.35, 3 => 1.15, _ => 1 };
-        Text Words(IEnumerable<ReaderRun> runs) => new([.. runs.Select(r => new TextSpan(r.Text, StyleOf(r.Style), (Action)null!))])
+        Text Words(IEnumerable<ReaderRun> runs) => new([.. runs.Select(r => new TextSpan(
+            r.Text, StyleOf(r.Style), open is not null && Target(r.Address) is { } uri ? () => open(uri) : (Action)null!))])
         {
             Color = line.Boundary || line.Quoted ? Look.Muted : Look.Body,
             FontFamily = font,

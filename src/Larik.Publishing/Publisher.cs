@@ -117,6 +117,7 @@ public static class Publisher
             plan.Formatted.Add(plan.Citations[i].Inline, clusters[i]);
         }
 
+        plan.Draw = request.Draw;
         var docx = withDocx ? DocxWriter.Write(plan, bibliography) : [];
         var markdown = MarkdownWriter.Write(plan, bibliography);
         if (markdown.Contains("larik://", StringComparison.OrdinalIgnoreCase))
@@ -169,6 +170,8 @@ internal sealed record PlannedCitation(CitationInline Inline, Citation Citation)
 internal sealed class Plan
 {
     public required IReadOnlyList<Part> Parts { get; init; }
+
+    public Func<string, string, Larik.Markdown.DiagramDrawing?> Draw { get; set; } = (_, _) => null;
 
     public List<PlannedCitation> Citations { get; } = [];
 

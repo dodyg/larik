@@ -1,7 +1,6 @@
 using Goo;
 using Larik.Application;
 using Larik.Markdown;
-using Larik.Publishing;
 using Larik.Reactive;
 
 namespace Larik.Desktop;
@@ -19,12 +18,13 @@ internal sealed class DiagramPreview : IDisposable
     private IReadOnlyList<DiagramBlock> blocks = [];
     private string? text;
 
-    public DiagramPreview(string directory, IUiDispatcher ui, TimeProvider time, Action changed)
+    public DiagramPreview(
+        string directory, IUiDispatcher ui, TimeProvider time, Action changed, Func<DiagramBlock, DiagramDrawing> draw)
     {
         this.directory = directory;
         this.changed = changed;
         work = new(
-            (input, cancellation) => Diagrams.Draw(input.Blocks, DiagramRenderer.Draw, input.Known, cancellation),
+            (input, cancellation) => Diagrams.Draw(input.Blocks, draw, input.Known, cancellation),
             Publish, ui, Pause, time);
     }
 
@@ -40,7 +40,11 @@ internal sealed class DiagramPreview : IDisposable
         }
 
         text = source;
-        var found = Diagrams.Find(source);
+        Follow(Diagrams.Find(source));
+    }
+
+    public void Follow(IReadOnlyList<DiagramBlock> found)
+    {
         if (found.Select(b => b.Version).SequenceEqual(blocks.Select(b => b.Version)))
         {
             blocks = found;

@@ -1,6 +1,7 @@
 using System.Text;
 using Larik.Markdown;
 using Larik.Plugin.Abstractions;
+using Larik.Publishing;
 
 namespace Larik.Desktop;
 
@@ -24,6 +25,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
     public static IReadOnlyList<(string Id, string Name)> All { get; } =
     [
         (ReadingTimeModule.Id, "Reading time"),
+        (MermaidModule.Id, "Mermaid diagrams"),
         (ChecklistViewModule.Id, "Checklist view"),
         (TextExchangeModule.Id, "Text exchange"),
         (HeadingSplitModule.Id, "Split by headings"),
@@ -43,6 +45,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
     public static string About(string id) => id switch
     {
         ReadingTimeModule.Id => "Shows how long the open document takes to read.",
+        MermaidModule.Id => "Draws Mermaid code blocks as diagrams.",
         ChecklistViewModule.Id => "Shows task lists with boxes, so that you can see what is done.",
         TextExchangeModule.Id => "Exports the manuscript as plain text and imports text files by their headings.",
         HeadingSplitModule.Id => "Cuts one long document into chapters and scenes at its headings.",
@@ -68,6 +71,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
     public static ILarikPlugin Create(string id) => id switch
     {
         ReadingTimeModule.Id => new ReadingTimeModule(),
+        MermaidModule.Id => new MermaidModule(),
         ChecklistViewModule.Id => new ChecklistViewModule(),
         TextExchangeModule.Id => new TextExchangeModule(),
         HeadingSplitModule.Id => new HeadingSplitModule(),
@@ -100,6 +104,34 @@ internal sealed class ReadingTimeModule() : BundledModule(Id, Help)
 
     protected override void Register(IPluginContext context) =>
         context.AddStatus(new(Id, words => words == 0 ? "0 min" : $"{(words + 229) / 230} min"));
+}
+
+/// <summary>Draws Mermaid blocks, here on the device.</summary>
+internal sealed class MermaidModule() : BundledModule(Id, Help)
+{
+    public const string Id = "dev.larik.mermaid";
+
+    private const string Help = """"
+        Write a diagram in Mermaid, in a block like this:
+
+        ~~~
+        ```mermaid
+        flowchart TD
+          Plan --> Write --> Revise
+        ```
+        ~~~
+
+        With the module on, the diagram takes the place of the code in the preview and on the Read page. It is also shown in **Library**, Diagrams, together with any mistake and its line, and a Word export has the picture. A Markdown export keeps the block.
+
+        With the module off, the block is shown and exported as code.
+        """";
+
+    protected override void Register(IPluginContext context) =>
+        context.AddRenderer(new(Id, "mermaid", code =>
+        {
+            var drawn = DiagramRenderer.Draw(code);
+            return new(drawn.Png, drawn.Width, drawn.Height, drawn.Error, drawn.Line);
+        }));
 }
 
 /// <summary>Shows task list lines as boxes. The Markdown stays as it is written.</summary>

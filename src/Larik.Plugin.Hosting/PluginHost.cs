@@ -104,6 +104,8 @@ public sealed partial class PluginHost(
 
     public IReadOnlyList<SoundContribution> Sounds => Contributions(module => module.Sounds, c => c.Id);
 
+    public IReadOnlyList<RendererContribution> Renderers => Contributions(module => module.Renderers, c => c.Id);
+
     public IReadOnlyList<SoundContribution> SoundsOf(string moduleId)
     {
         lock (gate)
@@ -480,6 +482,8 @@ public sealed partial class PluginHost(
             .. module.Statuses.Select(c => "status " + c.Id), .. module.Views.Select(c => "view " + c.Id),
             .. module.Panels.Select(c => "panel " + c.Id), .. module.Fields.Select(c => "field " + c.Key),
             .. module.Sounds.Select(c => "sound " + c.Id),
+            // A language has one drawer.
+            .. module.Renderers.Select(c => "renderer " + c.Language),
             .. module.Exporters.Select(c => "exporter " + c.Id), .. module.Importers.Select(c => "importer " + c.Id),
         ];
 
@@ -551,6 +555,8 @@ public sealed partial class PluginHost(
 
         public List<SoundContribution> Sounds { get; } = [];
 
+        public List<RendererContribution> Renderers { get; } = [];
+
         public CancellationToken Lifetime => lifetime.Token;
 
         public IPluginData Data => this;
@@ -573,7 +579,7 @@ public sealed partial class PluginHost(
         public double Number(string key) => SettingRules.Number(Value<NumberSetting>(key));
 
         public bool Has(object contribution) =>
-            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers).Concat(Fields).Concat(Sounds)
+            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers).Concat(Fields).Concat(Sounds).Concat(Renderers)
                 .Any(own => ReferenceEquals(own, contribution));
 
         public ReadableProject ReadProject()
@@ -656,6 +662,12 @@ public sealed partial class PluginHost(
             Sounds.Add(sound);
         }
 
+        public void AddRenderer(RendererContribution renderer)
+        {
+            Staging();
+            Renderers.Add(renderer);
+        }
+
         public void Subscribe(Action<PluginEvent> listener)
         {
             Staging();
@@ -731,6 +743,7 @@ public sealed partial class PluginHost(
             Makers.Clear();
             Fields.Clear();
             Sounds.Clear();
+            Renderers.Clear();
         }
 
         public void Cancel() => lifetime.Cancel();

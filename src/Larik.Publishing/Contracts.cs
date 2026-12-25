@@ -15,6 +15,13 @@ public sealed record PublicationRequest(IReadOnlyList<Section> Sections, string 
     /// <summary>Asked only for images that included text places. Null means the bytes are not there.</summary>
     public Func<Guid, PublicationImage?> Images { get; init; } = _ => null;
 
+    /// <summary>
+    /// The picture of a fenced block for Word, or null to keep it as code. Mermaid is drawn unless the
+    /// caller says otherwise.
+    /// </summary>
+    public Func<string, string, Larik.Markdown.DiagramDrawing?> Draw { get; init; } =
+        (language, code) => language == "mermaid" ? DiagramRenderer.Draw(code) : null;
+
     /// <summary>The folder beside the output that holds its images.</summary>
     public string AssetsFolder { get; init; } = "assets";
 

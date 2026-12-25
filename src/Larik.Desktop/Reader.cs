@@ -30,6 +30,9 @@ internal sealed record ReaderLine(Guid NodeId, int Start, string Text, bool Boun
 
     /// <summary>What is written under that image.</summary>
     public string? Caption { get; init; }
+
+    /// <summary>The diagram that this block of code describes.</summary>
+    public DiagramBlock? Diagram { get; init; }
 }
 
 /// <summary>
@@ -47,8 +50,8 @@ internal sealed class ReaderView(Desk desk)
 
     public int First { get; private set; }
 
-    /// <summary>Draws a library image no wider than asked, or nothing when it cannot be shown.</summary>
-    public Func<Guid, double, Blob?> Picture { get; set; } = (_, _) => null;
+    /// <summary>For the lines about to be shown and their widest size, the picture that stands for a line, if one does.</summary>
+    public Func<IReadOnlyList<ReaderLine>, double, Func<ReaderLine, Blob?>> Pictures { get; set; } = (_, _) => _ => null;
 
     /// <summary>Reads the text as it is now, at the paragraph of the caret.</summary>
     public void Open()
@@ -103,13 +106,14 @@ internal sealed class ReaderView(Desk desk)
                 Kit.Press("Earlier", () => Move(-Window / 2)), Kit.Press("Later", () => Move(Window / 2)),
                 Kit.Press("Back to writing", back)),
         };
+        var picture = Pictures([.. Lines.Skip(First).Take(Window)], width);
         foreach (var (line, index) in Lines.Select((l, i) => (l, i)).Skip(First).Take(Window))
         {
             items.Add(new Button(() =>
             {
                 Return(line);
                 back();
-            }, new Column(ReaderText.Draw(line, profile, font, line.Image is { } id ? Picture(id, width) : null))
+            }, new Column(ReaderText.Draw(line, profile, font, picture(line), desk.Workspace.Browse))
             {
                 Width = width, MaxWidth = Length.Percent(100),
             })

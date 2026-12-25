@@ -1,6 +1,8 @@
 using Goo;
 using Larik.Desktop;
 using Larik.Editor;
+using Larik.Markdown;
+using Larik.Publishing;
 using Window = Larik.Tests.U01.Window;
 
 namespace Larik.Tests.R08;
@@ -177,6 +179,64 @@ public sealed class ReaderAndSpellingTests
     }
 
     [Test]
+    public async Task Reading_draws_a_mermaid_block_and_says_what_is_wrong_with_a_broken_one()
+    {
+        using var window = new Window();
+        var id = window.Workspace.CreateDocument("Diagrams");
+        const string source = "Before.\n\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\n\n```mermaid\nflowchart TD\n  A --> \n```\n\n```\nflowchart TD\n```\n";
+        window.Workspace.Replace(id, source);
+        await window.Workspace.FlushAsync();
+        var lines = ReaderView.Build(window.Workspace, new HashSet<Guid>()).Where(l => l.NodeId == id && !l.Boundary).ToList();
+        await Assert.That(lines.Select(l => l.Diagram?.Version))
+            .IsEquivalentTo(new[] { null, Diagrams.Find(source)[0].Version, Diagrams.Find(source)[1].Version, null }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        using var library = new LibraryView(window.Desk);
+        // The diagrams are a module, and without it their code is read and goes to Word as code.
+        await Assert.That(library.Pictures(lines, 600, small: false)(lines[1])).IsNull();
+        await Assert.That(Pictures(window)).IsEqualTo(0);
+        window.Workspace.Replace(id, source[..source.IndexOf("```mermaid\nflowchart TD\n  A -->", StringComparison.Ordinal)]);
+        await window.Workspace.FlushAsync();
+        await Assert.That(Pictures(window)).IsEqualTo(0);
+        await Assert.That(await window.Workspace.EnableModuleAsync(MermaidModule.Id)).IsTrue();
+        await Assert.That(Pictures(window)).IsEqualTo(1);
+        var drawn = library.Pictures(lines, 600, small: false);
+        // Drawing waits for a pause and happens away from the window.
+        for (var i = 0; i < 200 && drawn(lines[1]) is null; i++)
+        {
+            await Task.Delay(50);
+            drawn = library.Pictures(lines, 600, small: false);
+        }
+
+        await Assert.That(drawn(lines[1]) is Goo.Image).IsTrue();
+        await Assert.That(drawn(lines[2]) is Goo.Column).IsTrue();
+        await Assert.That(drawn(lines[3])).IsNull();
+    }
+
+    /// <summary>How many pictures a Word export of the project holds.</summary>
+    private static int Pictures(Window window)
+    {
+        using var data = new MemoryStream(Publisher.Publish(window.Workspace.Publication(new HashSet<Guid>())).Publication!.Docx);
+        using var word = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(data, isEditable: false);
+        return word.MainDocumentPart!.ImageParts.Count();
+    }
+
+    [Test]
+    public async Task Reading_shows_a_web_address_written_as_it_is_as_a_link()
+    {
+        using var window = new Window();
+        var id = window.Workspace.CreateDocument("Addresses");
+        window.Workspace.Replace(id, "See https://example.org/a_b_c/(d). Or (www.example.org/e), **http://example.org**!\n\n`https://code.example` and [words](https://example.org) and nothttps://x and http:// alone.\n");
+        await window.Workspace.FlushAsync();
+
+        var lines = ReaderView.Build(window.Workspace, new HashSet<Guid>()).Where(l => l.NodeId == id && !l.Boundary).ToList();
+
+        await Assert.That(lines[0].Runs.Where(r => r.Style.HasFlag(ReaderStyle.Link)).Select(r => r.Text)).IsEquivalentTo(
+            new[] { "https://example.org/a_b_c/(d)", "www.example.org/e", "http://example.org" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(lines[1].Runs.Where(r => r.Style.HasFlag(ReaderStyle.Link)).Select(r => r.Text)).IsEquivalentTo(new[] { "words" });
+        await Assert.That(lines[0].Text).IsEqualTo("See https://example.org/a_b_c/(d). Or (www.example.org/e), http://example.org!");
+    }
+
+    [Test]
     public async Task Reading_shows_formatted_text_without_the_marks()
     {
         using var window = new Window();
@@ -200,7 +260,7 @@ public sealed class ReaderAndSpellingTests
         await Assert.That(lines[0].Kind == ReaderKind.Heading && lines[0].Level == 1).IsTrue();
         await Assert.That(lines[1].Runs.Where(r => r.Style != ReaderStyle.None)).IsEquivalentTo(new ReaderRun[]
         {
-            new("never", ReaderStyle.Strong), new("it", ReaderStyle.Code), new("the map", ReaderStyle.Link), new("go", ReaderStyle.Strike),
+            new("never", ReaderStyle.Strong), new("it", ReaderStyle.Code), new("the map", ReaderStyle.Link, "https://example.org"), new("go", ReaderStyle.Strike),
             new("[1]", ReaderStyle.Quiet),
         });
         await Assert.That(lines.Select(l => (l.Mark, l.Indent)).Skip(2).Take(4)).IsEquivalentTo(
