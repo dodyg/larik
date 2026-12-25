@@ -46,13 +46,27 @@ internal static class ReaderText
         Add(LarikMarkdown.Parse(text), new("", 0, false));
         return lines;
 
-        void Line(Block block, IReadOnlyList<ReaderRun> runs, Place place, ReaderKind kind = ReaderKind.Text, int level = 0) =>
+        void Line(Block block, IReadOnlyList<ReaderRun> runs, Place place, ReaderKind kind = ReaderKind.Text, int level = 0)
+        {
+            var alone = place.Indent == 0 && !place.Quoted ? Alone(block) : null;
             lines.Add(new(node, map.ToSource(place.Start ?? block.Span.Start), string.Concat(runs.Select(r => r.Text)), false)
             {
                 Runs = runs, Kind = kind, Level = level, Mark = place.Mark, Indent = place.Indent, Quoted = place.Quoted,
-                Image = place.Indent == 0 && !place.Quoted && block is ParagraphBlock { Inline: { } all } && all.FirstChild == all.LastChild
-                    && all.FirstChild is LinkInline { IsImage: true, Url: { } url } ? new Placement(url, "", null, 0, 0, 0).AssetId : null,
+                Image = alone?.AssetId, Caption = alone?.AssetId is null ? null : alone.Caption,
             });
+        }
+
+        // The image a paragraph consists of, with the caption under it if it has one.
+        Placement? Alone(Block block)
+        {
+            if (block is not ParagraphBlock || block.Span.IsEmpty)
+            {
+                return null;
+            }
+
+            var source = text.Substring(block.Span.Start, block.Span.Length).TrimEnd();
+            return Placements.Find(source) is [var found] && found.Start == 0 && found.Length == source.Length ? found : null;
+        }
 
         void Add(ContainerBlock parent, Place place)
         {
@@ -212,9 +226,22 @@ internal static class ReaderText
     }
 
     /// <summary>One line as it is drawn. Sizes come from the reading profile.</summary>
-    public static Blob Draw(ReaderLine line, Profile profile, string font)
+    public static Blob Draw(ReaderLine line, Profile profile, string font, Blob? picture = null)
     {
         var size = Look.Size(profile.Size);
+        if (picture is not null)
+        {
+            return line.Caption is { Length: > 0 } caption
+                ? new Column(picture, new Text(caption)
+                {
+                    Color = Look.Muted, FontFamily = font, FontSize = size * 0.85, FontWeight = profile.Weight, LineHeight = profile.LineHeight,
+                })
+                {
+                    Gap = 6, AlignItems = AlignItems.Center,
+                }
+                : new Column(picture) { AlignItems = AlignItems.Center };
+        }
+
         if (line.Kind == ReaderKind.Rule)
         {
             return new Column { Height = 1, Margin = new Edges(size * 0.6, 0), BackgroundColor = Look.Border };

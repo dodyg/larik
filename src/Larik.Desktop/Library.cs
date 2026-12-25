@@ -26,7 +26,7 @@ internal sealed partial class Workspace
         project, session, new AssetIdentity(services.ActorId, preferences.ReplicaId, Guid.NewGuid, services.Time),
         Guid.NewGuid(), bytes, fileName, around: session.BetweenSaves);
 
-    public string? Thumbnail(AssetRecord asset) => Importer.Preview(project, asset, Path.Combine(CacheDirectory, "previews"));
+    public string? Thumbnail(AssetRecord asset, int longest = 256) => Importer.Preview(project, asset, Path.Combine(CacheDirectory, "previews"), longest);
 
     /// <summary>Deletes an image that nothing can need. The answer says why not.</summary>
     public async Task<string?> RemoveImageAsync(AssetRecord asset)
@@ -66,7 +66,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 {
     private static readonly string[] ImageTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 
-    private readonly Dictionary<string, ImageSource?> thumbnails = [];
+    private readonly Dictionary<(string, int), ImageSource?> thumbnails = [];
     private Finding? finding;
     private ImportView? imports;
     private ReferenceView? references;
@@ -736,15 +736,35 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         return new Image(image, ContentFit.Contain) { Width = asset.Width * scale, Height = asset.Height * scale, FlexShrink = 0 };
     }
 
+    /// <summary>A library image as large as the reading column lets it be, or null when there is none.</summary>
+    public Blob? Illustration(Guid assetId, double widest)
+    {
+        if (Workspace.Assets.FirstOrDefault(a => a.AssetId == assetId) is not { Width: > 0, Height: > 0 } asset
+            || Cached(asset, 1600) is not { } image)
+        {
+            return null;
+        }
+
+        // A tall picture is kept short enough to be seen whole.
+        var scale = Math.Min(1.0, Math.Min(widest / asset.Width, 640.0 / asset.Height));
+        return new Image(image, ContentFit.Contain)
+        {
+            Width = asset.Width * scale, Height = asset.Height * scale, MaxWidth = Length.Percent(100), FlexShrink = 0,
+        };
+    }
+
     private Blob Thumbnail(AssetRecord asset) => Small(asset) is { } image
         ? new Image(image, ContentFit.Contain) { Width = 56, Height = 56, FlexShrink = 0 }
         : Kit.Muted("(missing)");
 
-    private ImageSource? Small(AssetRecord asset)
+    private ImageSource? Small(AssetRecord asset) => Cached(asset, 256);
+
+    private ImageSource? Cached(AssetRecord asset, int longest)
     {
-        if (!thumbnails.TryGetValue(asset.Digest, out var image))
+        if (!thumbnails.TryGetValue((asset.Digest, longest), out var image))
         {
-            thumbnails[asset.Digest] = image = Workspace.Thumbnail(asset) is { } path ? ImageSource.FromFile(path, default, default) : null;
+            thumbnails[(asset.Digest, longest)] = image =
+                Workspace.Thumbnail(asset, longest) is { } path ? ImageSource.FromFile(path, default, default) : null;
         }
 
         return image;

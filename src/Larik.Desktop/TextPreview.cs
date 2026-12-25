@@ -142,7 +142,7 @@ internal sealed class TextPreview : IDisposable
         }
 
         var size = Look.Size(profile.Size);
-        Blob Picture(ReaderLine line) => line.Image is { } id && library.Picture(id) is { } picture ? picture : ReaderText.Draw(line, profile, font);
+        Blob Picture(ReaderLine line) => ReaderText.Draw(line, profile, font, line.Image is { } id ? library.Picture(id) : null);
 
         return new VirtualRows<(ReaderLine Line, int Index)>(
             [.. lines.Select((line, index) => (line, index))], size * profile.LineHeight * 3, row => Key(row.Index),

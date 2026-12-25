@@ -249,7 +249,7 @@ internal static class HelpTopics
             The text you have now is kept as a draft first, so nothing is lost.
             """);
         yield return new("Revising", "Read", """
-            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text.
+            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text. A library image on a line of its own is shown as a picture, with its caption.
 
             Change how it looks under Settings, Text, in the side panel.
             """);

@@ -85,9 +85,9 @@ public static class Importer
     /// A small PNG in a cache folder, made again whenever it is missing. Null when the original is
     /// missing or damaged.
     /// </summary>
-    public static string? Preview(Project project, AssetRecord asset, string cacheDirectory)
+    public static string? Preview(Project project, AssetRecord asset, string cacheDirectory, int longest = 256)
     {
-        var path = Path.Combine(cacheDirectory, asset.Digest + ".png");
+        var path = Path.Combine(cacheDirectory, asset.Digest + (longest == 256 ? "" : $"-{longest}") + ".png");
         if (File.Exists(path))
         {
             return path;
@@ -98,7 +98,7 @@ public static class Importer
             return null;
         }
 
-        var scale = Math.Min(1f, 256f / Math.Max(1, Math.Max(asset.Width, asset.Height)));
+        var scale = Math.Min(1f, (float)longest / Math.Max(1, Math.Max(asset.Width, asset.Height)));
         var size = new SKSizeI(Math.Max(1, (int)(asset.Width * scale)), Math.Max(1, (int)(asset.Height * scale)));
         using var surface = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
         if (asset.Format == "svg")

@@ -153,6 +153,30 @@ public sealed class ReaderAndSpellingTests
     }
 
     [Test]
+    public async Task Reading_knows_a_library_picture_with_or_without_a_caption()
+    {
+        using var window = new Window();
+        using var bitmap = new SkiaSharp.SKBitmap(600, 400);
+        bitmap.Erase(SkiaSharp.SKColors.SteelBlue);
+        using var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        var asset = (await window.Workspace.AddImageAsync(data.ToArray(), "wall.png")).Asset!;
+        var url = $"asset://{asset.AssetId:N}";
+        var id = window.Workspace.CreateDocument("Pictures");
+        window.Workspace.Replace(id, $"![A wall]({url})\n\n![A wall]({url})\n: At *dawn*.\n\nSee ![A wall]({url}) here.\n\n![Far](https://example.org/a.png)\n");
+        await window.Workspace.FlushAsync();
+
+        var lines = ReaderView.Build(window.Workspace, new HashSet<Guid>()).Where(l => l.NodeId == id && !l.Boundary).ToList();
+
+        await Assert.That(lines.Select(l => (l.Image, l.Caption))).IsEquivalentTo(
+            new (Guid?, string?)[] { (asset.AssetId, null), (asset.AssetId, "At dawn."), (null, null), (null, null) },
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        // Reading has a picture of its own, larger than the one in a list.
+        using var large = SkiaSharp.SKBitmap.Decode(window.Workspace.Thumbnail(asset, 1600));
+        using var small = SkiaSharp.SKBitmap.Decode(window.Workspace.Thumbnail(asset));
+        await Assert.That((large.Width, large.Height, small.Width)).IsEqualTo((600, 400, 256));
+    }
+
+    [Test]
     public async Task Reading_shows_formatted_text_without_the_marks()
     {
         using var window = new Window();

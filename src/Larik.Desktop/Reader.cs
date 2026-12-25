@@ -27,6 +27,9 @@ internal sealed record ReaderLine(Guid NodeId, int Start, string Text, bool Boun
 
     /// <summary>The library image that is all of this paragraph.</summary>
     public Guid? Image { get; init; }
+
+    /// <summary>What is written under that image.</summary>
+    public string? Caption { get; init; }
 }
 
 /// <summary>
@@ -43,6 +46,9 @@ internal sealed class ReaderView(Desk desk)
     public int Current { get; private set; }
 
     public int First { get; private set; }
+
+    /// <summary>Draws a library image no wider than asked, or nothing when it cannot be shown.</summary>
+    public Func<Guid, double, Blob?> Picture { get; set; } = (_, _) => null;
 
     /// <summary>Reads the text as it is now, at the paragraph of the caret.</summary>
     public void Open()
@@ -103,7 +109,10 @@ internal sealed class ReaderView(Desk desk)
             {
                 Return(line);
                 back();
-            }, new Column(ReaderText.Draw(line, profile, font)) { Width = width, MaxWidth = Length.Percent(100) })
+            }, new Column(ReaderText.Draw(line, profile, font, line.Image is { } id ? Picture(id, width) : null))
+            {
+                Width = width, MaxWidth = Length.Percent(100),
+            })
             {
                 Padding = new Edges(6, 8),
                 FlexShrink = 0,
