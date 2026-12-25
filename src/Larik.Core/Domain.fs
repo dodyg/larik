@@ -70,7 +70,13 @@ type internal Note =
       Resolved: bool
       AssigneeId: Guid
       Comments: Larik.Contracts.ReviewComment list
-      Changes: Larik.Contracts.ReviewChange list }
+      Changes: Larik.Contracts.ReviewChange list
+      Priority: Larik.Contracts.ThreadPriority
+      OwnerId: Guid
+      Mentions: Guid list
+      Links: string list
+      Attachments: Guid list
+      Suggestion: Larik.Contracts.Suggestion option }
 
 type internal Shared =
     {

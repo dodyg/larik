@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Jint's .NET interop, which the worker never enables, cannot be compiled ahead of time without
+         warnings. The worker runs apart from the Native AOT app, so it ships as a single file instead. -->
+    <PublishAot>false</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Larik.Scripting.Jint\Larik.Scripting.Jint.csproj" />
+  </ItemGroup>
+</Project>

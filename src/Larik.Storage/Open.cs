@@ -263,10 +263,20 @@ public sealed partial class Project
     private static T ReadUnchanged<T>(string database, Func<SqliteConnection, T> read) => WhileMappingLingers(() =>
     {
         var log = new FileInfo(database + "-wal");
-        var source = log is { Exists: true, Length: > 0 } ? database : new Uri(Path.GetFullPath(database)).AbsoluteUri + "?immutable=1";
+        var source = log is { Exists: true, Length: > 0 } ? database : Immutable(database);
         using var connection = Connect(source, SqliteOpenMode.ReadOnly);
         return read(connection);
     });
+
+    /// <summary>The URI that opens a database as one that cannot change.</summary>
+    private static string Immutable(string database)
+    {
+        var full = Path.GetFullPath(database);
+        var openable = Openable(full);
+        // An ordinary file URI cannot say the extended form, so that one is written escaped as a whole.
+        var uri = openable == full ? new Uri(full).AbsoluteUri : "file:" + Uri.EscapeDataString(openable);
+        return uri + "?immutable=1";
+    }
 
     /// <summary>
     /// Retries briefly when SQLite cannot truncate its shared-memory file. Windows can keep a dead

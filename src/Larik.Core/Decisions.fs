@@ -329,6 +329,44 @@ let private managing (shared: Shared) (header: Header) (role: ActorRole) (thread
 
     admit shared header (Rules.mayEdit role || (Rules.mayComment role && opened))
 
+let decideTraits (shared: Shared) (header: Header) (role: ActorRole) (command: SetThreadTraitsCommand) =
+    match managing shared header role command.ThreadId with
+    | Rejection.None ->
+        reviewed
+            shared
+            header
+            (ThreadTraitsSet(
+                command.ThreadId, command.Priority, command.OwnerId, command.Mentions, command.Links,
+                command.Attachments))
+    | rejection -> Error rejection
+
+let decideSuggest (shared: Shared) (header: Header) (role: ActorRole) (command: SuggestCommand) =
+    match admit shared header (Rules.maySuggest role) with
+    | Rejection.None ->
+        let text = source shared command.DocumentId
+
+        match checkBody shared command.DocumentId text, Review.checkRange text command.Start command.Length with
+        | Rejection.None, Rejection.None when
+            command.Length = 0 || not (Review.onGraphemes text command.Start command.Length)
+            ->
+            Error Rejection.InvalidBoundary
+        | Rejection.None, Rejection.None ->
+            let excerpt, prefix, suffix = Review.passage text command.Start command.Length
+
+            let opened: ProjectEvent =
+                ThreadOpened(
+                    command.ThreadId, command.CommentId, command.DocumentId, command.Start, command.Length,
+                    currentRevision shared command.DocumentId, excerpt, prefix, suffix, command.Body, Guid.Empty)
+
+            let made: ProjectEvent =
+                SuggestionMade(command.ThreadId, command.SuggestionId, command.Replacement)
+
+            accept shared header opened [||]
+            |> Result.map (withEvents [| opened; made |])
+        | Rejection.None, rejection -> Error rejection
+        | rejection, _ -> Error rejection
+    | rejection -> Error rejection
+
 let decideResolve (shared: Shared) (header: Header) (role: ActorRole) (command: ResolveThreadCommand) =
     match managing shared header role command.ThreadId with
     | Rejection.None -> reviewed shared header (ThreadResolved(command.ThreadId, command.Resolved))
@@ -724,9 +762,14 @@ let private replayHistory (shared: Shared) (batch: EventBatch) (redo: bool) (act
 
 /// A group is one action, whose parts are its events.
 let private applyGroup (shared: Shared) (batch: EventBatch) (title: string) (bases: Guid list) =
-    let step result event =
+    let step result (event: ProjectEvent) =
         result
         |> Result.bind (fun (current, rest, parts) ->
+            match event with
+            | :? SuggestionDecided ->
+                Review.apply current batch event |> Result.map (fun next -> next, rest, parts)
+            | _ ->
+
             evolve batch.SchemaVersion (current, rest) event
             |> Result.bind (fun (next, unused) ->
                 match Undo.part current next batch.OperationId event with
@@ -777,7 +820,10 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
             | :? ThreadReplied
             | :? ThreadResolved
             | :? ThreadAssigned
-            | :? ThreadReattached when schema > 1 ->
+            | :? ThreadReattached
+            | :? ThreadTraitsSet
+            | :? SuggestionMade
+            | :? SuggestionDecided when schema > 1 ->
                 Review.apply current batch event |> Result.map (fun next -> next, unused)
             | _ ->
                 evolve schema (current, unused) event
@@ -967,3 +1013,59 @@ let decideRemoveSource (shared: Shared) (header: Header) (role: ActorRole) (comm
 
 let decideSpelling (shared: Shared) (header: Header) (role: ActorRole) (command: SetSpellingCommand) =
     cataloguing shared header role (SpellingSet command.Settings)
+
+/// A rejection or deferral only marks the suggestion. An acceptance changes the text and marks it in
+/// one batch that undo reverses as one step.
+let decideSuggestion (shared: Shared) (header: Header) (role: ActorRole) (command: DecideSuggestionCommand) =
+    match admit shared header (Rules.mayEdit role) with
+    | Rejection.None ->
+        match shared.Threads.TryFind command.ThreadId with
+        | None -> Error Rejection.UnknownThread
+        | Some thread ->
+            match thread.Suggestion with
+            | Some known when known.State = SuggestionState.Pending || known.State = SuggestionState.Deferred ->
+                let replacement =
+                    match command.Replacement with
+                    | null -> known.Replacement
+                    | edited -> edited
+
+                let decided: ProjectEvent =
+                    SuggestionDecided(command.ThreadId, command.State, replacement)
+
+                if command.State = SuggestionState.Accepted then
+                    let text = source shared thread.DocumentId
+
+                    if
+                        thread.Detached
+                        || command.BaseRevisionId <> currentRevision shared thread.DocumentId
+                        || text.Substring(thread.Start, thread.Length) <> command.Passage
+                    then
+                        Error Rejection.StaleRevision
+                    else
+                        let next =
+                            text.Substring(0, thread.Start) + replacement + text.Substring(thread.Start + thread.Length)
+
+                        let body =
+                            ReplaceBodyCommand(
+                                header.Schema, header.OperationId, header.ProjectId, header.ActorId, header.ReplicaId,
+                                header.Timestamp, header.ExpectedVersion, thread.DocumentId, next,
+                                derived header.OperationId 1, currentRevision shared thread.DocumentId)
+
+                        decideBody shared header role body
+                        |> Result.bind (fun batch ->
+                            let marker: ProjectEvent = ChangesApplied "Accept suggestion"
+
+                            accept
+                                shared
+                                header
+                                marker
+                                (match batch.BaseRevisionIds with
+                                 | null -> [||]
+                                 | ids -> Array.ofSeq ids)
+                            |> Result.map (withEvents [| marker; batch.Events[0]; decided |]))
+                        |> Result.bind (fun batch -> apply shared batch |> Result.map (fun _ -> batch))
+                else
+                    reviewed shared header decided
+            | Some _ -> Error Rejection.ChangedSince
+            | None -> Error Rejection.UnknownThread
+    | rejection -> Error rejection

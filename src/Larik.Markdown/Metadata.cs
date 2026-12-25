@@ -163,7 +163,7 @@ public static partial class Metadata
         var listed = value.Value.StartsWith('[');
         var quote = value.Value is ['"' or '\'', ..] ? value.Value[0] : (char?)null;
         return Verified(source, new(Digest(source), start + value.Index, value.Length, ""), target, key, values,
-            quoted => Token(values, listed, quoted ? quote ?? '"' : quote));
+            quoted => Token(values, listed || values.Count > 1, quoted ? quote ?? '"' : quote));
     }
 
     /// <summary>Whether an edit of the text left every private field as it was, and bound as it was.</summary>

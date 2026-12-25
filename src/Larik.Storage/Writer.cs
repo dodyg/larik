@@ -83,6 +83,12 @@ public sealed partial class Project : ICommitSource
             throw new InvalidOperationException("An observer must not write from its notification.");
         }
 
+        // Checked here, on the caller's flow, before the writer's own thread takes over.
+        if (Origin.Current != OriginKind.Human)
+        {
+            return Rejection.NotPermitted;
+        }
+
         var write = new PendingWrite(batch);
         try
         {
@@ -461,7 +467,8 @@ public sealed partial class Project : ICommitSource
                 case ActionUndone or ActionRedone or ChangesApplied:
                     break;
                 // Threads are kept only in the log and checkpoints, apart from the text tables.
-                case ThreadOpened or ThreadReplied or ThreadResolved or ThreadAssigned or ThreadReattached:
+                case ThreadOpened or ThreadReplied or ThreadResolved or ThreadAssigned or ThreadReattached
+                    or ThreadTraitsSet or SuggestionMade or SuggestionDecided:
                     break;
                 case NodePurged purged:
                     Purge(purged);

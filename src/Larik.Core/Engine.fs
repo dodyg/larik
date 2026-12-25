@@ -398,6 +398,42 @@ type Engine private () =
     static member ThreadsUnder(state: ProjectState, nodeId: Guid) : System.Collections.Generic.IReadOnlyList<Guid> =
         Array.ofList (Review.on state.Shared (Tree.subtree state.Shared nodeId))
 
+    static member Decide(state: ProjectState, command: SetThreadTraitsCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideTraits state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: SuggestCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideSuggest state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: DecideSuggestionCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideSuggestion state.Shared header role command)
+
     static member Decide(state: ProjectState, command: SetDetailsCommand, role: ActorRole) =
         let header: Decisions.Header =
             { Schema = command.SchemaVersion

@@ -46,7 +46,7 @@ public sealed class Backups(string root, TimeProvider time)
     }
 
     /// <summary>Null when nothing was committed since the last successful backup.</summary>
-    public string? Daily(Project project)
+    public string? Daily(Project project, CancellationToken stop = default)
     {
         var head = project.Head;
         var status = Status(project.ProjectId);
@@ -56,7 +56,8 @@ public sealed class Backups(string root, TimeProvider time)
         }
 
         var day = time.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var path = Make(project, Path.Combine("daily", day + Extension), head);
+        ClearUnfinished(Path.Combine(FolderFor(project.ProjectId), "daily"));
+        var path = Make(project, Path.Combine("daily", day + Extension), head, stop);
 
         // Only a new success retires an old one.
         foreach (var expired in ListDaily(project.ProjectId).SkipLast(DailyKept))
@@ -74,13 +75,41 @@ public sealed class Backups(string root, TimeProvider time)
         return path;
     }
 
+    /// <summary>Removes what a backup left that was killed on the way.</summary>
+    private static void ClearUnfinished(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
+        foreach (var left in Directory.GetFileSystemEntries(folder, "*" + Extension + ".new*"))
+        {
+            try
+            {
+                if (Directory.Exists(left))
+                {
+                    Directory.Delete(left, recursive: true);
+                }
+                else
+                {
+                    File.Delete(left);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // It takes room and does no harm. The next backup tries again.
+            }
+        }
+    }
+
     public string Manual(Project project)
     {
         var name = time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         return Make(project, Path.Combine("manual", $"{name}-{Guid.NewGuid():N}{Extension}"), project.Head);
     }
 
-    private string Make(Project project, string name, long head)
+    private string Make(Project project, string name, long head, CancellationToken stop = default)
     {
         var inside = Path.GetRelativePath(project.Location, Path.GetFullPath(root));
         if (!inside.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(inside))
@@ -94,10 +123,10 @@ public sealed class Backups(string root, TimeProvider time)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             StorageFiles.Discard(made);
-            ProjectArchive.Create(project, made);
+            ProjectArchive.Create(project, made, stop);
             File.Move(made, path, overwrite: true);
         }
-        catch (Exception error)
+        catch (Exception error) when (error is not OperationCanceledException)
         {
             Failed(project.ProjectId, error.Message);
             throw;

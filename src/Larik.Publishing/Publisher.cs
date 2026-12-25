@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -22,6 +23,7 @@ public static class Publisher
 
     private static PublishResult Run(PublicationRequest request, bool docx)
     {
+        Origin.Demand("publish or export");
         var diagnostics = new List<Diagnostic>();
         try
         {

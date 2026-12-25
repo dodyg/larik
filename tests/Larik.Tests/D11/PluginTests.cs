@@ -193,6 +193,106 @@ public sealed class PluginTests
     }
 
     [Test]
+    public async Task A_field_belongs_to_one_module_and_not_to_the_host()
+    {
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false);
+        foreach (var key in new[] { "title", "language", "tags", "word-target", "two words", "" })
+        {
+            await Assert.That(await host.ActivateAsync(new Sample("dev.larik.takes", c => c.AddField(new(key, "Field"))))).IsFalse();
+        }
+
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.b", c =>
+        {
+            c.AddField(new("pov", "Point of view"));
+            c.AddField(new("arc", "Arc"));
+        }))).IsTrue();
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.c", c => c.AddField(new("pov", "Mine"))))).IsFalse();
+        await Assert.That(await host.ActivateAsync(new Sample("dev.larik.a", c => c.AddField(new("mood", "Mood"))))).IsTrue();
+        await Assert.That(string.Join(' ', host.Fields.Select(f => f.Key))).IsEqualTo("mood pov arc");
+        await host.DisableAsync("dev.larik.b");
+        await Assert.That(host.Fields.Count).IsEqualTo(1);
+    }
+
+    private sealed class Drawer : ISettingStore
+    {
+        public Dictionary<(string, string), string> Values { get; } = [];
+
+        public string? Read(string moduleId, string key) => Values.GetValueOrDefault((moduleId, key));
+
+        public void Write(string moduleId, string key, string value) => Values[(moduleId, key)] = value;
+    }
+
+    [Test]
+    public async Task Settings_are_checked_kept_apart_and_a_change_has_everything_made_again()
+    {
+        var drawer = new Drawer();
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false, settings: drawer);
+        SettingContribution[] all =
+        [
+            new ChoiceSetting("look", "Look", [new("a", "A"), new("b", "B")], "a"),
+            new SwitchSetting("loud", "Loud", true),
+            new NumberSetting("size", "Size", 5, 1, 9, 0.5),
+        ];
+        void Register(IPluginContext context)
+        {
+            foreach (var setting in all)
+            {
+                context.AddSetting(setting);
+            }
+        }
+
+        var (one, two) = (new Sample("dev.larik.one", Register), new Sample("dev.larik.two", Register));
+        await host.ActivateAsync(one);
+        await host.ActivateAsync(two);
+        var settings = one.Context!.Settings;
+        await Assert.That((settings.Choice("look"), settings.IsOn("loud"), settings.Number("size"))).IsEqualTo(("a", true, 5.0));
+
+        var before = host.Revision;
+        await Assert.That(host.SetSetting("dev.larik.one", "look", "b")).IsTrue();
+        await Assert.That(host.SetSetting("dev.larik.one", "loud", "false")).IsTrue();
+        await Assert.That(host.SetSetting("dev.larik.one", "size", "7.5")).IsTrue();
+        await Assert.That(host.Revision).IsEqualTo(before + 3);
+        await Assert.That((settings.Choice("look"), settings.IsOn("loud"), settings.Number("size"))).IsEqualTo(("b", false, 7.5));
+        await Assert.That(two.Context!.Settings.Choice("look")).IsEqualTo("a");
+
+        foreach (var (key, value) in new[] { ("look", "c"), ("loud", "maybe"), ("size", "10"), ("size", "NaN"), ("size", "1,5"), ("none", "a") })
+        {
+            await Assert.That(host.SetSetting("dev.larik.one", key, value)).IsFalse();
+        }
+
+        await Assert.That(host.SetSetting("dev.larik.gone", "look", "a")).IsFalse();
+        await Assert.That(() => settings.Choice("none")).Throws<ArgumentException>();
+        await Assert.That(() => settings.IsOn("look")).Throws<ArgumentException>();
+
+        // What was stored by another version and does not fit any more counts as not set.
+        drawer.Values[("dev.larik.one", "look")] = "c";
+        drawer.Values[("dev.larik.one", "size")] = "99";
+        await Assert.That((settings.Choice("look"), settings.Number("size"))).IsEqualTo(("a", 5.0));
+    }
+
+    [Test]
+    public async Task Settings_that_make_no_sense_are_refused_as_a_whole()
+    {
+        await using var host = new PluginHost(new MemoryStore(), safeMode: false);
+        SettingContribution[][] wrong =
+        [
+            [new SwitchSetting("two words", "On", true)],
+            [new SwitchSetting("a", "On", true), new SwitchSetting("a", "Again", true)],
+            [new ChoiceSetting("a", "None", [], "")],
+            [new ChoiceSetting("a", "Twice", [new("x", "X"), new("x", "Y")], "x")],
+            [new ChoiceSetting("a", "Default", [new("x", "X")], "y")],
+            [new NumberSetting("a", "Range", 5, 6, 9, 1)],
+            [new NumberSetting("a", "Step", 5, 1, 9, 0)],
+        ];
+        foreach (var settings in wrong)
+        {
+            await Assert.That(await host.ActivateAsync(new Sample("dev.larik.wrong", c => Array.ForEach(settings, c.AddSetting)))).IsFalse();
+        }
+
+        await Assert.That(host.SettingsOf("dev.larik.wrong")).IsEmpty();
+    }
+
+    [Test]
     public async Task A_refresh_is_heard_except_from_what_is_being_shown()
     {
         await using var host = new PluginHost(new MemoryStore(), safeMode: false);

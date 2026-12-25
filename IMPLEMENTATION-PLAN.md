@@ -167,7 +167,7 @@ The source contains 131 distinct IDs. Each ID links to the exact test oracle in 
 
 ## Open tasks, 2026-12-25
 
-A box is checked when the whole row is built, its tests pass in the full checks on both runners, and nothing the row or its cases ask for is known to be missing. Boxes are checked out of order by the owner's decision, so a checked task can have an open prerequisite. The missing x64 Windows 11 run blocks P01, P02, P07 and R12, not each task. S and L tasks are not started.
+A box is checked when the whole row is built, its tests pass in the full checks on both runners, and nothing the row or its cases ask for is known to be missing. Boxes are checked out of order by the owner's decision, so a checked task can have an open prerequisite. The missing x64 Windows 11 run blocks P01, P02, P07 and R12, not each task. S tasks are not started. L01 to L17 are built as modules on the owner's instruction, off by default and unchecked.
 
 | Task | What keeps it open |
 | --- | --- |
@@ -175,7 +175,7 @@ A box is checked when the whole row is built, its tests pass in the full checks 
 | P07 | Both of the above, notice files, and the owner's review of processor, style and baselines. |
 | D01 | LOG-01 asks for a restore on another device. Tests use a second set of device settings on one computer. |
 | D07 | Reading position is the caret only, a very long paragraph can crash Goo, and IME, keyboard-only and screen reader checks carried over from P04. |
-| D08 | **Nothing in the app starts the daily backup**; only manual backups run. No restore on a second computer. |
+| D08 | A restore on a second computer (DAT-04). |
 | D10 | A failed export says why but does not offer another location (PUB-04). |
 | D11 | No bundled command to invoke from each surface, and a disabled command disappears instead of saying why (EXT-01). |
 | D13 | Mappings cover documents only, not selections or assets, and do not survive a restart (CMS-02). |
@@ -198,6 +198,23 @@ A box is checked when the whole row is built, its tests pass in the full checks 
 | R09 | Keyboard-only right-to-left use, screen reader, IME and 200% reflow. |
 | R11 | Signing key and certificate, a clean machine, real sleep and shutdown. |
 | R12 | Everything above, the fixtures, soak, timings and both clean targets. |
+| L01 | No window for grants, grants not kept, worker not Native AOT, full checks not run. |
+| L02 | No window for the workspace or the query tables. |
+| L03 | No SharpFlare Worker or staging deployment, no browser editor or HTTP transport. |
+| L04 | Suggestions and the dashboard are in the window behind an off-by-default module; not looked at on screen; no controls for priority, owner, mentions, links or images; the dashboard cannot show an earlier revision. |
+| L05 | No guest browser client, no persistence or authentication. |
+| L06 | No persistence or window. |
+| L07 | No persistence or window. |
+| L08 | No real desk, persistence or window. |
+| L09 | No HTTP endpoints, API tokens or persistence. |
+| L10 | No adapter for a real CMS. |
+| L11 | No rendered preview. |
+| L12 | No window. |
+| L13 | No schema discovery from a real site, no field editors. |
+| L14 | No real library or CMS. |
+| L15 | No window for the diff; independent review of the origin guard. |
+| L16 | No model provider or window. |
+| L17 | No remote MCP server contacted. |
 
 ## Handoff
 
@@ -262,3 +279,9 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-24 • R12 • [evidence](evidence/R12/result.md) • not signed off. Scenario tests, invariant register and a release gate. Release blocked: 99 items, including scenario 6, clean targets, fixtures, soak and accessibility runs.
 - 2026-12-24 • U05 • [evidence](evidence/U05/result.md) • not signed off. Formatting, metadata form, right-click menus and one undo. U05 41/41 and related tests pass. Not operated by a person.
 - 2026-12-25 • Owner decision: the app is in use, drag and drop works, and the plan is to show what is done. The full checks passed on both runners at `c8985ea` ([run 51671872433](https://github.com/dodyg/larik/actions/runs/51671872433)). Checked: P03, P05, P06, D02, D03, D04, D05, D06, D09, D12, O01, O02, O03, R01, R03, R06, R08, R10, U01, U05. The rest stay open for the reasons in [Open tasks](#open-tasks-2026-12-25). Next: D08, start the daily backup.
+- 2026-12-25 • D08 • [evidence](evidence/D08/result.md) • not signed off. An open project is now backed up daily, apart for each copy of it. D08 14/14 and related tests pass. Outstanding: a restore on a second computer.
+- 2026-12-25 • O11 • [evidence](evidence/O11/result.md) • not signed off. Scene planning as a module: point of view, plot lines and story date, with outline filters and story order. O11 39/39 and related tests pass. EXT-03 stays open.
+- 2026-12-25 • O11 • [evidence](evidence/O11/result.md) • not signed off. Modules can have settings, kept on the device, and sounds for typing. First user: five typewriters. O11 44/44, D11 18/18 and related tests pass. EXT-03 stays open; nobody has listened to the sounds yet.
+- 2026-12-25 • U05 • [evidence](evidence/U05/result.md) • stays signed off. Fixed the caret and clicks landing in the wrong place after typing, a fault in Goo 0.34.2 that the editor now works around. The synopsis and comment boxes too. P04 24/24, U05 65/65 and related tests pass. Outstanding: a report to Goo.
+- 2026-12-25 • Owner instruction: implement L01 to L17 with R12 open. No gate is weakened and no box is checked; nothing is wired into the desktop app.
+- 2026-12-25 • L01–L17 • [evidence](evidence/L01/result.md) and the folders beside it • not signed off. 65 L tests and the related existing tests pass on ARM64, the ARM64 native publish keeps the 50 accepted diagnostics and `probe-all` gives the pinned digest. Outstanding: full checks, CI, x64, SharpFlare staging, windows and real remote services, per task above. Next: the owner chooses what to wire into the app.

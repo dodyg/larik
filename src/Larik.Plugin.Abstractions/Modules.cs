@@ -112,6 +112,88 @@ public sealed record ProposerContribution(
 public sealed record MakerContribution(
     string Id, string Title, string Label, Func<string, Proposal> Make, string? Shortcut = null);
 
+/// <summary>How the values of a field are filled in and used.</summary>
+public enum FieldKind
+{
+    /// <summary>One value, chosen or typed. The outline can show the scenes that have it.</summary>
+    One,
+
+    /// <summary>Several such values. None of them can hold a comma.</summary>
+    Many,
+
+    /// <summary>One typed value the outline can be ordered by, with its numbers taken as numbers.</summary>
+    Order,
+}
+
+/// <summary>
+/// A private field of scenes, kept at the top of their own text and never published. The host shows a
+/// box for it, writes what the writer enters as any other edit, and filters or orders the outline by it.
+/// </summary>
+/// <param name="Key">Its name in the text, of letters, digits, hyphens and underscores.</param>
+/// <param name="Hint">An example of what can be typed.</param>
+/// <param name="Suggest">Values to choose from besides those already in use.</param>
+public sealed record FieldContribution(
+    string Key, string Title, FieldKind Kind = FieldKind.One, string Hint = "", Func<IReadOnlyList<string>>? Suggest = null);
+
+/// <summary>
+/// Something about a module that the writer can change. The host shows a control for it under the
+/// module's switch and keeps the value on this device, for all projects. It is not part of a project.
+/// </summary>
+/// <param name="Key">Its name in the settings file, of letters, digits, hyphens and underscores.</param>
+public abstract record SettingContribution(string Key, string Title);
+
+public sealed record SettingOption(string Value, string Title);
+
+public sealed record ChoiceSetting(string Key, string Title, IReadOnlyList<SettingOption> Options, string Default)
+    : SettingContribution(Key, Title);
+
+public sealed record SwitchSetting(string Key, string Title, bool Default) : SettingContribution(Key, Title);
+
+public sealed record NumberSetting(string Key, string Title, double Default, double Least, double Most, double Step)
+    : SettingContribution(Key, Title);
+
+/// <summary>How the value of a setting is written, the same in every language.</summary>
+public static class SettingValue
+{
+    public static string Of(bool on) => on ? "true" : "false";
+
+    public static string Of(double number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public static double Number(string value) => double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// The settings of the module as they are now, or their defaults. After a change what the module shows
+/// and sounds is made again, so it is enough to read them there.
+/// </summary>
+public interface IPluginSettings
+{
+    string Choice(string key);
+
+    bool IsOn(string key);
+
+    double Number(string key);
+}
+
+/// <summary>What kind of key was pressed in the text. Which letter it was is not told.</summary>
+public enum TypingKey
+{
+    Letter,
+    Space,
+    Return,
+    Delete,
+}
+
+/// <summary>
+/// Sounds for typing. They are asked for ahead, several for each kind of key, and the host plays one of
+/// them at each key press, so the module does not learn when or what the writer types.
+/// </summary>
+/// <param name="Make">Samples of one channel, <see cref="Rate"/> a second. No sounds means silence.</param>
+public sealed record SoundContribution(string Id, Func<TypingKey, IReadOnlyList<short[]>> Make)
+{
+    public const int Rate = 44100;
+}
+
 /// <summary>A module's own values inside the project. They travel with it, its settings do not.</summary>
 public sealed record ExtensionValue(string Scope, Guid OwnerId, string Key, int SchemaVersion, string Json);
 
@@ -132,6 +214,8 @@ public interface IPluginContext
     CancellationToken Lifetime { get; }
 
     IPluginData Data { get; }
+
+    IPluginSettings Settings { get; }
 
     /// <summary>The project as saved now. Only for a module that says it reads the project.</summary>
     ReadableProject ReadProject();
@@ -154,6 +238,12 @@ public interface IPluginContext
     void AddProposer(ProposerContribution proposer);
 
     void AddMaker(MakerContribution maker);
+
+    void AddField(FieldContribution field);
+
+    void AddSetting(SettingContribution setting);
+
+    void AddSound(SoundContribution sound);
 
     void Subscribe(Action<PluginEvent> listener);
 }

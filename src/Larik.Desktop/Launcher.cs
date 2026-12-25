@@ -102,7 +102,9 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
     /// <summary>Restores a backup into a new folder. Nothing that exists is written over.</summary>
     public async Task RestoreAsync()
     {
-        if (await picker.OpenFileAsync("Choose a backup", "Larik backup", "zip") is not { } archive
+        // Backups are kept out of the way, so the chooser starts where they are.
+        var folder = new[] { Desk?.Workspace.BackupFolder, Workspace.BackupsRoot(services) }.FirstOrDefault(Directory.Exists);
+        if (await picker.OpenFileAsync("Choose a backup", "Larik backup", "zip", folder) is not { } archive
             || await picker.FolderAsync("Where to restore it") is not { } parent)
         {
             return;
@@ -213,6 +215,8 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
             Recent.Add(workspace.Folder);
             workspace.Notice += text => Desk?.Say(text);
             workspace.ModulesChanged += () => Changed?.Invoke();
+            workspace.BackedUp += () => Changed?.Invoke();
+            workspace.StartDailyBackups();
             Desk.Changed += () => Changed?.Invoke();
             if (SafeMode)
             {

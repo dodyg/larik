@@ -324,11 +324,11 @@ internal sealed class BoardView
             {
                 Gap = 8, AlignItems = AlignItems.Center, FlexShrink = 0,
             },
-            new TextArea(synopsis, text => Type(id, synopsis: text), "Synopsis")
+            Kit.Area(new TextArea(synopsis, text => Type(id, synopsis: text), "Synopsis")
             {
                 AccessibilityName = $"Synopsis of {card.Title}", MinimumRows = 3, MaximumRows = 8,
                 EditorStyle = plain,
-            },
+            }),
             new Column { FlexGrow = 1 },
             new Row(
                 new Column(new TextField(status, text => Type(id, status: text), "Status")

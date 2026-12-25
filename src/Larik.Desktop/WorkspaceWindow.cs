@@ -26,6 +26,7 @@ internal sealed class WorkspaceWindow : Cell
     private LibraryView? library;
     private double split = 0.5;
     private bool outlining;
+    private OutlineChoice choice = new();
     private bool boarding;
     private BoardView? board;
     private bool splitting;
@@ -67,7 +68,7 @@ internal sealed class WorkspaceWindow : Cell
         var services = new WorkspaceServices(
             new GooDispatcher(), TimeProvider.System,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Larik", "projects"),
-            Guid.NewGuid());
+            Guid.NewGuid(), Sounds: new WindowsSounds());
         var picker = new WindowPicker();
         var launcher = new Launcher(services, picker);
         if (directory is not null)
@@ -228,7 +229,7 @@ internal sealed class WorkspaceWindow : Cell
         {
             (shown, binder, commands, outlining) = (desk, new BinderPanel(desk), new CommandBar(desk, launcher), false);
             (revise, side) = (new ReviseView(desk), Side.Metadata);
-            (board, boarding) = (new BoardView(desk, binder), false);
+            (board, boarding, choice) = (new BoardView(desk, binder), false, new());
             board.Write = () =>
             {
                 boarding = false;
@@ -269,7 +270,12 @@ internal sealed class WorkspaceWindow : Cell
 
         Blob center = continuous ? Reading(desk)
             : boarding ? Boarding()
-            : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh)
+            : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh, choice, scene =>
+            {
+                outlining = false;
+                desk.Select(scene);
+                Rebuild();
+            })
             : desk.Left is null
             ? new Column(new EmptyState("This project has no document", "Add one with the New document button above the binder."))
             {
@@ -477,7 +483,11 @@ internal sealed class WorkspaceWindow : Cell
         // The text keeps a readable measure in a wide window.
         Blob Page(EditorPane pane)
         {
-            pane.OnCommand(() => desk.Workspace.Ui.Post(() => Follow(desk)));
+            pane.OnCommand(command =>
+            {
+                desk.Workspace.Typed(command);
+                desk.Workspace.Ui.Post(() => Follow(desk));
+            });
             var view = pane.CreateView(desk.Theme, styled: false);
             view.Handle = pane.Handle;
             var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
@@ -552,7 +562,7 @@ internal sealed class WorkspaceWindow : Cell
             Side.Find => navigator!.View(),
             // The fields belong to a document. A chosen folder has only its details and what it holds.
             _ when desk.Selected != desk.Document => Kit.Scroll(revise!.Details()),
-            _ => InspectorView.Build(desk.Inspector!, revise!.Details(), desk.Theme, () => desk.Pane!.Range.Start, Rebuild),
+            _ => InspectorView.Build(desk.Inspector!, [.. revise!.Details(), .. PlannedFields.For(desk)], desk.Theme, () => desk.Pane!.Range.Start, Rebuild),
         })
     {
         Width = 350,
@@ -606,8 +616,8 @@ internal sealed class WindowPicker : IPicker
     public Task<string?> FolderAsync(string title) =>
         ChooseAsync(FileDialogKind.Folder, new FileDialogOptions(title, "", false, [], ""));
 
-    public Task<string?> OpenFileAsync(string title, string label, string extensions) => ChooseAsync(
-        FileDialogKind.OpenFile, new FileDialogOptions(title, "", false, [new FileDialogFilter(label, extensions)], ""));
+    public Task<string?> OpenFileAsync(string title, string label, string extensions, string? folder = null) => ChooseAsync(
+        FileDialogKind.OpenFile, new FileDialogOptions(title, folder ?? "", false, [new FileDialogFilter(label, extensions)], ""));
 
     public Task<string?> SaveFileAsync(string title, string suggestedName) =>
         ChooseAsync(FileDialogKind.SaveFile, new FileDialogOptions(title, "", false, [], suggestedName));

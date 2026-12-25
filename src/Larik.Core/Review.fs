@@ -107,7 +107,14 @@ let apply (shared: Shared) (batch: EventBatch) (event: ProjectEvent) : Result<Sh
                           Resolved = false
                           AssigneeId = opened.AssigneeId
                           Comments = [ comment opened.CommentId opened.Body ]
-                          Changes = [ ReviewChange(batch.ActorId, batch.Timestamp, "opened") ] }
+                          Changes = [ ReviewChange(batch.ActorId, batch.Timestamp, "opened") ]
+                          Priority = ThreadPriority.Normal
+                          // Empty means whoever opened it, so that threads of older logs replay unchanged.
+                          OwnerId = Guid.Empty
+                          Mentions = []
+                          Links = []
+                          Attachments = []
+                          Suggestion = None }
                 )
         | Rejection.None, rejection -> Error rejection
         | rejection, _ -> Error rejection
@@ -170,6 +177,71 @@ let apply (shared: Shared) (batch: EventBatch) (event: ProjectEvent) : Result<Sh
                     )
             | Rejection.None, rejection -> Error rejection
             | rejection, _ -> Error rejection)
+    | :? ThreadTraitsSet as traits ->
+        find shared traits.ThreadId
+        |> Result.bind (fun thread ->
+            let present (value: string) =
+                not (String.IsNullOrWhiteSpace value) && value.Length <= 2000 && isWellFormed value
+
+            if not (Enum.IsDefined traits.Priority) || not (Seq.forall present traits.Links) then
+                Error Rejection.InvalidText
+            elif not (traits.Attachments |> Seq.forall shared.Assets.ContainsKey) then
+                Error Rejection.UnknownAsset
+            else
+                let next = changed thread ("owner: " + traits.OwnerId.ToString("D"))
+
+                Ok(
+                    keep
+                        shared
+                        { (if traits.OwnerId = thread.OwnerId then thread else next) with
+                            Priority = traits.Priority
+                            OwnerId = traits.OwnerId
+                            Mentions = List.ofSeq traits.Mentions
+                            Links = List.ofSeq traits.Links
+                            Attachments = List.ofSeq traits.Attachments }
+                ))
+    | :? SuggestionMade as made ->
+        find shared made.ThreadId
+        |> Result.bind (fun thread ->
+            if made.SuggestionId = Guid.Empty then
+                Error Rejection.EmptyIdentity
+            elif thread.Length = 0 || thread.Suggestion.IsSome then
+                Error Rejection.InvalidBoundary
+            elif not (isWellFormed made.Replacement) || made.Replacement = thread.Excerpt then
+                Error Rejection.InvalidText
+            else
+                let suggestion =
+                    Suggestion(
+                        made.SuggestionId, thread.OriginalRevisionId, thread.Excerpt, made.Replacement,
+                        SuggestionState.Pending)
+
+                Ok(keep shared { thread with Suggestion = Some suggestion }))
+    | :? SuggestionDecided as decided ->
+        find shared decided.ThreadId
+        |> Result.bind (fun thread ->
+            match thread.Suggestion with
+            | Some known when known.State = SuggestionState.Pending || known.State = SuggestionState.Deferred ->
+                let what =
+                    match decided.State with
+                    | SuggestionState.Accepted -> "accepted"
+                    | SuggestionState.Rejected -> "rejected"
+                    | _ -> "deferred"
+
+                let next = changed thread ("suggestion " + what)
+
+                let suggestion =
+                    Suggestion(
+                        known.SuggestionId, known.BaseRevisionId, known.Original, decided.Replacement, decided.State,
+                        batch.ActorId)
+
+                Ok(
+                    keep
+                        shared
+                        { next with
+                            Suggestion = Some suggestion
+                            Resolved = next.Resolved || decided.State <> SuggestionState.Deferred }
+                )
+            | _ -> Error Rejection.ChangedSince)
     | _ -> Error Rejection.UnknownEvent
 
 /// The places where the same pure insertion or deletion could be said to have happened: repeated
@@ -337,7 +409,16 @@ let publish (thread: Note) =
     ReviewThread(
         thread.ThreadId, thread.DocumentId, thread.Start, thread.Length, thread.Detached, thread.OriginalDocumentId,
         thread.OriginalRevisionId, thread.Excerpt, thread.Prefix, thread.Suffix, thread.Resolved, thread.AssigneeId,
-        Array.ofList thread.Comments, Array.ofList thread.Changes)
+        Array.ofList thread.Comments, Array.ofList thread.Changes, thread.Priority, thread.OwnerId,
+        (if thread.Mentions.IsEmpty then null else Array.ofList thread.Mentions),
+        (if thread.Links.IsEmpty then null else Array.ofList thread.Links),
+        (if thread.Attachments.IsEmpty then null else Array.ofList thread.Attachments),
+        Option.toObj thread.Suggestion)
+
+let private items (list: System.Collections.Generic.IReadOnlyList<'T> | null) =
+    match list with
+    | null -> []
+    | found -> List.ofSeq found
 
 let restored (thread: ReviewThread) =
     { ThreadId = thread.ThreadId
@@ -353,4 +434,10 @@ let restored (thread: ReviewThread) =
       Resolved = thread.Resolved
       AssigneeId = thread.AssigneeId
       Comments = List.ofSeq thread.Comments
-      Changes = List.ofSeq thread.Changes }
+      Changes = List.ofSeq thread.Changes
+      Priority = thread.Priority
+      OwnerId = thread.OwnerId
+      Mentions = items thread.Mentions
+      Links = items thread.Links
+      Attachments = items thread.Attachments
+      Suggestion = Option.ofObj thread.Suggestion }

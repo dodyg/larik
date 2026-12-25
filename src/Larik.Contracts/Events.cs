@@ -20,6 +20,9 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(ThreadResolved), "threadResolved")]
 [JsonDerivedType(typeof(ThreadAssigned), "threadAssigned")]
 [JsonDerivedType(typeof(ThreadReattached), "threadReattached")]
+[JsonDerivedType(typeof(ThreadTraitsSet), "threadTraitsSet")]
+[JsonDerivedType(typeof(SuggestionMade), "suggestionMade")]
+[JsonDerivedType(typeof(SuggestionDecided), "suggestionDecided")]
 [JsonDerivedType(typeof(NodeDetailsChanged), "nodeDetailsChanged")]
 [JsonDerivedType(typeof(AssetFolderAdded), "assetFolderAdded")]
 [JsonDerivedType(typeof(AssetAdded), "assetAdded")]
@@ -102,6 +105,15 @@ public sealed record ThreadAssigned(Guid ThreadId, Guid AssigneeId) : ProjectEve
 
 public sealed record ThreadReattached(
     Guid ThreadId, Guid DocumentId, int Start, int Length, string Excerpt, string Prefix, string Suffix) : ProjectEvent;
+
+/// <summary>Mentions name people; they give nobody access.</summary>
+public sealed record ThreadTraitsSet(
+    Guid ThreadId, ThreadPriority Priority, Guid OwnerId, IReadOnlyList<Guid> Mentions, IReadOnlyList<string> Links,
+    IReadOnlyList<Guid> Attachments) : ProjectEvent;
+
+public sealed record SuggestionMade(Guid ThreadId, Guid SuggestionId, string Replacement) : ProjectEvent;
+
+public sealed record SuggestionDecided(Guid ThreadId, SuggestionState State, string Replacement) : ProjectEvent;
 
 public sealed record NodeDetailsChanged(Guid NodeId, NodeDetails Details, NodeDetails Previous) : ProjectEvent;
 

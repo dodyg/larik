@@ -2,5 +2,6 @@
   <ItemGroup>
     <PackageReference Include="Goo" />
     <ProjectReference Include="..\Larik.Markdown\Larik.Markdown.csproj" />
+    <ProjectReference Include="..\Larik.Contracts\Larik.Contracts.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Jint" />
+    <ProjectReference Include="..\Larik.Scripting.Abstractions\Larik.Scripting.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

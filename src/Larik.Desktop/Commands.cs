@@ -19,9 +19,6 @@ internal sealed partial class Workspace
     /// <summary>Which copy of the project this is.</summary>
     public Guid ReplicaId => preferences.ReplicaId;
 
-    /// <summary>Manual and daily backups of every project on this device.</summary>
-    public Backups Backups => new(Path.Combine(services.PreferencesDirectory, "backups"), services.Time);
-
     public event Action? SaveStateChanged;
 
     /// <summary>Why something is not saved, whichever document it is in.</summary>

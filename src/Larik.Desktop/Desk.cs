@@ -10,7 +10,7 @@ internal interface IPicker
 {
     Task<string?> FolderAsync(string title);
 
-    Task<string?> OpenFileAsync(string title, string label, string extensions);
+    Task<string?> OpenFileAsync(string title, string label, string extensions, string? folder = null);
 
     Task<string?> SaveFileAsync(string title, string suggestedName);
 }

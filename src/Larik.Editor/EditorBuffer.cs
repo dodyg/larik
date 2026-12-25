@@ -1,3 +1,4 @@
+using Larik.Contracts;
 using Goo;
 
 namespace Larik.Editor;
@@ -25,10 +26,29 @@ public sealed class EditorBuffer
     /// <summary>Styles for the mounted views. Null while evicted.</summary>
     internal TextPresentationLayer? Layer { get; set; }
 
+    /// <summary>Keeps carets and clicks in the right place after an edit. Null while evicted.</summary>
+    internal LinePlaces? Places { get; private set; }
+
     internal int Panes { get; set; }
 
     /// <summary>Dims every paragraph but the one at the caret. Created when first asked for.</summary>
     internal TextPresentationLayer? Dimming { get; set; }
+
+    /// <summary>Creates what the mounted views need, unless it is there.</summary>
+    internal void Prepare()
+    {
+        Layer ??= new TextPresentationLayer(Document);
+        Places ??= new LinePlaces(Document);
+    }
+
+    /// <summary>Drops everything derived from the text.</summary>
+    internal void Release()
+    {
+        Layer?.Dispose();
+        Places?.Dispose();
+        Dimming?.Dispose();
+        (Layer, Places, Dimming) = (null, null, null);
+    }
 
     public string Text => Document.GetText();
 
@@ -45,6 +65,8 @@ public sealed class EditorBuffer
     /// <summary>Replaces a range as one edit of its own in the typing history.</summary>
     public void Patch(int start, int length, string inserted)
     {
+        // An edit here would be saved later as the writer's own.
+        Origin.Demand("edit the open text");
         Document.BreakUndoGroup();
         Document.Apply(new TextChange(new TextRange(start, length), inserted));
         Document.BreakUndoGroup();

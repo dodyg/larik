@@ -2,6 +2,7 @@ using Goo;
 using Goo.Widgets;
 using Larik.Contracts;
 using Larik.Markdown;
+using Larik.Plugin.Abstractions;
 
 namespace Larik.Desktop;
 
@@ -65,7 +66,8 @@ internal sealed record Outline(IReadOnlyList<OutlineRow> Rows, Tally Manuscript,
 /// <summary>The outline as a table with keyboard reachable reorder and inclusion controls.</summary>
 internal static class OutlineView
 {
-    public static Blob Build(Workspace workspace, Action changed)
+    /// <param name="open">Opens a scene to write in it.</param>
+    public static Blob Build(Workspace workspace, Action changed, OutlineChoice choice, Action<Guid> open)
     {
         Action Then(Action action) => () =>
         {
@@ -88,22 +90,29 @@ internal static class OutlineView
         };
 
         var outline = workspace.Outline();
+        var (chosen, some) = (choice.Apply(workspace), choice.Applies(workspace));
+        var shown = chosen.Where(row => row.Kind == NodeKinds.Document).ToList();
+        var words = shown.Sum(row => row.Own.Body);
+        var fields = workspace.Modules.Fields;
         var rows = new List<Blob>
         {
             new Row(
                 Kit.Strong("Outline", 20),
-                Kit.Muted($"{outline.Manuscript.Body:N0} words, {outline.Manuscript.Footnotes:N0} in notes"))
+                Kit.Muted(some
+                    ? $"{(shown.Count == 1 ? "1 scene" : $"{shown.Count:N0} scenes")}, {(words == 1 ? "1 word" : $"{words:N0} words")}"
+                    : $"{outline.Manuscript.Body:N0} words, {outline.Manuscript.Footnotes:N0} in notes"))
             {
                 Gap = 12,
                 Padding = new Edges(0, 12, 12, 12),
                 AlignItems = AlignItems.Baseline,
                 FlexShrink = 0,
             },
+            fields.Count > 0 ? Choices(workspace, changed, choice, some) : new Column(),
             Line(
                 Kit.Muted("Title"), Kit.Muted("Status"), Kit.Muted("Words"), Kit.Muted("Target"),
                 Kit.Muted("In manuscript"), Kit.Muted("Order")),
         };
-        foreach (var row in outline.Rows)
+        foreach (var row in chosen)
         {
             var folder = row.Kind == NodeKinds.Folder;
             var name = new List<Blob> { folder ? Kit.Strong(row.Title) : Kit.Label(row.Title) };
@@ -112,10 +121,21 @@ internal static class OutlineView
                 name.Add(Kit.Muted(row.Details.Synopsis));
             }
 
+            var plan = folder ? "" : string.Join(" \u00B7 ", fields
+                .Select(field => string.Join(", ", workspace.FieldValues(row.NodeId, field))).Where(said => said.Length > 0));
+            if (plan.Length > 0)
+            {
+                name.Add(Kit.Muted(plan));
+            }
+
+            Blob text = new Column([.. name]) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, Gap = 2 };
             var line = Line(
                 new Row(
                     Look.Draw(folder ? Icon.Folder : Icon.Document),
-                    new Column([.. name]) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, Gap = 2 })
+                    folder ? text : new Button(() => open(row.NodeId), new Row(text))
+                    {
+                        FlexGrow = 1, FlexBasis = 0, MinWidth = 0, AlignItems = AlignItems.Stretch, BackgroundColor = Color.Transparent,
+                    })
                 {
                     Gap = 8,
                     FlexGrow = 1,
@@ -123,7 +143,7 @@ internal static class OutlineView
                     AlignItems = AlignItems.Center,
                 },
                 Kit.Label(row.Details.Status),
-                Kit.Label($"{row.Total.Body:N0}"),
+                Kit.Label(some && folder ? "" : $"{row.Total.Body:N0}"),
                 Kit.Label(row.Details.Target > 0 ? $"{row.Details.Target:N0}" : ""),
                 new Checkbox(
                     !row.Details.Excluded,
@@ -132,7 +152,8 @@ internal static class OutlineView
                 {
                     AccessibilityName = $"{row.Title} in the manuscript",
                 },
-                new Row(
+                // Next to scenes that are not shown, a move would seem to do nothing.
+                some ? new Row() : new Row(
                     Kit.Picture(Icon.Up, $"Move {row.Title} up", Then(() => workspace.MoveBy(row.NodeId, -1))),
                     Kit.Picture(Icon.Down, $"Move {row.Title} down", Then(() => workspace.MoveBy(row.NodeId, 1)))));
             line.HoverStyle = new Style { BackgroundColor = Look.Panel };
@@ -140,8 +161,84 @@ internal static class OutlineView
             rows.Add(line);
         }
 
+        if (some && shown.Count == 0)
+        {
+            rows.Add(new Column(Kit.Muted("No scene fits this choice.")) { Padding = 12, FlexShrink = 0 });
+        }
+
         var page = Kit.Scroll(rows);
         page.Padding = new Edges(24, 28);
         return page;
+    }
+
+    private const string All = "\0all";
+
+    /// <summary>What to show by the fields of modules, and the order to show it in.</summary>
+    private static Blob Choices(Workspace workspace, Action changed, OutlineChoice choice, bool some)
+    {
+        Blob Filter(FieldContribution field)
+        {
+            var now = choice.Chosen(field.Key);
+            var known = workspace.KnownValues(field).ToList();
+            if (now is not null and not OutlineChoice.Missing && !known.Contains(now))
+            {
+                known.Add(now);
+            }
+
+            SelectionItem[] items =
+            [
+                new(All, "All", null!, false),
+                .. known.Select(value => new SelectionItem(value, value, null!, false)),
+                new(OutlineChoice.Missing, "Not set", null!, false),
+            ];
+            return new Column(new ComboBox(items, now ?? All, id =>
+            {
+                choice.Choose(field.Key, id is null or All ? null : id);
+                changed();
+            })
+            {
+                Label = field.Title, Density = Density.Compact, Searchable = known.Count > 8,
+            })
+            {
+                Width = 210, FlexShrink = 0,
+            };
+        }
+
+        var fields = workspace.Modules.Fields;
+        var controls = fields.Where(f => f.Kind != FieldKind.Order).Select(Filter).ToList();
+        var orders = fields.Where(f => f.Kind == FieldKind.Order).ToList();
+        if (orders.Count > 0)
+        {
+            controls.Add(new Column(
+                Kit.Muted("Order"),
+                new ToggleGroup(
+                    [new ToggleOption(All, "Binder", null!, false), .. orders.Select(f => new ToggleOption(f.Key, f.Title, null!, false))],
+                    orders.Exists(f => f.Key == choice.OrderBy) ? choice.OrderBy! : All,
+                    id =>
+                    {
+                        choice.OrderBy = id == All ? null : id;
+                        changed();
+                    })
+                {
+                    Density = Density.Compact, AccessibilityName = "Order of the outline",
+                })
+            {
+                Gap = 6, FlexShrink = 0,
+            });
+        }
+
+        if (some)
+        {
+            controls.Add(Kit.Press("Show all", () =>
+            {
+                choice.Clear();
+                changed();
+            }, ButtonVariant.Ghost));
+        }
+
+        return new Row([.. controls])
+        {
+            Gap = 12, Padding = new Edges(0, 12, 12, 12), AlignItems = AlignItems.End, FlexWrap = FlexWrap.Wrap, FlexShrink = 0,
+        };
     }
 }

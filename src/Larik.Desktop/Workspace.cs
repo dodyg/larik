@@ -27,7 +27,7 @@ public enum ProjectTemplate
 /// <summary>What a workspace needs from the machine. Preferences stay on this device.</summary>
 internal sealed record WorkspaceServices(
     IUiDispatcher Ui, TimeProvider Time, string PreferencesDirectory, Guid ActorId, Action<string>? Reached = null,
-    bool SafeMode = false);
+    bool SafeMode = false, ISoundPlayer? Sounds = null);
 
 internal sealed record Preferences(
     Guid CopyId, Guid ReplicaId, Guid? LastDocument, Dictionary<Guid, int> Carets, List<string>? Modules = null,
@@ -177,15 +177,22 @@ internal sealed partial class Workspace : IDisposable
 
     private PluginHost StartHost()
     {
-        var host = new PluginHost(project, services.SafeMode, read: Snapshot);
-        host.Refreshed += () => services.Ui.Post(() => ModulesChanged?.Invoke());
+        var host = new PluginHost(
+            project, services.SafeMode, read: Snapshot, settings: new ModuleSettings(Path.Combine(services.PreferencesDirectory, "modules.json")));
+        host.Refreshed += () => services.Ui.Post(ShowModules);
         host.TurnedOff += id => services.Ui.Post(() =>
         {
             Notice?.Invoke($"{BundledModule.NameOf(id)} stopped working and was turned off. Library, Modules says why.");
             ModulesChanged?.Invoke();
         });
-        outputs = new(host, services.Ui, () => ModulesChanged?.Invoke());
+        outputs = new(host, services.Ui, ShowModules);
         return host;
+    }
+
+    private void ShowModules()
+    {
+        PrepareSounds();
+        ModulesChanged?.Invoke();
     }
 
     private ModuleOutputs? outputs;
@@ -253,6 +260,7 @@ internal sealed partial class Workspace : IDisposable
 
         var on = await Modules.ActivateAsync(BundledModule.Create(moduleId));
         Remember(moduleId, on);
+        PrepareSounds();
         return on;
     }
 
@@ -272,7 +280,7 @@ internal sealed partial class Workspace : IDisposable
 
         var ids = (preferences.Modules ?? []).Where(BundledModule.Knows).ToList();
         await Task.WhenAll(ids.Select(id => Modules.ActivateAsync(BundledModule.Create(id)))).ConfigureAwait(false);
-        services.Ui.Post(() => ModulesChanged?.Invoke());
+        services.Ui.Post(ShowModules);
     }
 
     private void Remember(string moduleId, bool on)
@@ -728,7 +736,22 @@ internal sealed partial class Workspace : IDisposable
             throw new IOException("Some changes are not saved, so a backup would miss them.");
         }
 
-        return backups.Manual(project);
+        // Two at a time would write over each other's note of how it went.
+        if (!BackupRunning.IsCompleted)
+        {
+            var back = new TaskCompletionSource();
+            _ = BackupRunning.ContinueWith(_ => services.Ui.Post(back.SetResult), TaskScheduler.Default);
+            await back.Task;
+        }
+
+        try
+        {
+            return backups.Manual(project);
+        }
+        finally
+        {
+            LastBackup = backups.Status(ProjectId);
+        }
     }
 
     /// <summary>Writes every unsaved text into a folder, for when the project cannot take it.</summary>
@@ -786,6 +809,7 @@ internal sealed partial class Workspace : IDisposable
         }
 
         closed = true;
+        StopBackups();
         saves.Dispose();
         buffers.Dispose();
         project.Dispose();

@@ -17,6 +17,8 @@
     <Compile Include="Engine.fs" />
     <Compile Include="Replay.fs" />
     <Compile Include="Compile.fs" />
+    <Compile Include="Query.fs" />
+    <Compile Include="Templates.fs" />
     <Compile Include="Assignments.fs" />
   </ItemGroup>
   <ItemGroup>

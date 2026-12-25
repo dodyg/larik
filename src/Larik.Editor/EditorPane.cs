@@ -54,11 +54,12 @@ public sealed class EditorPane : IDisposable
             layers.Add(dimming);
         }
 
-        if (layers.Count > 0)
+        if (Buffer.Places is { } places)
         {
-            view.Layers = [.. layers];
+            layers.Add(places.Layer);
         }
 
+        view.Layers = [.. layers];
         return view;
     }
 
@@ -66,9 +67,9 @@ public sealed class EditorPane : IDisposable
     public ElementHandle Handle { get; } = new();
 
     /// <summary>Called before each editor command, so work that follows the caret can be posted.</summary>
-    public void OnCommand(Action command) => Controller.OnCommand = _ =>
+    public void OnCommand(Action<TextCommand> command) => Controller.OnCommand = given =>
     {
-        command();
+        command(given);
         return false;
     };
 

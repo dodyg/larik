@@ -12,7 +12,7 @@ internal sealed class Choices : IPicker
 
     public Task<string?> FolderAsync(string title) => Next();
 
-    public Task<string?> OpenFileAsync(string title, string label, string extensions) => Next();
+    public Task<string?> OpenFileAsync(string title, string label, string extensions, string? folder = null) => Next();
 
     public Task<string?> SaveFileAsync(string title, string suggestedName) => Next();
 }
@@ -28,17 +28,17 @@ internal sealed class Window : IDisposable
     /// <summary>Makes every write fail, as a full disk would.</summary>
     public bool DiskFull { get; set; }
 
-    public Window()
+    public Window(TimeProvider? time = null, ISoundPlayer? sounds = null)
     {
         Services = new(
-            new O06.OutlineTests.Immediate(), TimeProvider.System, Path.Combine(Root, "device"), Guid.NewGuid(),
+            new O06.OutlineTests.Immediate(), time ?? TimeProvider.System, Path.Combine(Root, "device"), Guid.NewGuid(),
             point =>
             {
                 if (DiskFull)
                 {
                     throw new IOException("There is not enough space on the disk.");
                 }
-            });
+            }, Sounds: sounds);
         Launcher = new(Services, Choices);
         Choices.Answers.Enqueue(Root);
         Launcher.Name = "Book";

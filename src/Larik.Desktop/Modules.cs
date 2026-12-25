@@ -26,6 +26,9 @@ internal abstract class BundledModule(string id, bool readsProject = false) : IL
         (TextExchangeModule.Id, "Text exchange"),
         (HeadingSplitModule.Id, "Split by headings"),
         (CharactersModule.Id, "Characters"),
+        (ScenePlanModule.Id, "Scene planning"),
+        (TypewriterModule.Id, "Typewriter sounds"),
+        (ReviewModule.Id, "Review suggestions"),
     ];
 
     public static string NameOf(string id) => All.FirstOrDefault(module => module.Id == id).Name ?? id;
@@ -37,6 +40,9 @@ internal abstract class BundledModule(string id, bool readsProject = false) : IL
         TextExchangeModule.Id => new TextExchangeModule(),
         HeadingSplitModule.Id => new HeadingSplitModule(),
         CharactersModule.Id => new CharactersModule(),
+        ScenePlanModule.Id => new ScenePlanModule(),
+        TypewriterModule.Id => new TypewriterModule(),
+        ReviewModule.Id => new ReviewModule(),
         _ => throw new ArgumentException($"There is no bundled module {id}."),
     };
 

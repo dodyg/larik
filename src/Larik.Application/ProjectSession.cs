@@ -80,6 +80,27 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
 
     public Rejection Execute(ReattachThreadCommand command) => Commit(Engine.Decide(State, command, role));
 
+    public Rejection Execute(SetThreadTraitsCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(SuggestCommand command) => Commit(Engine.Decide(State, command, role));
+
+    public Rejection Execute(DecideSuggestionCommand command)
+    {
+        // Accepting must not move or expose private Markdown.
+        if (command.State == SuggestionState.Accepted && Engine.Threads(State).FirstOrDefault(t => t.ThreadId == command.ThreadId)
+                is { Detached: false, Suggestion: { } suggestion } thread)
+        {
+            var text = Engine.Source(State, thread.DocumentId);
+            var next = text[..thread.Start] + (command.Replacement ?? suggestion.Replacement) + text[(thread.Start + thread.Length)..];
+            if (Structuring.CheckChanges(State, [new ReplaceTextChange(thread.DocumentId, next)]) is var refused and not Rejection.None)
+            {
+                return refused;
+            }
+        }
+
+        return Commit(Engine.Decide(State, command, role));
+    }
+
     public Rejection Execute(SetDetailsCommand command) => Commit(Engine.Decide(State, command, role));
 
     public Rejection Execute(AddAssetFolderCommand command) => Commit(Engine.Decide(State, command, role));
@@ -106,6 +127,11 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
     /// </summary>
     public async Task<Rejection> ExecuteAsync(Func<ProjectState, ReplaceBodyCommand?> command)
     {
+        if (Origin.Current != OriginKind.Human)
+        {
+            return Rejection.NotPermitted;
+        }
+
         await saving.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -157,8 +183,17 @@ public sealed class ProjectSession(IProjectStore store, ProjectState state, Acto
         }
     }
 
+    /// <summary>
+    /// Every change passes here. A model's flow is refused whatever role the session has: what it proposes
+    /// goes through <see cref="Approvals"/>, which a person applies.
+    /// </summary>
     private Rejection Commit(Decision decision)
     {
+        if (Origin.Current != OriginKind.Human)
+        {
+            return Rejection.NotPermitted;
+        }
+
         if (!decision.Accepted)
         {
             return decision.Rejection;

@@ -171,6 +171,9 @@ internal static class Kit
     public static Blob Field(string value, Action<string> changed, string label, string? placeholder = null) =>
         new TextField(value, changed, placeholder!) { Label = label, Density = Density.Compact };
 
+    /// <summary>A box of several lines. Every <see cref="TextArea"/> goes through here.</summary>
+    public static Blob Area(TextArea area) => Cell.Mount<TextArea, AreaBox>(area, area.Key);
+
     public static Blob Line(params Blob[] items) =>
         new Row(items) { Gap = 6, FlexWrap = FlexWrap.Wrap, AlignItems = AlignItems.Center, FlexShrink = 0 };
 
@@ -216,6 +219,19 @@ internal static class Kit
     {
         Gap = 8, AlignItems = AlignItems.Center, FlexShrink = 0,
     };
+
+    /// <summary>A number with a button on each side.</summary>
+    public static Blob Step(string label, double value, double step, double least, double most, Action<double> set) => Setting(
+        label,
+        new Tooltip("Less", new IconButton(Label("\u2212"), $"Less: {label}", () => set(Math.Round(Math.Max(least, value - step), 2)))
+        {
+            Density = Density.Compact, Disabled = value <= least,
+        }),
+        new Column(new Text(value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)) { Color = Look.Body, TextAlign = TextAlign.Center }) { Width = 34 },
+        new Tooltip("More", new IconButton(Label("+"), $"More: {label}", () => set(Math.Round(Math.Min(most, value + step), 2)))
+        {
+            Density = Density.Compact, Disabled = value >= most,
+        }));
 
     /// <summary>The less used actions, behind three dots.</summary>
     public static Blob More(string name, IReadOnlyList<Goo.Widgets.MenuItem> items) => new MenuButton
@@ -303,7 +319,7 @@ internal static class Kit
         }
     }
 
-    private static void Run(Desk desk, Action action) => _ = Run(desk, () =>
+    public static void Run(Desk desk, Action action) => _ = Run(desk, () =>
     {
         action();
         return Task.CompletedTask;

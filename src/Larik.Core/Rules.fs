@@ -17,5 +17,9 @@ let mayComment (role: ActorRole) =
     || role = ActorRole.Editor
     || role = ActorRole.Owner
 
+/// Proposing a replacement needs more than commenting.
+let maySuggest (role: ActorRole) =
+    role = ActorRole.Reviewer || role = ActorRole.Editor || role = ActorRole.Owner
+
 let mayEdit (role: ActorRole) =
     role = ActorRole.Editor || role = ActorRole.Owner

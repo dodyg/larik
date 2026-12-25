@@ -258,6 +258,59 @@ public sealed record ReattachThreadCommand(
     int Start,
     int Length);
 
+/// <summary>Sets the priority, owner, mentions, links and attached images of a thread.</summary>
+public sealed record SetThreadTraitsCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    ThreadPriority Priority,
+    Guid OwnerId,
+    IReadOnlyList<Guid> Mentions,
+    IReadOnlyList<string> Links,
+    IReadOnlyList<Guid> Attachments);
+
+/// <summary>Opens a thread on a passage with a proposed replacement. The text stays as it is.</summary>
+public sealed record SuggestCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    Guid CommentId,
+    Guid SuggestionId,
+    Guid DocumentId,
+    int Start,
+    int Length,
+    string Replacement,
+    string Body);
+
+/// <summary>
+/// Defers, rejects or accepts a suggestion. Accepting names what the person deciding saw: the revision
+/// of the document and the passage, so that a change in between asks for a new decision.
+/// </summary>
+/// <param name="Replacement">The text to accept in place of the proposed one, or null to take it as is.</param>
+public sealed record DecideSuggestionCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    Guid ThreadId,
+    SuggestionState State,
+    Guid BaseRevisionId,
+    string Passage,
+    string? Replacement = null);
+
 /// <summary>Sets the synopsis, status, target and inclusion of an item.</summary>
 public sealed record SetDetailsCommand(
     int SchemaVersion,

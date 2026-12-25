@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!-- Not in the solution: it needs the wasm-tools workload. Run tools/Compare-WasmFixtures.ps1. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Larik.Protocol\Larik.Protocol.csproj" />
+  </ItemGroup>
+</Project>

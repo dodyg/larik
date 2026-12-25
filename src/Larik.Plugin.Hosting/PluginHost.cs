@@ -23,7 +23,7 @@ public sealed record PluginFailure(string ModuleId, string Category, string Deta
 /// </summary>
 public sealed partial class PluginHost(
     IExtensionStore store, bool safeMode, TimeProvider? time = null, TimeSpan? activationLimit = null,
-    TimeSpan? workLimit = null, Func<ReadableProject>? read = null) : IAsyncDisposable
+    TimeSpan? workLimit = null, Func<ReadableProject>? read = null, ISettingStore? settings = null) : IAsyncDisposable
 {
     private const int QueuedEvents = 64;
 
@@ -101,6 +101,54 @@ public sealed partial class PluginHost(
     public IReadOnlyList<ProposerContribution> Proposers => Contributions(module => module.Proposers, c => c.Id);
 
     public IReadOnlyList<MakerContribution> Makers => Contributions(module => module.Makers, c => c.Id);
+
+    public IReadOnlyList<SoundContribution> Sounds => Contributions(module => module.Sounds, c => c.Id);
+
+    public IReadOnlyList<SoundContribution> SoundsOf(string moduleId)
+    {
+        lock (gate)
+        {
+            return [.. modules.GetValueOrDefault(moduleId)?.Sounds ?? []];
+        }
+    }
+
+    /// <summary>The settings of an active module with their values, in the order it registered them.</summary>
+    public IReadOnlyList<(SettingContribution Setting, string Value)> SettingsOf(string moduleId)
+    {
+        lock (gate)
+        {
+            return modules.GetValueOrDefault(moduleId) is { } module ? [.. module.Settings.Select(s => (s, module.ValueOf(s)))] : [];
+        }
+    }
+
+    /// <summary>False when the module is off or the value does not fit. What the modules show is made again.</summary>
+    public bool SetSetting(string moduleId, string key, string value)
+    {
+        lock (gate)
+        {
+            if (settings is null || modules.GetValueOrDefault(moduleId)?.Settings.FirstOrDefault(s => s.Key == key) is not { } setting
+                || !SettingRules.Fits(setting, value))
+            {
+                return false;
+            }
+        }
+
+        settings.Write(moduleId, key, value);
+        Refresh();
+        return true;
+    }
+
+    /// <summary>By module and then as each registered them, which is the order they are filled in.</summary>
+    public IReadOnlyList<FieldContribution> Fields
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. modules.Values.OrderBy(module => module.Id, StringComparer.Ordinal).SelectMany(module => module.Fields)];
+            }
+        }
+    }
 
     /// <summary>
     /// Runs one contribution of an active module on another thread. A failure is recorded and gives the
@@ -257,7 +305,7 @@ public sealed partial class PluginHost(
                 failures.RemoveAll(f => f.ModuleId == id);
             }
 
-            var made = module = new Module(plugin, id, store, descriptor.ReadsProject ? Read : null, Refresh);
+            var made = module = new Module(plugin, id, store, descriptor.ReadsProject ? Read : null, Refresh, settings);
             using var limit = new CancellationTokenSource(activationLimit, time);
             var token = limit.Token;
             await Task.Run(() => plugin.ActivateAsync(made, token).AsTask(), CancellationToken.None).WaitAsync(token).ConfigureAwait(false);
@@ -397,10 +445,22 @@ public sealed partial class PluginHost(
             seen.Add(action);
         }
 
+        // Fields that mean something to the host already are not a module's to take.
+        if (candidate.Fields.FirstOrDefault(f => !FieldKey().IsMatch(f.Key) || f.Key is "title" or "language" or "tags" or "word-target") is { } bad)
+        {
+            return $"A module cannot have a field named {bad.Key}.";
+        }
+
+        if (SettingRules.Problem(candidate.Settings) is { } senseless)
+        {
+            return senseless;
+        }
+
         string[] Ids(Module module) =>
         [
             .. module.Statuses.Select(c => "status " + c.Id), .. module.Views.Select(c => "view " + c.Id),
-            .. module.Panels.Select(c => "panel " + c.Id),
+            .. module.Panels.Select(c => "panel " + c.Id), .. module.Fields.Select(c => "field " + c.Key),
+            .. module.Sounds.Select(c => "sound " + c.Id),
             .. module.Exporters.Select(c => "exporter " + c.Id), .. module.Importers.Select(c => "importer " + c.Id),
         ];
 
@@ -425,8 +485,12 @@ public sealed partial class PluginHost(
     [GeneratedRegex(@"\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){2,}\z")]
     private static partial Regex ReverseDomain();
 
+    [GeneratedRegex(@"\A[A-Za-z0-9_-]+\z")]
+    private static partial Regex FieldKey();
+
     private sealed class Module(
-        ILarikPlugin plugin, string id, IExtensionStore store, Func<ReadableProject>? read, Action refresh) : IPluginContext, IPluginData
+        ILarikPlugin plugin, string id, IExtensionStore store, Func<ReadableProject>? read, Action refresh,
+        ISettingStore? settings) : IPluginContext, IPluginData, IPluginSettings
     {
         private readonly CancellationTokenSource lifetime = new();
         private readonly List<Action<PluginEvent>> listeners = [];
@@ -460,12 +524,35 @@ public sealed partial class PluginHost(
 
         public List<MakerContribution> Makers { get; } = [];
 
+        public List<FieldContribution> Fields { get; } = [];
+
+        public List<SettingContribution> Settings { get; } = [];
+
+        public List<SoundContribution> Sounds { get; } = [];
+
         public CancellationToken Lifetime => lifetime.Token;
 
         public IPluginData Data => this;
 
+        IPluginSettings IPluginContext.Settings => this;
+
+        /// <summary>What was kept, unless it does not fit the setting any more.</summary>
+        public string ValueOf(SettingContribution setting) =>
+            settings?.Read(id, setting.Key) is { } kept && SettingRules.Fits(setting, kept) ? kept : SettingRules.Default(setting);
+
+        private string Value<T>(string key)
+            where T : SettingContribution =>
+            Settings.OfType<T>().FirstOrDefault(s => s.Key == key) is { } setting ? ValueOf(setting)
+                : throw new ArgumentException($"There is no such setting {key}.");
+
+        public string Choice(string key) => Value<ChoiceSetting>(key);
+
+        public bool IsOn(string key) => Value<SwitchSetting>(key) == "true";
+
+        public double Number(string key) => SettingRules.Number(Value<NumberSetting>(key));
+
         public bool Has(object contribution) =>
-            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers)
+            Commands.Concat<object>(Statuses).Concat(Views).Concat(Panels).Concat(Exporters).Concat(Importers).Concat(Proposers).Concat(Makers).Concat(Fields).Concat(Sounds)
                 .Any(own => ReferenceEquals(own, contribution));
 
         public ReadableProject ReadProject()
@@ -528,6 +615,24 @@ public sealed partial class PluginHost(
         {
             Staging();
             Makers.Add(maker);
+        }
+
+        public void AddField(FieldContribution field)
+        {
+            Staging();
+            Fields.Add(field);
+        }
+
+        public void AddSetting(SettingContribution setting)
+        {
+            Staging();
+            Settings.Add(setting);
+        }
+
+        public void AddSound(SoundContribution sound)
+        {
+            Staging();
+            Sounds.Add(sound);
         }
 
         public void Subscribe(Action<PluginEvent> listener)
@@ -603,6 +708,8 @@ public sealed partial class PluginHost(
             Importers.Clear();
             Proposers.Clear();
             Makers.Clear();
+            Fields.Clear();
+            Sounds.Clear();
         }
 
         public void Cancel() => lifetime.Cancel();
