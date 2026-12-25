@@ -113,6 +113,22 @@ internal static class ReaderText
         }
     }
 
+    /// <summary>One line of text with its marks read, whatever it would mean at the start of a block.</summary>
+    public static IReadOnlyList<ReaderRun> Inline(string line)
+    {
+        // Behind a word, nothing at the start of the line can make a heading or a list of it.
+        const string word = "a ";
+        var source = word + line;
+        var runs = LarikMarkdown.Parse(source).OfType<ParagraphBlock>().SelectMany(p => Runs(p.Inline, source)).ToList();
+        if (runs.Count == 0 || !runs[0].Text.StartsWith(word, StringComparison.Ordinal))
+        {
+            return runs.Count == 0 ? [] : [runs[0] with { Text = runs[0].Text[1..] }, .. runs.Skip(1)];
+        }
+
+        runs[0] = runs[0] with { Text = runs[0].Text[word.Length..] };
+        return [.. runs.Where(run => run.Text.Length > 0)];
+    }
+
     private readonly record struct Place(string Mark, int Indent, bool Quoted, int? Start = null);
 
     private static List<ReaderRun> Runs(ContainerInline? inlines, string source, ReaderStyle style = ReaderStyle.None)
@@ -260,7 +276,7 @@ internal static class ReaderText
         return cells;
     }
 
-    private static Style StyleOf(ReaderStyle style)
+    internal static Style StyleOf(ReaderStyle style)
     {
         var made = new Style();
         if (style.HasFlag(ReaderStyle.Strong))

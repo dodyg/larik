@@ -16,6 +16,7 @@ public enum FormatKind
     Bullets,
     Numbers,
     Quote,
+    Strike,
 }
 
 /// <summary>One replacement in UTF-16 units and the selection that belongs after it.</summary>
@@ -37,7 +38,7 @@ public static partial class Formatting
         return kind switch
         {
             FormatKind.Link => Link(text, start, length),
-            FormatKind.Bold or FormatKind.Italic or FormatKind.Code => Inline(text, start, length, kind),
+            FormatKind.Bold or FormatKind.Italic or FormatKind.Code or FormatKind.Strike => Inline(text, start, length, kind),
             _ => Lines(text, start, length, kind),
         };
     }
@@ -47,7 +48,7 @@ public static partial class Formatting
 
     private static FormatEdit Inline(string text, int start, int length, FormatKind kind)
     {
-        var mark = kind == FormatKind.Code ? '`' : '*';
+        var mark = kind switch { FormatKind.Code => '`', FormatKind.Strike => '~', _ => '*' };
         var pieces = Pieces(text, start, length).Select(p => Measure(text, p.Start, p.End, mark)).ToList();
         if (pieces.Count == 0)
         {
@@ -56,7 +57,7 @@ public static partial class Formatting
 
         bool Has(Piece piece) => kind switch
         {
-            FormatKind.Bold => piece.Marks >= 2,
+            FormatKind.Bold or FormatKind.Strike => piece.Marks >= 2,
             FormatKind.Italic => piece.Marks is 1 or 3,
             _ => piece.Marks > 0,
         };
@@ -73,7 +74,7 @@ public static partial class Formatting
             var content = text[piece.Start..piece.End];
             var marks = Has(piece) != remove ? piece.Marks : kind switch
             {
-                FormatKind.Bold => piece.Marks + (remove ? -2 : 2),
+                FormatKind.Bold or FormatKind.Strike => piece.Marks + (remove ? -2 : 2),
                 FormatKind.Italic => piece.Marks + (remove ? -1 : 1),
                 _ => remove ? 0 : LongestRun(content, mark) + 1,
             };

@@ -70,7 +70,7 @@ internal static class HelpTopics
             """);
 
         yield return new("Writing", "The text", $"""
-            You write plain text with Markdown marks, such as `**bold**`. The marks stay visible while you write. **Preview** shows the result beside your text ({keys["preview"]}).
+            You write plain text with Markdown marks, such as `**bold**`. The marks stay visible while you write. The eye button, **Preview**, shows the result beside your text ({keys["preview"]}).
 
             ## Format
 
@@ -172,11 +172,18 @@ internal static class HelpTopics
 
             ## Make one
 
-            Press the new document button above the binder and choose **New outline**. To turn any document into an outline, or back, choose **Outline** or **Markdown** above the text on the Write page.
+            Press the new document button above the binder and choose **New outline**. To turn any document into an outline, or back, use the two buttons above the text on the Write page: **Edit as Markdown** and **Edit as outline**.
 
             The choice is kept in the document itself, as `view: outline` in the header at its top. An outline made in the Manuscript is left out of exports and word counts until you turn on **In the manuscript**.
 
-            ## Keys
+            The keys for working in an outline are under **Outline shortcuts**.
+
+            ## The text underneath
+
+            The list is ordinary Markdown: `- ` lines, set further in for each level. Text that stands before the list is kept, and you see it when you edit the document as Markdown.
+            """);
+        yield return new("Writing", "Outline shortcuts", $"""
+            ## Lines
 
             | Key | What it does |
             | --- | --- |
@@ -190,9 +197,19 @@ internal static class HelpTopics
 
             You can also drag a line by its dot or triangle, with everything under it. Let go near the top of another line to put it before, near the bottom to put it after, and in the middle to put it inside.
 
-            ## The text underneath
+            ## Formatting
 
-            The list is ordinary Markdown: `- ` lines, set further in for each level. Text that stands before the list is kept, and you see it when you choose Markdown.
+            These mark the words you have selected in a line or a note. With nothing selected they mark the word at the caret. Press the same key again to take the marks away.
+
+            | Key | What it does |
+            | --- | --- |
+            | {keys["bold"]} | Bold |
+            | {keys["italic"]} | Italic. With bold, gives both |
+            | {keys["strike"]} | Strikethrough |
+            | {keys["link"]} | Link |
+            | {keys["code"]} | Code |
+
+            You can also type the marks: `**bold**`, `*italic*`, `***both***`, `~~struck~~` and `[words](address)`. A line or note shows its marks while you write in it and reads formatted when you leave it.
             """);
         yield return new("Organizing", "Split and merge documents", """
             - **F7** splits the document at the cursor. What follows becomes a new document.

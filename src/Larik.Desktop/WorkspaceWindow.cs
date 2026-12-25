@@ -276,7 +276,14 @@ internal sealed class WorkspaceWindow : Cell
             desk.Actions.Keys = navigator.Keys;
             navigator.Elsewhere = command => Aid(desk, command);
             (help, helping) = (new HelpView(() => HelpTopics.All(navigator.Keys, desk.Workspace), Rebuild), false);
-            outliner = new OutlinerView(desk, Rebuild) { Mode = () => Mode(desk) };
+            outliner = new OutlinerView(desk, Rebuild)
+            {
+                Mode = () => Mode(desk),
+                Text = Writing,
+                Input = () => launcher.Window?.Input,
+                Shortcut = key => navigator!.Keys.Match(key.Key, key.Modifiers.HasCtrl, key.Modifiers.HasShift, key.Modifiers.HasAlt)
+                    is { } command ? Formats.Find(command) : null,
+            };
             (modules, managing) = (new ModulesView(library, desk, Rebuild), false);
             commands.Modules = library.ChooseModules = () =>
             {
@@ -572,18 +579,19 @@ internal sealed class WorkspaceWindow : Cell
     }
 
     /// <summary>The choice of how the open document is edited.</summary>
-    private Blob Mode(Desk desk) => new Column(new ToggleGroup(
-        [new ToggleOption("markdown", "Markdown", null!, false), new ToggleOption("outline-editor", "Outline", null!, false)],
-        outliner!.Applies ? "outline-editor" : "markdown",
-        id =>
-        {
-            Kit.Run(desk, () => outliner.Choose(id == "outline-editor"));
-            Rebuild();
-        })
+    private Blob Mode(Desk desk)
     {
-        Density = Density.Compact,
-        AccessibilityName = "How the document is edited",
-    }) { FlexShrink = 0 };
+        Blob Choice(Icon icon, string name, bool outlined) => Kit.Picture(icon, name, () =>
+        {
+            Kit.Run(desk, () => outliner!.Choose(outlined));
+            Rebuild();
+        }, outliner!.Applies == outlined);
+
+        return new Row(Choice(Icon.Markdown, "Edit as Markdown", false), Choice(Icon.Outline, "Edit as outline", true))
+        {
+            Gap = 4, AlignItems = AlignItems.Center, FlexShrink = 0,
+        };
+    }
 
     private Blob Header(Desk desk)
     {
@@ -653,6 +661,10 @@ internal sealed class WorkspaceWindow : Cell
         };
     }
 
+    /// <summary>How the text being written is set.</summary>
+    private Profile Writing() =>
+        themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
+
     private Blob Editors(Desk desk)
     {
         // The text keeps a readable measure in a wide window.
@@ -666,7 +678,7 @@ internal sealed class WorkspaceWindow : Cell
             });
             var view = pane.CreateView(desk.Theme, styled: false);
             view.Handle = pane.Handle;
-            var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
+            var profile = Writing();
             view.OnFocus = _ => desk.Use(pane);
             view.OnChange = change => emoji!.Follow(pane, change);
             view.OnKeyDown = emoji!.Key;

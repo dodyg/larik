@@ -23,6 +23,9 @@ internal sealed class OutlinerView(Desk desk, Action changed)
     private string written = "";
     private int? wanted;
     private int? wantedNote;
+
+    /// <summary>The line, or the note of one, that is being written in and so shows its marks.</summary>
+    private (int Line, bool Note)? editing;
     private EditorBuffer? typed;
     private readonly Dictionary<int, ElementHandle> notes = [];
     private readonly Dictionary<int, ElementHandle> lines = [];
@@ -32,6 +35,15 @@ internal sealed class OutlinerView(Desk desk, Action changed)
     private sealed record Held(int Line);
 
     private Workspace Workspace => desk.Workspace;
+
+    /// <summary>How the text is set, as in the Markdown editor.</summary>
+    public Func<Profile> Text { get; set; } = () => Appearance.Default.Writing;
+
+    /// <summary>The formatting a key stands for, if it does.</summary>
+    public Func<KeyEvent, FormatKind?> Shortcut { get; set; } = _ => null;
+
+    /// <summary>The window's input, which knows what is selected in the box being written in.</summary>
+    public Func<WindowInput?> Input { get; set; } = () => null;
 
     /// <summary>The switch back to Markdown.</summary>
     public Func<Blob> Mode { get; set; } = () => new Column();
@@ -82,6 +94,7 @@ internal sealed class OutlinerView(Desk desk, Action changed)
             }
 
             notes.Clear();
+            editing = null;
             lines.Clear();
             over = null;
         }
@@ -192,6 +205,9 @@ internal sealed class OutlinerView(Desk desk, Action changed)
     {
         Settle();
         wanted = id;
+        // It shows its marks before the keyboard arrives.
+        editing = (id, false);
+        changed();
         if (!Handle(id).Focus())
         {
             // The row is not there yet.
@@ -286,6 +302,27 @@ internal sealed class OutlinerView(Desk desk, Action changed)
             });
     }
 
+    /// <summary>Marks what is selected in the box being written in, which holds this text.</summary>
+    private bool Format(string text, FormatKind kind)
+    {
+        // Headings, lists and quotes are not things a line of a list can be.
+        if (kind is not (FormatKind.Bold or FormatKind.Italic or FormatKind.Strike or FormatKind.Code or FormatKind.Link)
+            || Input() is not { Selection: { } selection } input)
+        {
+            return false;
+        }
+
+        var (from, to) = (selection.Anchor.Offset, selection.Active.Offset);
+        var edit = Formatting.Edit(text, Math.Min(from, to), Math.Abs(to - from), kind);
+        // An undo step of its own, typed into the box so that the box and the document stay the same.
+        Settle();
+        input.SetSelection(edit.Start, edit.Start + edit.Length);
+        input.Execute(new TextCommand(TextCommandKind.Paste, false) { Text = edit.Inserted });
+        input.SetSelection(edit.SelectionStart, edit.SelectionStart + edit.SelectionLength);
+        Settle();
+        return true;
+    }
+
     public bool Key(int id, KeyEvent key)
     {
         if (key.IsComposing)
@@ -294,6 +331,11 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         }
 
         Load();
+        if (Shortcut(key) is { } format)
+        {
+            return outline.Items.FirstOrDefault(item => item.Id == id) is { } own && Format(own.Title, format);
+        }
+
         var modifiers = key.Modifiers;
         var rows = Visible();
         var at = rows.ToList().FindIndex(item => item.Id == id);
@@ -336,6 +378,7 @@ internal sealed class OutlinerView(Desk desk, Action changed)
             case Goo.Key.Enter when modifiers.HasShift:
                 noting.Add(id);
                 wantedNote = id;
+                editing = (id, true);
                 changed();
                 FocusNote(id);
                 return true;
@@ -355,6 +398,64 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         }
     }
 
+    /// <summary>The text as it reads, or null when it has no marks that would show.</summary>
+    internal static IReadOnlyList<ReaderRun>? Formatted(string text)
+    {
+        var runs = ReaderText.Inline(text);
+        return runs.Any(run => run.Style != ReaderStyle.None) || string.Concat(runs.Select(run => run.Text)) != text.Trim()
+            ? runs : null;
+    }
+
+    private static string Plain(IReadOnlyList<ReaderRun> runs) => string.Concat(runs.Select(run => run.Text));
+
+    private void Edit(int id, bool note)
+    {
+        Settle();
+        editing = (id, note);
+        if (note)
+        {
+            wantedNote = id;
+        }
+        else
+        {
+            wanted = id;
+        }
+
+        changed();
+    }
+
+    private void Left(int id, bool note)
+    {
+        if (editing == (id, note))
+        {
+            editing = null;
+            changed();
+        }
+    }
+
+    /// <summary>Words that are not being written in. Pressing them brings the marks back to be edited.</summary>
+    private Button Reading(int id, bool note, string name, IReadOnlyList<IReadOnlyList<ReaderRun>> rows, Profile profile, string family) =>
+        new(() => Edit(id, note), new Column([.. rows.Select(runs => (Blob)new Text(
+            [.. runs.Select(run => new TextSpan(run.Text, ReaderText.StyleOf(run.Style), (Action)null!))])
+        {
+            Color = Look.Body,
+            FontFamily = family,
+            FontSize = Look.Size(profile.Size),
+            FontWeight = profile.Weight,
+            LineHeight = profile.LineHeight,
+        })])
+        {
+            FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
+        })
+        {
+            FlexGrow = 1,
+            FlexBasis = 0,
+            MinWidth = 0,
+            AlignItems = AlignItems.Stretch,
+            BackgroundColor = Color.Transparent,
+            AccessibilityName = name,
+        };
+
     public Blob View()
     {
         Load();
@@ -365,15 +466,14 @@ internal sealed class OutlinerView(Desk desk, Action changed)
                 new Row(new Column(Kit.Strong(title, 20)) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 }, Mode())
                 {
                     Gap = 12, AlignItems = AlignItems.Center,
-                },
-                Kit.Muted("Enter: new line. Tab and Shift+Tab: nest. Alt+Up and Alt+Down, or drag the mark: move. Shift+Enter: note. Ctrl+Enter: fold."))
+                })
             {
                 Gap = 4, Padding = new Edges(0, 0, 12, 0), FlexShrink = 0,
             },
         };
         if (outline.HasOtherText)
         {
-            rows.Add(Kit.Muted("This document has other text before its list. Choose Markdown to see it."));
+            rows.Add(Kit.Muted("This document has other text before its list. Edit it as Markdown to see it."));
         }
 
         foreach (var item in Visible())
@@ -396,6 +496,9 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         var name = item.Title.Length == 0 ? "Untitled line" : item.Title;
         var parent = outline.HasChildren(id);
         var note = outline.Note(id);
+        var profile = Text();
+        var family = Themes.Families(Themes.Family(profile.Font, FontChoices.Installed), serif: true);
+        var size = Look.Size(profile.Size);
         var marked = over is { } mark && mark.Line == id ? mark.Where : (OutlinePlace?)null;
         if (!lines.TryGetValue(id, out var row))
         {
@@ -423,15 +526,28 @@ internal sealed class OutlinerView(Desk desk, Action changed)
             Edge(marked == OutlinePlace.Before),
             new Row(
                 grip,
-                new TextEntry
+                editing != (id, false) && Formatted(item.Title) is { } read
+                    ? Reading(id, false, $"Line: {Plain(read)}", [read], profile, family)
+                    : new TextEntry
                 {
                     Value = item.Title,
                     OnChange = text => Type(id, text),
                     OnKeyDown = key => Key(id, key),
                     Handle = Handle(id),
                     AutoFocus = wanted == id,
+                    OnFocus = _ =>
+                    {
+                        wanted = null;
+                        editing = (id, false);
+                        changed();
+                    },
+                    OnBlur = _ => Left(id, false),
                     Color = Look.Body,
                     CaretColor = Look.Body,
+                    FontFamily = family,
+                    FontSize = size,
+                    FontWeight = profile.Weight,
+                    LineHeight = profile.LineHeight,
                     AccessibilityName = $"Line: {name}",
                     FlexGrow = 1,
                     FlexBasis = 0,
@@ -448,15 +564,30 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         };
         if (note.Length > 0 || noting.Contains(id))
         {
-            var box = Kit.Area(new TextArea(note, text => Note(id, text), "Note")
+            var shown = note.Split('\n');
+            if (editing != (id, true) && shown.Any(line => Formatted(line) is not null))
             {
-                AccessibilityName = $"Note of {name}", MinimumRows = 1, MaximumRows = 12,
-                Handle = NoteHandle(id), OnCancel = () => Focus(id),
-            });
-            parts.Add(new Column(Cell.Mount<(Blob, Action), Arrival>((box, () => FocusNote(id)), $"note {id}"))
+                parts.Add(new Row(Reading(
+                    id, true, $"Note: {string.Join(' ', shown.Select(line => Plain(ReaderText.Inline(line))))}", [.. shown.Select(line => line.Length == 0 ? [new ReaderRun(" ", ReaderStyle.None)] : ReaderText.Inline(line))], profile, family))
+                {
+                    PaddingStart = 26,
+                });
+            }
+            else
             {
-                PaddingStart = 26,
-            });
+                var box = Kit.Area(new TextArea(note, text => Note(id, text), "Note")
+                {
+                    AccessibilityName = $"Note of {name}", MinimumRows = 1, MaximumRows = 12,
+                    Handle = NoteHandle(id), OnCancel = () => Focus(id),
+                    EditorStyle = new Style { FontFamily = family, FontSize = size, FontWeight = profile.Weight, LineHeight = profile.LineHeight },
+                });
+                parts.Add(new Column(Cell.Mount<(Blob, Action), Arrival>((box, () => FocusNote(id)), $"note {id}"))
+                {
+                    PaddingStart = 26,
+                    // Keys the box does not take for itself reach here.
+                    OnKeyDown = key => Shortcut(key) is { } format && Format(outline.Note(id), format),
+                });
+            }
         }
 
         return new Column([.. parts])

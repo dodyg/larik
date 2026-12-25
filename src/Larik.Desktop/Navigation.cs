@@ -41,7 +41,7 @@ internal sealed class Keymap
         ("recent", "Ctrl+R"), ("pin", "Ctrl+Shift+D"), ("focusMode", "F11"), ("typewriter", "F12"), ("paragraphFocus", "F4"),
         ("preview", "Ctrl+Shift+M"), ("binder", "Ctrl+Shift+B"), ("help", "F1"), ("emoji", "Ctrl+Space"),
         ("modules", "Ctrl+Shift+U"),
-        ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"),
+        ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"), ("strike", "Ctrl+Shift+5"),
         ("heading1", "Ctrl+1"), ("heading2", "Ctrl+2"), ("heading3", "Ctrl+3"),
         ("bullets", "Ctrl+Shift+8"), ("numbers", "Ctrl+Shift+7"), ("quote", "Ctrl+Shift+9"),
     ];

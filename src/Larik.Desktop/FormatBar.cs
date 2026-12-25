@@ -10,7 +10,7 @@ internal static class Formats
 {
     public static IReadOnlyList<(string Command, FormatKind Kind)> All { get; } =
     [
-        ("bold", FormatKind.Bold), ("italic", FormatKind.Italic), ("code", FormatKind.Code), ("link", FormatKind.Link),
+        ("bold", FormatKind.Bold), ("italic", FormatKind.Italic), ("code", FormatKind.Code), ("link", FormatKind.Link), ("strike", FormatKind.Strike),
         ("heading1", FormatKind.Heading1), ("heading2", FormatKind.Heading2), ("heading3", FormatKind.Heading3),
         ("bullets", FormatKind.Bullets), ("numbers", FormatKind.Numbers), ("quote", FormatKind.Quote),
     ];
@@ -66,8 +66,10 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
             Kit.Picture(Icon.Tag, "Add metadata", () => AddMetadata(false)),
             new Column { FlexGrow = 1 },
             Mode(),
-            new Tooltip($"Show the text formatted, beside where you write ({navigator.Keys["preview"]})", Kit.Press(
-                Name("preview"), () => Run("preview"), Previewing ? ButtonVariant.Primary : ButtonVariant.Outline)))
+            Gap(),
+            Kit.Picture(
+                Icon.Eye, $"{Name("preview")}: the text formatted, beside where you write ({navigator.Keys["preview"]})",
+                () => Run("preview"), Previewing))
         {
             Gap = 4,
             Padding = new Edges(4, 12),
@@ -142,7 +144,7 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
             Do("paste", "Paste", () => Edit(TextCommand.PasteFromClipboard()), "Ctrl+V"),
             Do("all", "Select all", () => Edit(new(TextCommandKind.SelectAll, false)), "Ctrl+A"),
             MenuItem.Divider("formatting"),
-            Format("bold"), Format("italic"), Format("code"), Format("link"),
+            Format("bold"), Format("italic"), Format("strike"), Format("code"), Format("link"),
             new MenuItem("lines", "Heading, list or quote", null!, null!)
             {
                 Children =

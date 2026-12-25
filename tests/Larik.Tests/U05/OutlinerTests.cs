@@ -26,7 +26,9 @@ public sealed class OutlinerTests
         {
             this.window = window;
             AccessibilityAdapter = reader;
-            _ = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) }.Attach(this);
+            var shell = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) };
+            _ = shell.Attach(this);
+            window.Launcher.Window = shell;
             Resize(1200, 800, 1200, 800);
             SetFocused(true);
             Frame();
@@ -41,6 +43,8 @@ public sealed class OutlinerTests
         }
 
         private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
+
+        public bool Says(string part) => Under(reader.Tree!.Root!).Any(n => n.Name?.Contains(part, StringComparison.Ordinal) == true);
 
         public bool Shows(string name) => Under(reader.Tree!.Root!).Any(n => n.Name == name);
 
@@ -67,6 +71,12 @@ public sealed class OutlinerTests
             Input.PointerMove(1, PointerDevice.Mouse, x + 1, y, KeyModifiers.None, 1);
             Frame();
             Input.PointerRelease(1, PointerDevice.Mouse, x + 1, y, PointerButton.Primary, KeyModifiers.None, 0);
+            Frame();
+        }
+
+        public void Select(int start, int end)
+        {
+            window.Launcher.Window!.Input.SetSelection(start, end);
             Frame();
         }
 
@@ -159,11 +169,11 @@ public sealed class OutlinerTests
         window.Type("- a\n- b\n");
         using var host = new Host(window);
         await Assert.That(host.Shows("Line: a")).IsFalse();
-        host.Press("Outline");
+        host.Press("Edit as outline");
         await Assert.That(host.Text).IsEqualTo(Header + "- a\n- b\n");
         await Assert.That(host.Shows("Line: a")).IsTrue();
         await Assert.That(host.Shows("Two views of the document")).IsFalse();
-        host.Press("Markdown");
+        host.Press("Edit as Markdown");
         await Assert.That(host.Text).IsEqualTo("- a\n- b\n");
         await Assert.That(host.Shows("Line: a")).IsFalse();
     }
@@ -250,6 +260,81 @@ public sealed class OutlinerTests
         host.Type("Act two");
         await Assert.That(host.Text).IsEqualTo(Header + "\n- Act two\n");
         await Undo("");
+    }
+
+    [Test]
+    public async Task Marks_are_read_as_bold_italic_struck_and_linked()
+    {
+        var runs = OutlinerView.Formatted("**b** *i* ***both*** ~~s~~ [l](https://example.org)")!;
+        await Assert.That(string.Concat(runs.Select(r => r.Text))).IsEqualTo("b i both s l");
+        await Assert.That(string.Join("|", runs.Where(r => r.Style != ReaderStyle.None).Select(r => $"{r.Text}:{r.Style}")))
+            .IsEqualTo("b:Strong|i:Emphasis|both:Strong, Emphasis|s:Strike|l:Link");
+        await Assert.That(OutlinerView.Formatted("1. # not a mark")).IsNull();
+    }
+
+    [Test]
+    public async Task A_line_shows_its_formatting_until_it_is_written_in()
+    {
+        using var window = new Window();
+        Outline(window, "- **bold** move\n  *quiet* note\n- plain\n");
+        using var host = new Host(window);
+        host.Press("Line: plain");
+        await Assert.That(host.Shows("Line: bold move")).IsTrue();
+        await Assert.That(host.Shows("Note: quiet note")).IsTrue();
+
+        // Going up to the line brings back its marks, and typing goes into them.
+        host.Key(Goo.Key.Up);
+        await Assert.That(host.Shows("Line: bold move")).IsFalse();
+        host.Type("!");
+        await Assert.That(host.Text).Contains("!").And.Contains("**bold** move");
+        host.Key(Goo.Key.Down);
+        await Assert.That(host.Text).Contains("- plain\n");
+        host.Type("?");
+        await Assert.That(host.Text).Contains("?");
+
+        // A note is pressed to be written in.
+        host.Press("Note: quiet note");
+        await Assert.That(host.Shows("Note: quiet note")).IsFalse();
+    }
+
+    [Test]
+    public async Task Shortcuts_mark_what_is_selected_in_a_line_and_in_a_note()
+    {
+        using var window = new Window();
+        Outline(window, "- one two\n  *three* four\n");
+        using var host = new Host(window);
+        host.Press("Line: one two");
+        async Task Marked(Goo.Key key, KeyModifiers modifiers, string line)
+        {
+            host.Key(key, modifiers);
+            await Assert.That(host.Text).IsEqualTo(Header + line + "  *three* four\n");
+        }
+
+        host.Select(4, 7);
+        await Marked(Goo.Key.B, KeyModifiers.Ctrl, "- one **two**\n");
+        // The words stay selected, so the same key takes the marks away again.
+        await Marked(Goo.Key.B, KeyModifiers.Ctrl, "- one two\n");
+        await Marked(Goo.Key.I, KeyModifiers.Ctrl, "- one *two*\n");
+        await Marked(Goo.Key.B, KeyModifiers.Ctrl, "- one ***two***\n");
+        await Marked(Goo.Key.Number5, KeyModifiers.Ctrl | KeyModifiers.Shift, "- one ***~~two~~***\n");
+        host.Press("Undo");
+        await Assert.That(host.Text).IsEqualTo(Header + "- one ***two***\n  *three* four\n");
+
+        host.Press("Note: three four");
+        host.Select(8, 12);
+        host.Key(Goo.Key.K, KeyModifiers.Ctrl);
+        await Assert.That(host.Text).IsEqualTo(Header + "- one ***two***\n  *three* [four](https://)\n");
+    }
+
+    [Test]
+    public async Task The_keys_of_an_outline_are_a_help_entry_and_not_under_its_title()
+    {
+        using var window = new Window();
+        Outline(window, "- one\n");
+        using var host = new Host(window);
+        await Assert.That(host.Says("Enter: new line")).IsFalse();
+        var entry = HelpTopics.All(new Keymap(), window.Workspace).Single(page => page.Title == "Outline shortcuts");
+        await Assert.That(entry.Markdown).Contains("Shift+Enter").And.Contains("Ctrl+B").And.Contains("Ctrl+Shift+5");
     }
 
     [Test]

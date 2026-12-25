@@ -53,6 +53,7 @@ internal static class UiText
         ["italic"] = ("Italic", "مائل", "Miring"),
         ["code"] = ("Code", "شيفرة", "Kode"),
         ["link"] = ("Link", "رابط", "Tautan"),
+        ["strike"] = ("Strikethrough", "يتوسطه خط", "Coret"),
         ["heading1"] = ("Heading 1", "عنوان ١", "Judul 1"),
         ["heading2"] = ("Heading 2", "عنوان ٢", "Judul 2"),
         ["heading3"] = ("Heading 3", "عنوان ٣", "Judul 3"),

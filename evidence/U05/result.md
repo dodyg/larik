@@ -189,3 +189,5 @@ Not met: folding is not remembered; a line cannot be split at the caret. Not in 
 Asked for by the owner: the Outliner page is gone, and a document with `view: outline` in its header is edited as an outline on the Write page. A Markdown or Outline switch sets and removes the field. The binder offers New Markdown document and New outline; an outline made in the Manuscript starts left out of it. The Outline page is now called Overview.
 
 Not met: in an outline, a jump from Find, headings or comments does not show the place; two views and preview are not there.
+
+Added the same day: outline lines and notes use the writing text settings, the switch and Preview are icons, and a line or note that is not being written in reads with its bold, italic, strikethrough and links. Then the formatting shortcuts, Ctrl+Shift+5 for strikethrough among them (the Markdown editor has it too), and the outline's keys moved from under its title to a Help entry, Outline shortcuts. Not met: a link cannot be followed.
