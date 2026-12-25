@@ -23,9 +23,10 @@ public static class ProjectLocation
 
     public static LocationFacts Machine() => new(
         root => new DriveInfo(root).DriveType,
-        [.. Environment.GetEnvironmentVariables().Keys.Cast<string>()
-            .Where(name => name.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase))
-            .Select(name => Environment.GetEnvironmentVariable(name)!)
+        // Names and values from one reading: one asked for later may be gone by then.
+        [.. Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+            .Where(variable => ((string)variable.Key).StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase))
+            .Select(variable => (string)variable.Value!)
             .Where(Path.IsPathFullyQualified)
             .Concat(DropboxRoots())],
         path => Directory.Exists(path) ? File.GetAttributes(path) : null);

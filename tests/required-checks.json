@@ -84,6 +84,7 @@
     "Larik.Tests.D03.OpenTests.An_unsupported_location_blocks_writing_and_allows_a_read_only_view",
     "Larik.Tests.D03.OpenTests.The_version_1_fixture_upgrades_with_its_source_unchanged",
     "Larik.Tests.D03.OpenTests.A_copy_that_differs_is_never_swapped_in",
+    "Larik.Tests.D03.OpenTests.The_machine_is_read_while_variables_come_and_go",
     "Larik.Tests.D03.OpenTests.A_blocked_swap_rolls_back_and_can_be_retried",
     "Larik.Tests.D04.WriterTests.The_writer_uses_a_log_with_full_synchronization",
     "Larik.Tests.D04.WriterTests.One_commit_writes_source_generation_revision_batch_receipt_and_index_work",
