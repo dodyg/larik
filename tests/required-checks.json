@@ -470,6 +470,8 @@
     "Larik.Tests.R08.ReaderAndSpellingTests.Reading_draws_a_mermaid_block_and_says_what_is_wrong_with_a_broken_one",
     "Larik.Tests.R08.ReaderAndSpellingTests.Reading_shows_a_web_address_written_as_it_is_as_a_link",
     "Larik.Tests.R08.LinkTests.Pressing_a_link_opens_it_and_stays_on_the_page",
+    "Larik.Tests.R08.LinkTests.Pressing_a_document_link_on_the_Read_page_opens_the_document",
+    "Larik.Tests.R08.LinkTests.Pressing_a_document_link_in_the_preview_opens_the_document",
     "Larik.Tests.R08.LinkTests.Only_web_and_email_addresses_are_opened",
     "Larik.Tests.D11.PluginTests.Two_modules_cannot_both_draw_the_blocks_of_one_language",
     "Larik.Tests.U05.GitHubMarkdownTests.Alerts_and_column_alignment_are_read_only_while_the_module_is_on",

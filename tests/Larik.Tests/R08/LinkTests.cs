@@ -48,7 +48,7 @@ public sealed class LinkTests
 
         public void Press(string name)
         {
-            var node = Under(reader.Tree!.Root!).First(n => n.Name == name);
+            var node = Under(reader.Tree!.Root!).First(n => n.Name.StartsWith(name, StringComparison.Ordinal));
             var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
             Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
             Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
@@ -74,6 +74,55 @@ public sealed class LinkTests
         await Assert.That(window.Opened.Select(uri => uri.AbsoluteUri))
             .IsEquivalentTo(new[] { "https://example.org/map", "https://www.example.org/" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(left).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Pressing_a_document_link_on_the_Read_page_opens_the_document()
+    {
+        using var window = new Window();
+        var to = window.Workspace.CreateDocument("Target");
+        var from = window.Workspace.CreateDocument("Links");
+        window.Workspace.Replace(from, $"See [the other one](larik://document/{to:D}) and [a lost one](larik://document/{Guid.Empty:D}).\n");
+        await window.Workspace.FlushAsync();
+        window.Desk.Select(from);
+        var view = new ReaderView(window.Desk);
+        view.Open();
+        var left = 0;
+        using var host = new Host(() => view.View(Appearance.Default.Writing, "Segoe UI", () => left++));
+
+        host.Press("a lost one");
+
+        await Assert.That(window.Desk.Document).IsEqualTo(from);
+        await Assert.That(left).IsEqualTo(0);
+        await Assert.That(window.Desk.Message).Contains("no longer");
+
+        host.Press("the other one");
+
+        await Assert.That(window.Desk.Document).IsEqualTo(to);
+        await Assert.That(left).IsEqualTo(1);
+        await Assert.That(window.Opened).IsEmpty();
+    }
+
+    [Test]
+    public async Task Pressing_a_document_link_in_the_preview_opens_the_document()
+    {
+        using var window = new Window();
+        var to = window.Workspace.CreateDocument("Target");
+        var from = window.Workspace.CreateDocument("Links");
+        window.Workspace.Replace(from, $"See [the other one](larik://document/{to:D}).\n");
+        await window.Workspace.FlushAsync();
+        window.Desk.Select(from);
+        var library = new LibraryView(window.Desk);
+        window.Desk.Owned.Add(library);
+        var preview = new TextPreview(window.Desk, library, () => { });
+        preview.Follow();
+        await O11.Eventually.TrueAsync(() => preview.Lines is { Count: > 0 });
+        using var host = new Host(() => preview.View(Appearance.Default.Writing, "Segoe UI"));
+
+        host.Press("the other one");
+
+        await Assert.That(window.Desk.Document).IsEqualTo(to);
+        await Assert.That(window.Opened).IsEmpty();
     }
 
     [Test]

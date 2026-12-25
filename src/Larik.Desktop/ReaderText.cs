@@ -1,3 +1,4 @@
+using Larik.Application;
 using System.Text.RegularExpressions;
 using Goo;
 using Larik.Markdown;
@@ -340,13 +341,22 @@ internal static partial class ReaderText
 
     /// <summary>
     /// The address to open for a link, or null when it may not be opened. Text can come from anywhere, and
-    /// opening a file or a program's own kind of address can run things, so only web and email are taken.
+    /// opening a file or a program's own kind of address can run things, so only web and email are taken,
+    /// and links to a document of the project, which never leave the app.
     /// </summary>
     public static Uri? Target(string? address) =>
         address is not null
         && Uri.TryCreate(address.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? $"https://{address}" : address, UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto
+            || Item(uri) is not null)
             ? uri
+            : null;
+
+    /// <summary>The item of the project that a link leads to, or null when it leads elsewhere.</summary>
+    public static Guid? Item(Uri uri) =>
+        uri.OriginalString.StartsWith(Links.Scheme, StringComparison.OrdinalIgnoreCase)
+        && Guid.TryParse(uri.OriginalString[Links.Scheme.Length..].Split('#', '?')[0], out var id)
+            ? id
             : null;
 
     /// <summary>One line as it is drawn. Sizes come from the reading profile.</summary>

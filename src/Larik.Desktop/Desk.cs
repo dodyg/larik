@@ -99,6 +99,28 @@ internal sealed class Desk
         Refresh();
     }
 
+    /// <summary>
+    /// Follows a link pressed in formatted text: a document of the project is opened here, anything else
+    /// in the browser. True when the app went to a document.
+    /// </summary>
+    public bool Open(Uri link)
+    {
+        if (ReaderText.Item(link) is not { } id)
+        {
+            Workspace.Browse(link);
+            return false;
+        }
+
+        if (!Workspace.Nodes.Any(n => n.NodeId == id))
+        {
+            Say("That document is no longer in the project.");
+            return false;
+        }
+
+        Select(id);
+        return true;
+    }
+
     public void Use(EditorPane pane) => inRight = ReferenceEquals(pane, Right);
 
     /// <summary>Formats the selection of the pane last written in, or says why it cannot.</summary>

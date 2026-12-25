@@ -119,7 +119,13 @@ internal sealed class ReaderView(Desk desk)
             {
                 Return(line);
                 back();
-            }, new Column(ReaderText.Draw(line, profile, font, picture(line), desk.Workspace.Browse))
+            }, new Column(ReaderText.Draw(line, profile, font, picture(line), link =>
+            {
+                if (desk.Open(link))
+                {
+                    back();
+                }
+            }))
             {
                 Width = width, MaxWidth = Length.Percent(100),
             })

@@ -249,7 +249,7 @@ internal static class HelpTopics
             The text you have now is kept as a draft first, so nothing is lost.
             """);
         yield return new("Revising", "Read", """
-            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text. A library image on a line of its own is shown as a picture, with its caption. A Mermaid block is shown as its diagram when the module Mermaid diagrams is on, and links are coloured. Press a web or email link to open it in your browser or mail program; other kinds of address are not opened. The preview beside the editor does the same.
+            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text. A library image on a line of its own is shown as a picture, with its caption. A Mermaid block is shown as its diagram when the module Mermaid diagrams is on, and links are coloured. Press a web or email link to open it in your browser or mail program, or a link to a document to open that document; other kinds of address are not opened. The preview beside the editor does the same.
 
             Change how it looks under Settings, Text, in the side panel.
             """);
@@ -271,7 +271,7 @@ internal static class HelpTopics
             To export citations, choose a citation style once: a `.csl` file. Larik formats the citations and adds the list of references when you export.
             """);
         yield return new("Library", "Links between documents", """
-            Open **Library**, Links, type part of a title and choose the document to link to. The link goes in at the cursor and still works after you rename or move the document.
+            Open **Library**, Links, type part of a title and choose the document to link to. The link goes in at the cursor and still works after you rename or move the document. Press it in the preview or on the Read page to open that document.
 
             Below it you see which documents link to the open one.
 
