@@ -21,7 +21,7 @@ internal sealed record Appearance(
     double Scale, bool Typewriter, double CaretHeight, bool ParagraphFocus, double Dim)
 {
     public static Appearance Default => new(
-        Themes.FollowWindows, [], new("Source Serif 4", 19, 400, 1.55, 68), new("Source Serif 4", 21, 400, 1.6, 64),
+        Themes.FollowWindows, [], new("Segoe UI", 15, 500, 1.6, 80), new("Tahoma", 15, 400, 1.6, 80),
         "IBM Plex Mono", 1, false, 0.5, false, 0.6);
 }
 

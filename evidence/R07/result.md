@@ -16,3 +16,5 @@ Not met:
 - Some explicit text sizes in the window do not follow the interface scale.
 
 Not verified: nothing was looked at on screen for this task, including reflow at 200%, typewriter placement, composition while toggling and the Windows preference events. The contrast figures cover the pairs the code checks, not every composited widget state.
+
+Changed on 2026-12-25, chosen by the owner: a device with no saved preference now starts writing in Segoe UI 15, weight 500, and reading in Tahoma 15, weight 400, both with line height 1.6 and 80 characters. This differs from the architecture, which starts both in the bundled Source Serif 4 at 19 and 21; the specification is not revised. The two fonts come with Windows and are not bundled.
