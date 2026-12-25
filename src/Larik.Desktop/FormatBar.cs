@@ -61,14 +61,30 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
         Blob Tool(ToolContribution tool) => new Tooltip(tool.Title, new IconButton(
             Look.Glyph(tool.Icon), tool.Title, () => _ = desk.UseAsync(tool)) { Density = Density.Compact });
 
-        var tools = desk.Workspace.Modules.Tools;
+        // Tools of one menu stand under the icon of the first of them.
+        Blob Menu(IReadOnlyList<ToolContribution> group) => new MenuButton
+        {
+            Trigger = new Row(Look.Glyph(group[0].Icon))
+            {
+                Width = 28, Height = 28, AlignItems = AlignItems.Center, JustifyContent = JustifyContent.Center,
+            },
+            Items = [.. group.Select(tool => new MenuItem(tool.Id, tool.Title, () => _ = desk.UseAsync(tool), null!))],
+            Variant = ButtonVariant.Ghost,
+            Density = Density.Compact,
+            AccessibilityName = group[0].Menu,
+        };
+
+        var tools = desk.Workspace.Modules.Tools
+            .GroupBy(tool => tool.Menu.Length > 0 ? $"menu {tool.Menu}" : $"tool {tool.Id}")
+            .Select(group => group.ToList())
+            .ToList();
         return new Row([
             Button("heading1", Letter("H1")), Button("heading2", Letter("H2")), Button("heading3", Letter("H3")), Gap(),
             Button("bold", Letter("B", 700)), Button("italic", Letter("I", 500, FontStyle.Italic)),
             Button("code", Look.Draw(Icon.Code)), Button("link", Look.Draw(Icon.Link)), Gap(),
             Button("bullets", Look.Draw(Icon.Bullets)), Button("numbers", Look.Draw(Icon.Numbers)),
             Button("quote", Look.Draw(Icon.Quote)), Gap(),
-            .. tools.Select(Tool),
+            .. tools.Select(group => group[0].Menu.Length > 0 ? Menu(group) : Tool(group[0])),
             .. tools.Count > 0 ? [Gap()] : Array.Empty<Blob>(),
             Kit.Picture(Icon.Tag, "Add metadata", () => AddMetadata(false)),
             new Column { FlexGrow = 1 },

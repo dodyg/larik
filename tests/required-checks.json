@@ -474,6 +474,7 @@
     "Larik.Tests.D11.PluginTests.Two_modules_cannot_both_draw_the_blocks_of_one_language",
     "Larik.Tests.U05.GitHubMarkdownTests.Alerts_and_column_alignment_are_read_only_while_the_module_is_on",
     "Larik.Tests.U05.GitHubMarkdownTests.The_buttons_of_the_module_write_the_marks",
+    "Larik.Tests.U05.GitHubMarkdownTests.The_five_alerts_are_chosen_from_one_button_above_the_text",
     "Larik.Tests.U05.GitHubMarkdownTests.A_button_changes_the_open_document_as_one_edit",
     "Larik.Tests.R08.ReaderAndSpellingTests.Reading_shows_formatted_text_without_the_marks",
     "Larik.Tests.R08.ReaderAndSpellingTests.The_Windows_dictionary_knows_English_and_says_when_a_language_is_missing",

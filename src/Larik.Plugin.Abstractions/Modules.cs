@@ -75,7 +75,9 @@ public sealed record TextEdit(int Start, int Length, string Inserted, int Select
 /// answers with one change, which the host makes as an edit of the writer's own.
 /// </summary>
 /// <param name="Icon">The path of an SVG picture drawn with lines in a square of 24.</param>
-public sealed record ToolContribution(string Id, string Title, string Icon, Func<string, int, int, TextEdit> Apply);
+/// <param name="Menu">Tools of a module with the same name here share one button, which lists them.</param>
+public sealed record ToolContribution(
+    string Id, string Title, string Icon, Func<string, int, int, TextEdit> Apply, string Menu = "");
 
 /// <summary>A quote that begins with <c>[!MARKER]</c> and is shown under a title.</summary>
 public sealed record AlertKind(string Marker, string Title);

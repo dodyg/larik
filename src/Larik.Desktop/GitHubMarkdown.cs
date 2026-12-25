@@ -15,7 +15,7 @@ internal sealed partial class GitHubMarkdownModule() : BundledModule(Id, Help)
         - **Strikethrough**: `~~struck~~`
         - **Task list**: `- [ ] to do` and `- [x] done`
         - **Table**: a table to fill in
-        - **Alert**: a quote that begins with `[!NOTE]`
+        - **Alert**: a quote that begins with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`. Choose the type from the button. Choosing the type the alert already has takes it away, and another type changes it
 
         With the module on, the preview and the Read page show an alert under its name. Write `NOTE`, `TIP`, `IMPORTANT`, `WARNING` or `CAUTION`:
 
@@ -34,12 +34,18 @@ internal sealed partial class GitHubMarkdownModule() : BundledModule(Id, Help)
         context.AddTool(new("strike", "Strikethrough", "M5 12 H19 M16 6 C13 3 7 4 8 8 M8 18 C11 21 18 20 16 15", Strike));
         context.AddTool(new("tasks", "Task list", "M4 5 H10 V11 H4 Z M5.5 8 L7 9.5 L9 6.5 M4 15 H10 V21 H4 Z M13 8 H20 M13 18 H20", Tasks));
         context.AddTool(new("table", "Table", "M4 5 H20 V19 H4 Z M4 10 H20 M12 5 V19", Table));
-        context.AddTool(new("alert", "Alert", "M12 3 L22 20 H2 Z M12 10 V14 M12 17 H12.01", Alert));
-        context.AddMarkdown(new(
-            Id,
-            [new("NOTE", "Note"), new("TIP", "Tip"), new("IMPORTANT", "Important"), new("WARNING", "Warning"), new("CAUTION", "Caution")],
-            AlignsTables: true));
+        foreach (var kind in Kinds)
+        {
+            context.AddTool(new(
+                $"alert-{kind.Marker}", kind.Title, "M12 3 L22 20 H2 Z M12 10 V14 M12 17 H12.01",
+                (text, start, length) => Alert(kind.Marker, text, start, length), Menu: "Alert"));
+        }
+
+        context.AddMarkdown(new(Id, Kinds, AlignsTables: true));
     }
+
+    private static readonly AlertKind[] Kinds =
+        [new("NOTE", "Note"), new("TIP", "Tip"), new("IMPORTANT", "Important"), new("WARNING", "Warning"), new("CAUTION", "Caution")];
 
     private static TextEdit Strike(string text, int start, int length)
     {
@@ -85,7 +91,7 @@ internal sealed partial class GitHubMarkdownModule() : BundledModule(Id, Help)
         return Rewritten(text, start, length, from, to, written);
     }
 
-    private static TextEdit Alert(string text, int start, int length)
+    private static TextEdit Alert(string marker, string text, int start, int length)
     {
         var (from, to) = Lines(text, start, length);
         // Looking up from the selection finds the alert it stands in.
@@ -93,6 +99,16 @@ internal sealed partial class GitHubMarkdownModule() : BundledModule(Id, Help)
         while (head > 0 && text[head] == '>' && !Head().IsMatch(text[head..]))
         {
             head = text.LastIndexOf('\n', Math.Max(0, head - 2)) + 1;
+        }
+
+        if (head < text.Length && Head().Match(text[head..]) is { Success: true } found && found.Groups[1].Value != marker)
+        {
+            // Another type keeps the text and takes the place of this one.
+            var name = found.Groups[1];
+            var at = head + name.Index;
+            var grown = marker.Length - name.Length;
+            var moved = start >= at + name.Length ? start + grown : start;
+            return new(at, name.Length, marker, moved, length);
         }
 
         if (head < text.Length && Head().IsMatch(text[head..]))
@@ -105,7 +121,7 @@ internal sealed partial class GitHubMarkdownModule() : BundledModule(Id, Help)
             return new(head, end - head, written, length > 0 ? head : caret, length > 0 ? written.Length : 0);
         }
 
-        var made = "> [!NOTE]\n" + string.Join('\n', text[from..to].Split('\n').Select(l => l.Length == 0 ? "> " : "> " + l));
+        var made = $"> [!{marker}]\n" + string.Join('\n', text[from..to].Split('\n').Select(l => l.Length == 0 ? "> " : "> " + l));
         return Rewritten(text, start, length, from, to, made);
     }
 
@@ -132,6 +148,6 @@ internal sealed partial class GitHubMarkdownModule() : BundledModule(Id, Help)
     [GeneratedRegex(@"\A([ \t>]*)(?:[-*+] )?")]
     private static partial Regex Item();
 
-    [GeneratedRegex(@"\A> \[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?=\n|\z)")]
+    [GeneratedRegex(@"\A> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?=\n|\z)")]
     private static partial Regex Head();
 }
