@@ -318,7 +318,7 @@ internal sealed class WorkspaceWindow : Cell
 
         return new Column(
             header ? Header(desk) : new Column(),
-            new Row(binding ? binder!.View(launcher.Window) : new Column(), new Column(center) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0 })
+            new Row(binding ? binder!.View() : new Column(), new Column(center) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0, MinHeight = 0 })
             {
                 FlexGrow = 1,
                 FlexBasis = 0,
@@ -326,6 +326,7 @@ internal sealed class WorkspaceWindow : Cell
             },
             Footer(desk),
             formats!.Menu(launcher.Window),
+            binder!.Overlays(launcher.Window),
             desk.Actions.Dialog(),
             Kit.Dialog(desk))
         {
@@ -421,6 +422,15 @@ internal sealed class WorkspaceWindow : Cell
                 preview!.Stop();
             }
         }
+        else if (command == "binder")
+        {
+            binding = !binding;
+            if (!binding)
+            {
+                // What had the focus may be hidden now, and without a focus no key would lead back.
+                desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
+            }
+        }
         else if (themes is not null && command == "typewriter")
         {
             themes.Save(themes.Current with { Typewriter = !themes.Current.Typewriter });
@@ -484,8 +494,21 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !outlining && !boarding && !scripting && desk.Left is not null;
+        var writing = !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
+        // These act on the text being written, so the other pages do not have them.
+        Blob[] tools = !writing ? [] :
+        [
+            Kit.Picture(Icon.Columns, "Two views of the document", () =>
+            {
+                previewing = false;
+                preview!.Stop();
+                Flip(ref splitting);
+            }, splitting),
+            Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside),
+            Kit.Picture(Icon.Book, reading ? "Use the writing text settings" : "Use the reading text settings", () => Flip(ref reading), reading, themes is null),
+        ];
         return new Row(
+            Kit.Picture(Icon.Binder, $"{(binding ? "Hide" : "Show")} the binder ({navigator!.Keys["binder"]})", () => navigator.Run("binder"), binding),
             commands!.NameView(),
             new ToggleGroup(
                 [
@@ -515,14 +538,7 @@ internal sealed class WorkspaceWindow : Cell
             Kit.Picture(Icon.Undo, commands!.UndoName, () => { _ = Kit.Run(desk, commands!.UndoAsync); }),
             Kit.Picture(Icon.Redo, commands!.RedoName, () => { _ = Kit.Run(desk, commands!.RedoAsync); }),
             new Column { FlexGrow = 1 },
-            Kit.Picture(Icon.Columns, "Two views of the document", () =>
-            {
-                previewing = false;
-                preview!.Stop();
-                Flip(ref splitting);
-            }, splitting, !writing),
-            Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside, !writing),
-            Kit.Picture(Icon.Book, reading ? "Use the writing text settings" : "Use the reading text settings", () => Flip(ref reading), reading, !writing || themes is null),
+            new Row(tools) { Gap = 8, AlignItems = AlignItems.Center },
             commands!.View())
         {
             Gap = 8,

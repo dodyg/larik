@@ -27,6 +27,7 @@ internal static class UiText
         ["typewriter"] = ("Typewriter scrolling", "تمرير الآلة الكاتبة", "Gulir mesin tik"),
         ["paragraphFocus"] = ("Paragraph focus", "التركيز على الفقرة", "Fokus paragraf"),
         ["preview"] = ("Preview", "معاينة", "Pratinjau"),
+        ["binder"] = ("Show or hide the binder", "إظهار لوحة المستندات أو إخفاؤها", "Tampilkan atau sembunyikan panel dokumen"),
         ["shortcuts"] = ("Shortcuts", "الاختصارات", "Pintasan"),
         ["findText"] = ("Find in the text", "البحث في النص", "Cari dalam teks"),
         ["documents"] = ("Documents", "المستندات", "Dokumen"),

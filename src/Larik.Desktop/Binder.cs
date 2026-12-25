@@ -477,7 +477,12 @@ internal sealed class BinderPanel(Desk desk)
         }
     }
 
-    public Blob View(Window? window = null)
+    /// <summary>The menu of an item and the box for its title. The board uses them too, also while the rows are hidden.</summary>
+    public Blob Overlays(Window? window = null) => new Column(
+        Kit.ContextMenu(MenuAt, MenuAt is null ? [] : Actions(), "Actions on this item", window, CloseMenu),
+        RenameDialog());
+
+    public Blob View()
     {
         if (Expanded.Count == 0)
         {
@@ -516,9 +521,7 @@ internal sealed class BinderPanel(Desk desk)
                 AlignItems = AlignItems.Center,
                 FlexShrink = 0,
             },
-            new Column(Cell.Mount<BinderRows, BinderTree>(new(this, Tree(), open, desk.Selected, Look.Current))) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0, Padding = new Edges(0, 6), OverflowY = Overflow.Scroll },
-            Kit.ContextMenu(MenuAt, MenuAt is null ? [] : Actions(), "Actions on this item", window, CloseMenu),
-            RenameDialog())
+            new Column(Cell.Mount<BinderRows, BinderTree>(new(this, Tree(), open, desk.Selected, Look.Current))) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0, Padding = new Edges(0, 6), OverflowY = Overflow.Scroll })
         {
             Width = 260,
             FlexShrink = 0,

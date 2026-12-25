@@ -122,6 +122,12 @@ In a live window the synopsis was typed over several lines, clicked into above a
 
 Not met: the fault has not been reported to Goo.
 
+## Binder and header, 2026-12-25
+
+Asked for by the owner. The buttons for two views, the side panel and the reading text settings show only on the Write page. On Read they could still be pressed and did nothing there. A button before the project name, Ctrl+Shift+B and the command search hide the binder and bring it back, on every page. The menu of a card on the board works while the binder is hidden. Whether the binder is hidden is not kept after the program closes.
+
+Run on ARM64: U05 84/84, R07 and R09; the new tests press the real buttons in the whole window without a display. Full checks, native publish, x64: not run here.
+
 ## Emoji names, 2026-12-25
 
 Asked for by the owner. A GitHub name such as `:smile:` is shown as its emoji in the preview, on Read and in Word. The editor, the stored text and exported Markdown keep the name. Code, escaped names, unknown names, times and smileys such as `:)` stay as written. A name is not counted as a word or spell-checked. Text already in a project that holds a known name now shows the emoji too; nothing stored changes, so the dialect version was left at `larik-md-1`.

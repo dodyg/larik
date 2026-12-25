@@ -84,7 +84,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
             }),
         RenameDialog())
     {
-        Width = 232,
+        Width = 196,
         FlexShrink = 0,
         OnPointerDown = press =>
         {
