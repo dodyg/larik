@@ -34,6 +34,25 @@ public static class Matching
         foreach (var rune in text.EnumerateRunes())
         {
             var next = at + rune.Utf16SequenceLength;
+            if (rune.IsAscii)
+            {
+                // Most text, and nothing to take apart.
+                var letter = (char)rune.Value;
+                if (char.IsAsciiLetterOrDigit(letter))
+                {
+                    start = folded.Length == 0 ? at : start;
+                    end = next;
+                    folded.Append(char.ToLowerInvariant(letter));
+                }
+                else
+                {
+                    Close();
+                }
+
+                at = next;
+                continue;
+            }
+
             if (IsMark(Rune.GetUnicodeCategory(rune)))
             {
                 // A mark belongs to the letter before it.

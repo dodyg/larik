@@ -15,7 +15,8 @@ public enum ExportOutcome
     Failed,
 }
 
-public sealed record ExportResult(ExportOutcome Outcome, string? Reason = null);
+/// <param name="Elsewhere">Whether the place is what failed, so that another one may do.</param>
+public sealed record ExportResult(ExportOutcome Outcome, string? Reason = null, bool Elsewhere = false);
 
 /// <summary>
 /// Writes compiled Markdown to a file the writer chose: staged beside it, then swapped in. A swap
@@ -44,7 +45,7 @@ public static class MarkdownExport
         Origin.Demand("export");
         if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
         {
-            return new(ExportOutcome.Failed, "Choose a file name that ends in .md.");
+            return new(ExportOutcome.Failed, "Choose a file name that ends in .md.", Elsewhere: true);
         }
 
         if (File.Exists(path) && !confirmedReplace)
@@ -65,7 +66,7 @@ public static class MarkdownExport
                     {
                         if (!File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes))
                         {
-                            return new(ExportOutcome.Failed, $"{file} holds something else.");
+                            return new(ExportOutcome.Failed, $"{file} holds something else.", Elsewhere: true);
                         }
 
                         continue;
@@ -84,7 +85,7 @@ public static class MarkdownExport
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return new(ExportOutcome.Failed, error.Message);
+            return new(ExportOutcome.Failed, error.Message, Elsewhere: true);
         }
 
         return Write(path, publication.Markdown, confirmedReplace);
@@ -96,7 +97,7 @@ public static class MarkdownExport
         // A mistyped destination must not be able to replace a project database.
         if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
         {
-            return new(ExportOutcome.Failed, "Choose a file name that ends in .md.");
+            return new(ExportOutcome.Failed, "Choose a file name that ends in .md.", Elsewhere: true);
         }
 
         return Write(path, new UTF8Encoding(false).GetBytes(markdown), confirmedReplace, replace);
@@ -146,7 +147,7 @@ public static class MarkdownExport
                 // The previous file stays where it is for the next attempt.
             }
 
-            return new(ExportOutcome.Failed, error.Message);
+            return new(ExportOutcome.Failed, error.Message, Elsewhere: true);
         }
     }
 

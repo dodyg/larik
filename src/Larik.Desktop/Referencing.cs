@@ -124,7 +124,7 @@ internal sealed class ReferenceView(Desk desk)
         }
 
         var done = desk.Workspace.InsertCitation(
-            document, desk.Left!.Controller.Selection.Active.Offset, key, Locator);
+            document, desk.Pane!.Controller.Selection.Active.Offset, key, Locator);
         desk.Say(done ? $"Cited {key}." : "Not cited. A page is a number or a range.");
     }
 

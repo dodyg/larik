@@ -21,7 +21,14 @@ public sealed record Placement(string Url, string Alt, string? Caption, int Star
 /// </summary>
 public static class Placements
 {
-    public static IReadOnlyList<Placement> Find(string source) =>
+    /// <summary>What was found in a text, for as long as something holds that text.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, IReadOnlyList<Placement>> Known = [];
+
+    /// <summary>Reads a text once, however often it is asked about.</summary>
+    public static IReadOnlyList<Placement> Find(string source) => Known.GetValue(source, Read);
+
+    private static IReadOnlyList<Placement> Read(string source) =>
+        !source.Contains("![", StringComparison.Ordinal) ? [] :
     [
         .. LarikMarkdown.Parse(source).Descendants<LinkInline>().Where(link => link.IsImage).Select(link =>
         {

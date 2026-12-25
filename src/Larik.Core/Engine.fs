@@ -627,7 +627,16 @@ type Engine private () =
 
     static member Apply(state: ProjectState, batch: EventBatch) =
         match Decisions.apply state.Shared batch with
-        | Ok next -> Application(Rejection.None, ProjectState next)
+        | Ok next ->
+            let after = ProjectState next
+
+            if
+                obj.ReferenceEquals(next.Nodes, state.Shared.Nodes)
+                && obj.ReferenceEquals(next.Roots, state.Shared.Roots)
+            then
+                after.Ordered <- state.Ordered
+
+            Application(Rejection.None, after)
         | Error rejection -> Application(rejection, state)
 
     /// The result of the replacements on source, or null when one does not fit.
@@ -754,25 +763,40 @@ type Engine private () =
     static member Snapshot(state: ProjectState) =
         let shared = state.Shared
 
-        let children =
-            shared.Nodes.Values
-            |> Seq.toList
-            |> List.groupBy _.ParentId
-            |> Map.ofList
+        let ordered =
+            match state.Ordered with
+            | null ->
+                let children =
+                    shared.Nodes.Values
+                    |> Seq.toList
+                    |> List.groupBy (fun (node: Node) -> node.ParentId)
+                    |> dict
 
-        let rec walk (parent: Guid) : NodeSnapshot list =
-            children
-            |> Map.tryFind parent
-            |> Option.defaultValue []
-            |> List.sortBy _.Position
-            |> List.collect (fun node ->
-                NodeSnapshot(node.Id, node.ParentId, node.Position, node.Kind, node.Title, Checkpointing.details node)
-                :: walk node.Id)
+                let found = ResizeArray shared.Nodes.Count
+
+                let rec walk (parent: Guid) =
+                    match children.TryGetValue parent with
+                    | true, nodes ->
+                        for node in nodes |> List.sortBy (fun (node: Node) -> node.Position) do
+                            found.Add(
+                                NodeSnapshot(
+                                    node.Id, node.ParentId, node.Position, node.Kind, node.Title, Checkpointing.details node)
+                            )
+
+                            walk node.Id
+                    | _ -> ()
+
+                List.iter walk shared.Roots
+                let nodes = found.ToArray()
+                // Two threads may both get here. They find the same.
+                state.Ordered <- nodes
+                nodes
+            | known -> known
 
         ProjectSnapshot(
             ContractVersion.Current,
             shared.ProjectId,
             shared.RootId,
             shared.Version,
-            Array.ofList (shared.Roots |> List.collect walk)
+            ordered
         )

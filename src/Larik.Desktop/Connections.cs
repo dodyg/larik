@@ -128,11 +128,15 @@ internal sealed partial class Workspace
     /// Does something slow apart from the window and comes back to the UI thread with the result, so that
     /// what follows an await may touch the project.
     /// </summary>
-    public Task<T> AwayAsync<T>(Func<Task<T>> work)
+    public Task<T> AwayAsync<T>(Func<Task<T>> work) => AwayAsync(services.Ui, work);
+
+    public static Task<T> AwayAsync<T>(Larik.Application.IUiDispatcher ui, Func<T> work) => AwayAsync(ui, () => Task.FromResult(work()));
+
+    private static Task<T> AwayAsync<T>(Larik.Application.IUiDispatcher ui, Func<Task<T>> work)
     {
         var back = new TaskCompletionSource<T>();
         Task.Run(work).ContinueWith(
-            done => services.Ui.Post(() =>
+            done => ui.Post(() =>
             {
                 if (done.IsCompletedSuccessfully)
                 {

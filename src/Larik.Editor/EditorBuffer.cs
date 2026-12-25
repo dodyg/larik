@@ -38,8 +38,17 @@ public sealed class EditorBuffer
     internal void Prepare()
     {
         Layer ??= new TextPresentationLayer(Document);
-        Places ??= new LinePlaces(Document);
+        Places ??= new LinePlaces(Document, late: true);
     }
+
+    /// <summary>
+    /// Puts the lines below the last edit in their places, when they still have the old ones. Call it when
+    /// typing pauses; a click and a move of the caret do it themselves.
+    /// </summary>
+    public void Settle() => Places?.Settle();
+
+    /// <summary>Whether <see cref="Settle"/> has something to do.</summary>
+    public bool NeedsSettling => Places?.Stale == true;
 
     /// <summary>Drops everything derived from the text.</summary>
     internal void Release()

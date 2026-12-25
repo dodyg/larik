@@ -1,6 +1,7 @@
 using Goo;
 using Goo.Widgets;
 using Larik.Editor;
+using Larik.Reactive;
 
 namespace Larik.Desktop;
 
@@ -68,8 +69,9 @@ internal sealed class WorkspaceWindow : Cell
         }
 
         var device = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Larik", "projects");
+        var ui = new GooDispatcher();
         var services = new WorkspaceServices(
-            new GooDispatcher(), TimeProvider.System, device, DeviceActor.Read(device), Sounds: new WindowsSounds());
+            ui, TimeProvider.System, device, DeviceActor.Read(device), Sounds: new WindowsSounds());
         var picker = new WindowPicker();
         var launcher = new Launcher(services, picker);
         if (directory is not null)
@@ -81,7 +83,7 @@ internal sealed class WorkspaceWindow : Cell
             else
             {
                 using var created = Workspace.Create(directory, ProjectTemplate.Novel, "Untitled", services);
-                created.CloseAsync().Wait(TimeSpan.FromSeconds(10));
+                ui.Finish(created.CloseAsync(), TimeSpan.FromSeconds(10));
                 launcher.Open(directory);
             }
 
@@ -104,6 +106,8 @@ internal sealed class WorkspaceWindow : Cell
         shown = window;
         picker.Window = window;
         launcher.Window = window;
+        // The last saves need the window, so it goes after them.
+        window.OnClosing = () => launcher.MayLeave(window.Close);
         // Some Windows builds take a click on the system's own caption buttons and then do nothing.
         WindowChrome.ReplaceTitlebar(window);
         using var power = new PowerEvents(
@@ -139,9 +143,9 @@ internal sealed class WorkspaceWindow : Cell
             return 0;
         }
 
-        // The window is gone, so finish the saves here and say what could not be written.
+        // Windows is shutting down and did not ask, so finish the saves here and say what could not be written.
         var closing = workspace.CloseAsync();
-        if (!closing.Wait(TimeSpan.FromSeconds(10)) || !closing.Result)
+        if (!ui.Finish(closing, TimeSpan.FromSeconds(10)) || closing is not { IsCompletedSuccessfully: true, Result: true })
         {
             var rescue = Path.Combine(
                 services.PreferencesDirectory, $"unsaved-{DateTime.Now:yyyyMMdd-HHmmss}");
@@ -238,6 +242,7 @@ internal sealed class WorkspaceWindow : Cell
                 desk.Workspace.Ui.Post(() => desk.Pane?.Handle.Focus());
             };
             library = new LibraryView(desk);
+            desk.Owned.Add(library);
             preview = new TextPreview(desk, library, Rebuild);
             revise.Spelling = library.Spelling;
             (reader, continuous) = (new ReaderView(desk), false);
@@ -266,7 +271,7 @@ internal sealed class WorkspaceWindow : Cell
                 },
                 Split = () => { _ = Kit.Run(desk, revise!.SplitAsync); },
             };
-            desk.Workspace.SaveStateChanged += Rebuild;
+            desk.Workspace.SaveStateChanged += FollowSaving;
             (scripts, scripting) = (null, false);
             if (OperatingSystem.IsWindows())
             {
@@ -332,6 +337,38 @@ internal sealed class WorkspaceWindow : Cell
         };
     }
 
+    /// <summary>Long enough that steady typing does not redraw the counts around it.</summary>
+    private static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(300);
+
+    private string savingShown = "";
+    private IDisposable? pausing;
+
+    /// <summary>
+    /// Draws the window again when what is said about saving changes, and otherwise once typing pauses:
+    /// the editor draws each letter itself.
+    /// </summary>
+    private void FollowSaving()
+    {
+        pausing?.Dispose();
+        pausing = null;
+        if (commands is null || shown is not { } desk)
+        {
+            return;
+        }
+
+        if (commands.SaveState != savingShown)
+        {
+            savingShown = commands.SaveState;
+            Rebuild();
+        }
+
+        pausing = new Timers(desk.Workspace.Time, desk.Workspace.Ui).After(TypingPause, () =>
+        {
+            desk.Left?.Buffer.Settle();
+            Rebuild();
+        });
+    }
+
     private Blob TabStrip(Desk desk)
     {
         var strip = (Row)Kit.Line([.. navigator!.Tabs.Select(id => Kit.Press(
@@ -351,7 +388,7 @@ internal sealed class WorkspaceWindow : Cell
             return false;
         }
 
-        navigator.Run(command);
+        Kit.Run(desk, () => navigator.Run(command));
         if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent" or "findText")
         {
             (side, beside) = (Side.Find, true);
@@ -512,7 +549,11 @@ internal sealed class WorkspaceWindow : Cell
             view.Handle = pane.Handle;
             var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
             view.OnFocus = _ => desk.Use(pane);
-            view.OnPointerDown = press => formats!.Press(pane, press);
+            view.OnPointerDown = press =>
+            {
+                pane.Buffer.Settle();
+                formats!.Press(pane, press);
+            };
             view.FontFamily = Themes.Families(Themes.Family(profile.Font, FontChoices.Installed), serif: true);
             (view.FontSize, view.FontWeight) = (Look.Size(profile.Size), profile.Weight);
             (view.LineHeight, view.MaxWidth) = (profile.LineHeight, Look.Size(profile.Size) * profile.Width * 0.5);

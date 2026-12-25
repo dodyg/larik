@@ -143,6 +143,53 @@ public sealed class CaretPlaceTests
     }
 
     [Test]
+    public async Task Typing_leaves_the_lines_below_alone_until_something_could_tell()
+    {
+        using var workspace = new BufferWorkspace();
+        var pane = workspace.OpenPane("scene", Before);
+        using var host = new Host(new Page(pane), pane.Handle);
+        host.Click(host.Caret(3));
+        var line = host.Caret(3).Y;
+        // Far more letters than the rest of the paragraph has, one at a time.
+        for (var i = 0; i < 40; i++)
+        {
+            host.Type("a");
+            await Assert.That(host.Caret(pane.Range.End).Y).IsEqualTo(line);
+        }
+
+        // A letter in the middle of a line waits; one at its end cannot.
+        host.Click(host.Caret(3));
+        host.Type("b");
+        await Assert.That(pane.Buffer.NeedsSettling).IsTrue();
+        pane.Buffer.Settle();
+        host.Frame();
+        await Assert.That(pane.Buffer.NeedsSettling).IsFalse();
+        var end = pane.Buffer.Text.IndexOf('\n');
+        host.Click(host.Caret(end));
+        host.Type("c");
+        await Assert.That(pane.Buffer.NeedsSettling).IsFalse();
+    }
+
+    [Test]
+    public async Task Moving_down_after_typing_lands_in_the_line_below()
+    {
+        using var workspace = new BufferWorkspace();
+        var pane = workspace.OpenPane("scene", "One two three\nfour five six\nseven\n");
+        using var host = new Host(new Page(pane), pane.Handle);
+        host.Click(host.Caret(0));
+        host.Type("a");
+        host.Type("b");
+        await Assert.That(pane.Buffer.NeedsSettling).IsTrue();
+
+        pane.Controller.Execute(new TextCommand(TextCommandKind.MoveDown, false));
+        host.Frame();
+        host.Type("#");
+        var second = pane.Buffer.Text.Split('\n')[1];
+        await Assert.That(second.Replace("#", "", StringComparison.Ordinal)).IsEqualTo("four five six");
+        await Assert.That(second.IndexOf('#')).IsBetween(1, 3);
+    }
+
+    [Test]
     public async Task A_click_below_an_edit_is_right_in_a_box_of_several_lines()
     {
         var form = new Form(Before);

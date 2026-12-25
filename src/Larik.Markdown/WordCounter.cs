@@ -49,7 +49,7 @@ public static class WordCounter
     /// <summary>Body and footnote words of one document, without private or generated text.</summary>
     public static SourceWordCount CountSource(string source)
     {
-        var document = LarikMarkdown.Parse(LarikMarkdown.Analyze(source).PublicSource);
+        var document = LarikMarkdown.Parse(LarikMarkdown.Private(source).PublicSource);
         int body = 0, footnotes = 0, captions = 0;
         var approximate = false;
         foreach (var block in document.Descendants<LeafBlock>())

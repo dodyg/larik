@@ -16,7 +16,7 @@ internal interface IPicker
 }
 
 /// <summary>A question that has to be answered before something is done.</summary>
-internal sealed record Confirmation(string Title, string Body, Func<Task> Yes, bool Destructive = false);
+internal sealed record Confirmation(string Title, string Body, Func<Task> Yes, bool Destructive = false, string? Confirm = null);
 
 /// <summary>
 /// What the window shows of one project: the chosen item, the two panes, the last message and any
@@ -83,10 +83,18 @@ internal sealed class Desk
     /// <summary>What a view holds open for this project, released when it closes.</summary>
     public List<IDisposable> Owned { get; } = [];
 
+    /// <summary>Raised before another item is chosen, so that what is still in a box can be kept.</summary>
+    public event Action? Leaving;
+
     public void Select(Guid id)
     {
-        Selected = id;
         Message = "";
+        if (id != Selected)
+        {
+            Leaving?.Invoke();
+        }
+
+        Selected = id;
         Refresh();
     }
 

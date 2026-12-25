@@ -251,7 +251,21 @@ internal sealed class ThemeService
 
     public SystemLook System { get; set; } = SystemLook.Unknown;
 
-    public ThemeSnapshot Snapshot => Themes.Resolve(Current, System);
+    private (Appearance Appearance, SystemLook System, ThemeSnapshot Snapshot)? resolved;
+
+    /// <summary>The same one until a choice or a Windows setting changes, so that drawing again costs nothing.</summary>
+    public ThemeSnapshot Snapshot
+    {
+        get
+        {
+            if (resolved is not { } last || !ReferenceEquals(last.Appearance, Current) || last.System != System)
+            {
+                resolved = last = (Current, System, Themes.Resolve(Current, System));
+            }
+
+            return last.Snapshot;
+        }
+    }
 
     public void Preview(Appearance next) => trial = next;
 
@@ -268,11 +282,23 @@ internal sealed class ThemeService
     public void Save(Appearance next)
     {
         (kept, trial) = (next, null);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var staged = path + ".tmp";
-        File.WriteAllBytes(staged, JsonSerializer.SerializeToUtf8Bytes(next, AppearanceJson.Default.Appearance));
-        File.Move(staged, path, overwrite: true);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var staged = path + ".tmp";
+            File.WriteAllBytes(staged, JsonSerializer.SerializeToUtf8Bytes(next, AppearanceJson.Default.Appearance));
+            File.Move(staged, path, overwrite: true);
+            Problem = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // It still applies until the window closes.
+            Problem = $"This is not kept for next time: {error.Message}";
+        }
     }
+
+    /// <summary>Why the last choice was not written down.</summary>
+    public string? Problem { get; private set; }
 
     private Appearance Load()
     {
@@ -397,6 +423,11 @@ internal sealed class ThemeView(ThemeService themes, Action changed)
             Folds.Show("Your colors", null, false, () => Personal(current)),
             .. others,
         ]);
+        if (themes.Problem is { } problem)
+        {
+            all = new Column(Kit.Muted(problem), all) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0 };
+        }
+
         if (!themes.Previewing)
         {
             return all;

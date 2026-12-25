@@ -48,9 +48,28 @@ internal sealed partial class Workspace
         Engine.Dependents(session.State, node), Engine.ThreadsUnder(session.State, node));
 
     /// <summary>Deletes what the plan showed, and nothing if that has changed since.</summary>
-    public Task<Rejection> PurgeAsync(PurgePlan plan) => ChangeTextAsync(() => session.Execute(new PurgeNodeCommand(
-        ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
-        services.Time.GetUtcNow(), session.State.Version, plan.NodeId, true, plan.Linking, plan.Threads)));
+    public async Task<Rejection> PurgeAsync(PurgePlan plan)
+    {
+        var rejection = await ChangeTextAsync(() => session.Execute(new PurgeNodeCommand(
+            ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
+            services.Time.GetUtcNow(), session.State.Version, plan.NodeId, true, plan.Linking, plan.Threads)));
+        if (rejection == Rejection.None)
+        {
+            EraseIndex();
+        }
+
+        return rejection;
+    }
+}
+
+/// <summary>Everything the rows of the binder are drawn from. Equal ones are not drawn again.</summary>
+internal sealed record BinderRows(
+    BinderPanel Panel, IReadOnlyList<TreeNode> Tree, IReadOnlyList<string> Expanded, Guid? Selected, ThemeSnapshot Look);
+
+/// <summary>Keeps the rows from being made again when something else in the window changes, as in typing.</summary>
+internal sealed class BinderTree : Cell<BinderRows>
+{
+    protected override Blob Build() => Props.Panel.Draw(Props);
 }
 
 /// <summary>
@@ -76,13 +95,27 @@ internal sealed class BinderPanel(Desk desk)
     public Action Picked { get; set; } = () => { };
 
     private readonly ElementHandle titleBox = new();
-    private readonly ElementHandle rows = new();
+    internal ElementHandle Rows { get; } = new();
 
     private Workspace Workspace => desk.Workspace;
 
     public static string Id(Guid node) => node.ToString("N");
 
+    private (IReadOnlyList<NodeSnapshot> Nodes, ThemeSnapshot Look, IReadOnlyList<TreeNode> Tree)? made;
+
+    /// <summary>The same tree until an item or the look of the window changes.</summary>
     public IReadOnlyList<TreeNode> Tree()
+    {
+        var nodes = Workspace.Nodes;
+        if (made is not { } last || !ReferenceEquals(last.Nodes, nodes) || !ReferenceEquals(last.Look, Look.Current))
+        {
+            made = last = (nodes, Look.Current, Grow());
+        }
+
+        return last.Tree;
+    }
+
+    private IReadOnlyList<TreeNode> Grow()
     {
         var children = Workspace.Nodes.ToLookup(n => n.ParentId);
 
@@ -140,9 +173,22 @@ internal sealed class BinderPanel(Desk desk)
     /// <summary>The rows on screen, top to bottom.</summary>
     private IReadOnlyList<TreeNode> Visible()
     {
-        static IEnumerable<TreeNode> Under(IReadOnlyList<TreeNode> nodes, IReadOnlyCollection<string> open) =>
-            nodes.SelectMany(n => open.Contains(n.Id) ? Under(n.Children ?? [], open).Prepend(n) : [n]);
-        return [.. Under(Tree(), Expanded)];
+        var unfolded = Expanded.ToHashSet(StringComparer.Ordinal);
+        var visible = new List<TreeNode>();
+        void Add(IReadOnlyList<TreeNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                visible.Add(node);
+                if (unfolded.Contains(node.Id))
+                {
+                    Add(node.Children ?? []);
+                }
+            }
+        }
+
+        Add(Tree());
+        return visible;
     }
 
     /// <summary>Chooses the row at this height of the tree and opens its menu.</summary>
@@ -185,7 +231,7 @@ internal sealed class BinderPanel(Desk desk)
             return false;
         }
 
-        var box = rows.BorderBox;
+        var box = Rows.BorderBox;
         OpenMenu((row + 0.5) * RowHeight, new(box.X + 40, box.Y + ((row + 1) * RowHeight)));
         return true;
     }
@@ -357,16 +403,16 @@ internal sealed class BinderPanel(Desk desk)
         switch (key.Key)
         {
             case Goo.Key.Up:
-                MoveBy(-1);
+                Kit.Run(desk, () => MoveBy(-1));
                 return true;
             case Goo.Key.Down:
-                MoveBy(1);
+                Kit.Run(desk, () => MoveBy(1));
                 return true;
             case Goo.Key.Right:
-                Indent();
+                Kit.Run(desk, Indent);
                 return true;
             case Goo.Key.Left:
-                Outdent();
+                Kit.Run(desk, Outdent);
                 return true;
             default:
                 return false;
@@ -439,32 +485,16 @@ internal sealed class BinderPanel(Desk desk)
                 .Prepend(Id(Workspace.ManuscriptId)));
         }
 
-        var tree = new TreeView(Tree(), desk.Selected is { } chosen ? Id(chosen) : null, Select)
+        if (!Expanded.SequenceEqual(open))
         {
-            ExpandedIds = Expanded.ToList(),
-            OnExpandedIdsChange = ids =>
-            {
-                Expanded.Clear();
-                Expanded.AddRange(ids);
-                desk.Say(desk.Message);
-            },
-            OnDrop = Drop,
-            OnRename = id =>
-            {
-                Select(id);
-                StartRename();
-            },
-            Virtualize = false,
-            Density = Density.Compact,
-            RowHeight = RowHeight,
-            AccessibilityName = "Binder",
-            Style = new Style { BorderWidth = 0, BackgroundColor = Color.Transparent },
-        };
+            open = [.. Expanded];
+        }
+
         return new Column(
             new Row(
                 new Column(Kit.Strong("Binder")) { FlexGrow = 1 },
-                Kit.Picture(Icon.NewDocument, "New document", () => AddAndName(NodeKinds.Document)),
-                Kit.Picture(Icon.NewFolder, "New folder", () => AddAndName(NodeKinds.Folder)),
+                Kit.Picture(Icon.NewDocument, "New document", () => Kit.Run(desk, () => AddAndName(NodeKinds.Document))),
+                Kit.Picture(Icon.NewFolder, "New folder", () => Kit.Run(desk, () => AddAndName(NodeKinds.Folder))),
                 new MenuButton
                 {
                     Trigger = new Row(Look.Draw(Icon.More))
@@ -486,21 +516,7 @@ internal sealed class BinderPanel(Desk desk)
                 AlignItems = AlignItems.Center,
                 FlexShrink = 0,
             },
-            new Column(new Column(tree)
-            {
-                Handle = rows,
-                // The tree takes the height it is given, so it is given the height of its rows.
-                Height = Visible().Count * RowHeight,
-                FlexShrink = 0,
-                OnPointerDown = press =>
-                {
-                    if (press.Button == PointerButton.Secondary)
-                    {
-                        press.PreventDefault();
-                        OpenMenu(press.Position.Y, press.WindowPosition);
-                    }
-                },
-            }) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0, Padding = new Edges(0, 6), OverflowY = Overflow.Scroll },
+            new Column(Cell.Mount<BinderRows, BinderTree>(new(this, Tree(), open, desk.Selected, Look.Current))) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0, Padding = new Edges(0, 6), OverflowY = Overflow.Scroll },
             Kit.ContextMenu(MenuAt, MenuAt is null ? [] : Actions(), "Actions on this item", window, CloseMenu),
             RenameDialog())
         {
@@ -514,6 +530,47 @@ internal sealed class BinderPanel(Desk desk)
         };
     }
 
+    /// <summary>The open folders as last drawn, a new list only when they differ.</summary>
+    private IReadOnlyList<string> open = [];
+
+    /// <summary>The rows alone. They are most of the window in a long book.</summary>
+    internal Blob Draw(BinderRows shown) => new Column(new TreeView(shown.Tree, shown.Selected is { } chosen ? Id(chosen) : null, Select)
+    {
+        ExpandedIds = shown.Expanded,
+        OnExpandedIdsChange = ids =>
+        {
+            var next = ids.ToList();
+            Expanded.Clear();
+            Expanded.AddRange(next);
+            desk.Say(desk.Message);
+        },
+        OnDrop = request => Kit.Run(desk, () => Drop(request)),
+        OnRename = id =>
+        {
+            Select(id);
+            StartRename();
+        },
+        Virtualize = false,
+        Density = Density.Compact,
+        RowHeight = RowHeight,
+        AccessibilityName = "Binder",
+        Style = new Style { BorderWidth = 0, BackgroundColor = Color.Transparent },
+    })
+    {
+        Handle = Rows,
+        // The tree takes the height it is given, so it is given the height of its rows.
+        Height = Visible().Count * RowHeight,
+        FlexShrink = 0,
+        OnPointerDown = press =>
+        {
+            if (press.Button == PointerButton.Secondary)
+            {
+                press.PreventDefault();
+                OpenMenu(press.Position.Y, press.WindowPosition);
+            }
+        },
+    };
+
     /// <summary>What can be done to the chosen item. What does not apply just now is greyed out.</summary>
     public IReadOnlyList<MenuItem> Actions()
     {
@@ -522,7 +579,7 @@ internal sealed class BinderPanel(Desk desk)
         var written = item is not null;
         var open = desk.Selected != Workspace.TrashId;
         MenuItem Do(string id, string label, Action action, bool enabled, string? shortcut = null) =>
-            new(id, label, action, shortcut!) { Disabled = !enabled };
+            new(id, label, () => Kit.Run(desk, action), shortcut!) { Disabled = !enabled };
 
         if (trashed)
         {
@@ -577,7 +634,7 @@ internal sealed class BinderPanel(Desk desk)
         {
             Handle = titleBox,
             AccessibilityName = "Title",
-            OnSubmit = _ => FinishRename(keep: true),
+            OnSubmit = _ => Kit.Run(desk, () => FinishRename(keep: true)),
         };
         return new Dialog(true, "Rename", box, open =>
         {
@@ -590,7 +647,7 @@ internal sealed class BinderPanel(Desk desk)
             Preset = DialogPreset.Confirm,
             ConfirmText = "Rename",
             InitialFocus = titleBox,
-            OnConfirm = () => FinishRename(keep: true),
+            OnConfirm = () => Kit.Run(desk, () => FinishRename(keep: true)),
             OnCancel = () => FinishRename(keep: false),
         };
     }

@@ -111,7 +111,7 @@ internal sealed class SpellView(Desk desk, Func<string, IWordChecker?> dictionar
         chosen = word;
         suggestions = dictionaries(word.Language)?.Suggest(word.Text) ?? [];
         var at = new TextPosition(word.Start);
-        desk.Left!.Controller.Selection = new TextSelection(at, new TextPosition(word.Start + word.Length));
+        desk.Pane!.Controller.Selection = new TextSelection(at, new TextPosition(word.Start + word.Length));
         desk.Say("");
     }
 

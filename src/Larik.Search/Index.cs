@@ -77,7 +77,8 @@ public static class Corpus
             var source = node.Kind != NodeKinds.Document ? ""
                 : unsaved is not null && unsaved.TryGetValue(node.NodeId, out var typed) ? typed
                 : Engine.Source(state, node.NodeId);
-            var basis = Digest(source);
+            var read = Known.GetValue(source, Read);
+            var basis = read.Basis;
 
             void Add(string field, string text, int start = 0)
             {
@@ -89,7 +90,11 @@ public static class Corpus
 
             Add("title", node.Title);
             Add("synopsis", node.Details?.Synopsis ?? "");
-            AddSource(source, Add);
+            foreach (var piece in read.Pieces)
+            {
+                Add(piece.Field, piece.Text, piece.Start);
+            }
+
             foreach (var comment in comments[node.NodeId].SelectMany(t => t.Comments))
             {
                 Add("comment", comment.Body);
@@ -117,6 +122,18 @@ public static class Corpus
 
     public static string Digest(string source) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
 
+    /// <summary>A text as it was read, for as long as something holds that text.</summary>
+    private sealed record Reading(string Basis, IReadOnlyList<(string Field, string Text, int Start)> Pieces);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, Reading> Known = [];
+
+    private static Reading Read(string source)
+    {
+        var pieces = new List<(string Field, string Text, int Start)>();
+        AddSource(source, (field, text, start) => pieces.Add((field, text, start)));
+        return new(Digest(source), pieces);
+    }
+
     private static void AddSource(string source, Action<string, string, int> add)
     {
         if (source.Length == 0)
@@ -125,7 +142,8 @@ public static class Corpus
         }
 
         // Prose, without the header and the directives, with positions mapped back into the source.
-        var analysis = LarikMarkdown.Analyze(source);
+        var analysis = LarikMarkdown.Private(source);
+        var (counted, line) = (0, 1);
         var paragraphs = new List<(int Start, int Line)>();
         foreach (var block in LarikMarkdown.Parse(analysis.PublicSource).Descendants<LeafBlock>())
         {
@@ -139,7 +157,12 @@ public static class Corpus
             if (end > start)
             {
                 add("body", source[start..end], start);
-                paragraphs.Add((start, source.AsSpan(0, start).Count('\n') + 1));
+                // Counted on from the block before, except for notes, which are listed out of order.
+                line = start >= counted
+                    ? line + source.AsSpan(counted, start - counted).Count('\n')
+                    : source.AsSpan(0, start).Count('\n') + 1;
+                counted = start;
+                paragraphs.Add((start, line));
             }
         }
 
@@ -180,7 +203,7 @@ public sealed class SearchIndex : IDisposable
     private const string Marker = "larik-search";
     private readonly string directory;
     private readonly Lock gate = new();
-    private readonly Dictionary<Guid, string> indexed = [];
+    private readonly Dictionary<Guid, List<SearchEntry>> indexed = [];
     private bool fresh = true;
 
     public SearchIndex(string cacheDirectory)
@@ -211,9 +234,7 @@ public sealed class SearchIndex : IDisposable
             }
 
             var owners = entries.GroupBy(e => e.OwnerId).ToDictionary(g => g.Key, g => g.ToList());
-            var stamps = owners.ToDictionary(
-                o => o.Key, o => Corpus.Digest(string.Join('\0', o.Value.Select(e => $"{e.Field}\0{e.Text}"))));
-            var changed = stamps.Where(s => !indexed.TryGetValue(s.Key, out var known) || known != s.Value).Select(s => s.Key).ToList();
+            var changed = owners.Where(o => !indexed.TryGetValue(o.Key, out var known) || !Same(known, o.Value)).Select(o => o.Key).ToList();
             var gone = indexed.Keys.Where(id => !owners.ContainsKey(id)).ToList();
             if (changed.Count + gone.Count > 0 || fresh)
             {
@@ -245,7 +266,7 @@ public sealed class SearchIndex : IDisposable
 
             foreach (var id in changed)
             {
-                indexed[id] = stamps[id];
+                indexed[id] = owners[id];
             }
 
             fresh = false;
@@ -262,8 +283,14 @@ public sealed class SearchIndex : IDisposable
             return [];
         }
 
-        Update(entries);
-        var owners = Holding(words);
+        HashSet<Guid> owners;
+        lock (gate)
+        {
+            // Under one lock, or an older search could put its text back in between.
+            Update(entries);
+            owners = Holding(words);
+        }
+
         return
         [
             .. entries
@@ -274,9 +301,23 @@ public sealed class SearchIndex : IDisposable
         ];
     }
 
+    /// <summary>Deletes every word from the disk, for when a text is deleted for good. The next search reads all again.</summary>
+    public void Erase()
+    {
+        lock (gate)
+        {
+            fresh = true;
+            Clear();
+        }
+    }
+
     public void Dispose()
     {
     }
+
+    /// <summary>Texts read before are the same objects, so this mostly compares references.</summary>
+    private static bool Same(List<SearchEntry> known, List<SearchEntry> now) =>
+        known.Count == now.Count && known.Zip(now).All(pair => pair.First.Field == pair.Second.Field && pair.First.Text == pair.Second.Text);
 
     private static bool InScope(SearchArea area, SearchScope scope) => scope switch
     {

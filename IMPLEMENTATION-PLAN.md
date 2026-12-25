@@ -176,7 +176,7 @@ A box is checked when the whole row is built, its tests pass in the full checks 
 | D01 | LOG-01 asks for a restore on another device. Tests use a second set of device settings on one computer. |
 | D07 | Reading position is the caret only, a very long paragraph can crash Goo, and IME, keyboard-only and screen reader checks carried over from P04. |
 | D08 | A restore on a second computer (DAT-04). |
-| D10 | A failed export says why but does not offer another location (PUB-04). |
+| D10 | A failed export now offers another location (PUB-04). The full checks have not been run since. |
 | D11 | No bundled command to invoke from each surface, and a disabled command disappears instead of saying why (EXT-01). |
 | D13 | Mappings cover documents only, not selections or assets, and do not survive a restart (CMS-02). |
 | D14 | A second machine and a real check for zero traffic. |
@@ -286,3 +286,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-25 • Owner instruction: implement L01 to L17 with R12 open. No gate is weakened and no box is checked; nothing is wired into the desktop app.
 - 2026-12-25 • L01–L17 • [evidence](evidence/L01/result.md) and the folders beside it • not signed off. 65 L tests and the related existing tests pass on ARM64, the ARM64 native publish keeps the 50 accepted diagnostics and `probe-all` gives the pinned digest. Outstanding: full checks, CI, x64, SharpFlare staging, windows and real remote services, per task above. Next: the owner chooses what to wire into the app.
 - 2026-12-25 • L01–L17 • [evidence](evidence/L01/result.md) and the folders beside it • not signed off. Every panel that belongs in the desktop app is in the window, each behind a module that is off by default. L, U, O11 and P04 tests 257/257 on ARM64, 30 of them new; the native publish keeps the 50 accepted diagnostics and `probe-all` gives the pinned digest. Found and fixed: a downloaded document could open empty before its text was saved. Outstanding: real services to connect to, a person using the panels, full checks, CI, x64. Next: the owner chooses the first real service.
+- 2026-12-25 • Review • [evidence](evidence/review-2026-12-25/result.md) • not signed off. Typing in a live window went from 50 ms to 5 ms a key; closing no longer hangs for 10 s; lost comments, details and bookmarks, silent failures and dead-end exports are fixed. 54 test namespaces pass on ARM64. Outstanding: full checks, proofs, native publish, x64, CI, a person using it. Next: the full checks.

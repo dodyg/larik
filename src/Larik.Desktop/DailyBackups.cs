@@ -16,6 +16,9 @@ internal sealed partial class Workspace
     private readonly CancellationTokenSource stopBackup = new();
     private IDisposable? nextBackup;
 
+    /// <summary>Whether the writer's own backup is being made.</summary>
+    private bool making;
+
     /// <summary>Backups of this copy of the project. Another copy has the same ID, so each has a folder of its own.</summary>
     public Backups Backups => new(Path.Combine(BackupsRoot(services), preferences.ReplicaId.ToString("N")), services.Time);
 
@@ -54,6 +57,13 @@ internal sealed partial class Workspace
 
         if (closed)
         {
+            return;
+        }
+
+        if (making)
+        {
+            // Two at a time would write over each other's note of how it went.
+            Plan(Soon);
             return;
         }
 

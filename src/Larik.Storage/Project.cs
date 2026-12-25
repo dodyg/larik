@@ -221,16 +221,11 @@ public sealed partial class Project : IProjectStore, ISearchSource, IDisposable
     {
         lock (gate)
         {
-            foreach (var (known, extension) in ReadAssets())
-            {
-                var path = OriginalPath(known, extension);
-                if (known == digest && File.Exists(path) && File.ReadAllBytes(path) is var bytes && StorageFiles.Digest(bytes) == digest)
-                {
-                    return bytes;
-                }
-            }
-
-            return null;
+            using var command = Command("SELECT extension FROM assets WHERE digest = $digest", ("$digest", digest));
+            return command.ExecuteScalar() is string extension && OriginalPath(digest, extension) is var path && File.Exists(path)
+                && File.ReadAllBytes(path) is var bytes && StorageFiles.Digest(bytes) == digest
+                ? bytes
+                : null;
         }
     }
 

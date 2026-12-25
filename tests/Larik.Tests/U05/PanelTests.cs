@@ -111,7 +111,7 @@ public sealed class PanelTests
         await Assert.That(Selected(window)).IsEqualTo((0, 4));
         view.StartReply(thread.ThreadId);
         await Assert.That(view.Replying).IsEqualTo(thread.ThreadId);
-        view.Comment = "For the ropes.";
+        view.Reply = "For the ropes.";
         await view.ReplyAsync(thread.ThreadId);
         await Assert.That(view.Threads.Single().Comments.Count).IsEqualTo(2);
         await Assert.That(view.Replying).IsNull();

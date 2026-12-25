@@ -125,7 +125,13 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
         try
         {
-            ProjectArchive.Restore(archive, destination);
+            Say("Restoring\u2026");
+            Desk?.Say(Message);
+            await Workspace.AwayAsync(services.Ui, () =>
+            {
+                ProjectArchive.Restore(archive, destination);
+                return true;
+            });
             Say($"Restored to {destination}. Open it from the start screen.");
         }
         catch (UnsupportedProjectException error)
@@ -148,14 +154,79 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
         if (await open.Workspace.CloseAsync())
         {
-            open.Owned.ForEach(held => held.Dispose());
-            Desk = null;
-            Say("");
+            Closed(open);
         }
         else
         {
             open.Say("Some changes are not saved. Retry, or save a copy first.");
         }
+    }
+
+    private void Closed(Desk open)
+    {
+        open.Owned.ForEach(held => held.Dispose());
+        Desk = null;
+        Say("");
+    }
+
+    private bool leaving;
+
+    /// <summary>
+    /// Asked to close the window. True when it may close now. Otherwise the project is saved first, which
+    /// needs the window, and <paramref name="close"/> is called once that is done. When something cannot
+    /// be saved the window stays, and the writer is asked.
+    /// </summary>
+    public bool MayLeave(Action close)
+    {
+        if (Desk is not { } open)
+        {
+            return true;
+        }
+
+        if (!leaving)
+        {
+            leaving = true;
+            _ = Kit.Run(open, async () =>
+            {
+                try
+                {
+                    await LeaveAsync(open, close);
+                }
+                finally
+                {
+                    leaving = false;
+                }
+            });
+        }
+
+        return false;
+    }
+
+    private async Task LeaveAsync(Desk open, Action close)
+    {
+        await CloseAsync();
+        if (Desk is null)
+        {
+            close();
+            return;
+        }
+
+        open.Ask(new(
+            "Some text could not be saved",
+            $"{open.Workspace.SaveFailure ?? "The project did not take it."} It is still here. You can write it to another folder and close, or stay and try again.",
+            async () =>
+            {
+                if (await picker.FolderAsync("Where to put the unsaved text") is not { } parent)
+                {
+                    return;
+                }
+
+                open.Workspace.SaveCopy(Path.Combine(parent, $"unsaved-{Guid.NewGuid():N}"));
+                open.Workspace.Dispose();
+                Closed(open);
+                close();
+            },
+            Confirm: "Save a copy and close"));
     }
 
     /// <summary>
@@ -233,6 +304,11 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         {
             Say($"The project could not be opened: {error.Message}");
         }
+        catch (Exception error) when (error is InvalidDataException or System.Data.Common.DbException
+                                          or System.Text.Json.JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
+        {
+            Say($"The project is damaged and was not opened: {error.Message} Nothing in it was changed. Restore a backup below, which makes a new copy.");
+        }
     }
 
     private void Say(string message)
@@ -241,9 +317,22 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         Changed?.Invoke();
     }
 
+    /// <summary>A failed action says so; it never ends the window.</summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception error)
+        {
+            Say($"Not done: {error.Message}");
+        }
+    }
+
     public Blob View()
     {
-        Blob Wide(string text, Func<Task> action, ButtonVariant variant) => new ActionButton(text, () => { _ = action(); }, variant);
+        Blob Wide(string text, Func<Task> action, ButtonVariant variant) => new ActionButton(text, () => { _ = RunAsync(action); }, variant);
 
         var rows = new List<Blob>
         {

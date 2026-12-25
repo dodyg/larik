@@ -54,26 +54,13 @@ internal sealed class PreviewView(Desk desk)
         desk.Say("That file is not the missing image.");
     }
 
-    public async Task ExportAsync()
-    {
-        if (Frozen is { } frozen
-            && await desk.Picker.SaveFileAsync("Export this preview as Markdown", desk.Workspace.Name + ".md") is { } path)
-        {
-            // The system dialog has already asked before an existing file is replaced.
-            var result = await desk.Workspace.ExportMarkdownAsync(path, desk.LeftOut, true, desk.Retitled, frozen);
-            desk.Say(result.Outcome == ExportOutcome.Written ? $"Exported to {path}." : $"Not exported: {result.Reason}");
-        }
-    }
+    public Task ExportAsync() => Frozen is not { } frozen ? Task.CompletedTask : Exporting.ToFileAsync(
+        desk, "Export this preview as Markdown", desk.Workspace.Name + ".md", ".md",
+        (path, replace) => desk.Workspace.ExportMarkdownAsync(path, desk.LeftOut, replace, desk.Retitled, frozen), asked: true);
 
-    public async Task ExportWordAsync()
-    {
-        if (await desk.Picker.SaveFileAsync("Export as Word", desk.Workspace.Name + ".docx") is { } path)
-        {
-            // The system dialog has already asked before an existing file is replaced.
-            var result = await desk.Workspace.ExportWordAsync(path, desk.LeftOut, true, desk.Retitled, Frozen);
-            desk.Say(result.Outcome == ExportOutcome.Written ? $"Exported to {path}. {result.Reason}" : $"Not exported: {result.Reason}");
-        }
-    }
+    public Task ExportWordAsync() => Exporting.ToFileAsync(
+        desk, "Export as Word", desk.Workspace.Name + ".docx", ".docx",
+        (path, replace) => desk.Workspace.ExportWordAsync(path, desk.LeftOut, replace, desk.Retitled, Frozen), asked: true);
 
     public IEnumerable<Blob> Items()
     {

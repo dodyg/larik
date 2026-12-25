@@ -6,7 +6,7 @@ using Larik.Markdown;
 namespace Larik.Desktop;
 
 /// <summary>A change the writer has been shown and not yet accepted.</summary>
-internal sealed record ProposedChange(MetadataPatch Patch, string Summary);
+internal sealed record ProposedChange(MetadataPatch Patch, string Summary, int Line, string Key);
 
 /// <summary>The metadata of one open document: what is there, and changes to it in two steps.</summary>
 internal sealed class Inspector(Workspace workspace, Guid documentId, string binderTitle)
@@ -103,7 +103,7 @@ internal sealed class Inspector(Workspace workspace, Guid documentId, string bin
         }
 
         var summary = values is null ? $"Remove {key}. {Fallback(patch.Apply(source)!, key, line)}" : $"Set {key}.";
-        (Proposed, Message) = (new(patch, summary), "");
+        (Proposed, Message) = (new(patch, summary, line, key), "");
         return true;
     }
 
@@ -154,7 +154,7 @@ internal sealed class Inspector(Workspace workspace, Guid documentId, string bin
             return Refuse(edit.Problem ?? "");
         }
 
-        Proposed = new(patch, $"Add {key}.");
+        Proposed = new(patch, $"Add {key}.", header?.Line ?? 0, key);
         if (!Commit())
         {
             return false;
@@ -172,11 +172,20 @@ internal sealed class Inspector(Workspace workspace, Guid documentId, string bin
         }
 
         Proposed = null;
+        var before = Blocks;
         var applied = workspace.Patch(documentId, proposed.Patch);
         Message = applied ? "" : "The text changed in the meantime. Try again.";
         if (applied)
         {
-            boxes.Clear();
+            // The other boxes keep what is typed into them, unless they may belong to another block now.
+            if (Blocks.Count != before.Count)
+            {
+                boxes.Clear();
+            }
+            else
+            {
+                boxes.Remove((before.ToList().FindIndex(b => b.Line == proposed.Line), proposed.Key));
+            }
         }
 
         return applied;
