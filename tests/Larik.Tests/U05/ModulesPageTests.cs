@@ -89,6 +89,27 @@ public sealed class ModulesPageTests
     }
 
     [Test]
+    public async Task A_module_with_nothing_to_connect_to_says_it_is_not_ready()
+    {
+        using var window = new Window();
+        await Assert.That(BundledModule.All.Where(m => window.Workspace.Connections.Missing(m.Id) is not null).Select(m => m.Id))
+            .IsEquivalentTo(new[] { AssistantModule.Id, DesksModule.Id, SitesModule.Id, SyncModule.Id });
+        await Assert.That(window.Workspace.Connections.Missing(AssistantModule.Id)).DoesNotContain("by address");
+
+        using var host = new Host(window.Launcher);
+        window.Desk.Pane!.Handle.Focus();
+        host.Frame();
+        host.Key(Goo.Key.U, KeyModifiers.Ctrl | KeyModifiers.Shift);
+        host.Press(Search);
+        host.Type("synchron");
+
+        // Said before the module is turned on, with the reason.
+        await Assert.That(host.Shows("Not ready yet")).IsTrue();
+        await Assert.That(host.Shows("No server can be connected")).IsTrue();
+        await Assert.That(window.Workspace.IsOn(SyncModule.Id)).IsFalse();
+    }
+
+    [Test]
     public async Task Search_finds_names_and_what_a_module_does()
     {
         using var window = new Window();

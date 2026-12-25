@@ -24,6 +24,13 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
     private Blob Item(string id, string name)
     {
         var words = new List<Blob> { Kit.Muted(BundledModule.About(id)) };
+        // Said before the module is turned on, so that nobody turns it on to find it empty.
+        var missing = desk.Workspace.Connections.Missing(id);
+        if (missing is not null)
+        {
+            words.Add(Kit.Muted(missing));
+        }
+
         if (desk.Workspace.ModuleProblem(id) is { } problem)
         {
             words.Add(new Text(problem) { Color = Look.Body, FontSize = Look.Size(12) });
@@ -42,11 +49,17 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
                     Density = Density.Compact,
                 })
                 {
-                    FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
+                    FlexShrink = 1, MinWidth = 0,
                 },
+                missing is null ? new Column() : new Row(new Text("Not ready yet") { Color = Look.Accent, FontSize = Look.Size(11), FontWeight = 600 })
+                {
+                    Padding = new Edges(2, 8), BorderRadius = 9, FlexShrink = 0,
+                    BorderWidth = new Edges(1), BorderColor = Look.Accent,
+                },
+                new Column { FlexGrow = 1 },
                 Kit.Picture(Icon.Help, $"Help on {name}", () => library.Explain(id)))
             {
-                AlignItems = AlignItems.Center, FlexShrink = 0,
+                Gap = 10, AlignItems = AlignItems.Center, FlexShrink = 0,
             },
             new Column([.. words]) { Gap = 8, Padding = new Edges(0, 40, 0, 56), FlexShrink = 0 })
         {

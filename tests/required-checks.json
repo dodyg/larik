@@ -396,6 +396,7 @@
     "Larik.Tests.U05.ModulesPageTests.The_side_panel_has_one_row_that_leads_to_the_page",
     "Larik.Tests.U05.ModulesPageTests.A_switch_turns_a_module_on_and_shows_its_settings",
     "Larik.Tests.U05.ModulesPageTests.Escape_the_key_and_the_other_pages_lead_away",
+    "Larik.Tests.U05.ModulesPageTests.A_module_with_nothing_to_connect_to_says_it_is_not_ready",
     "Larik.Tests.U05.ModulesPageTests.Search_finds_names_and_what_a_module_does",
     "Larik.Tests.U05.ModulesPageTests.What_modules_add_for_the_open_document_stays_beside_the_text",
     "Larik.Tests.U05.EmojiListTests.The_nearest_name_comes_first",
