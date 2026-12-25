@@ -121,3 +121,13 @@ Run: P04 24/24, of which six cases failed before the fix; U05 65/65, O11 44/44, 
 In a live window the synopsis was typed over several lines, clicked into above and below an edit, saved on leaving and kept apart for two scenes; the comment box and a board card were tried too. The reply box was not.
 
 Not met: the fault has not been reported to Goo.
+
+## Emoji names, 2026-12-25
+
+Asked for by the owner. A GitHub name such as `:smile:` is shown as its emoji in the preview, on Read and in Word. The editor, the stored text and exported Markdown keep the name. Code, escaped names, unknown names, times and smileys such as `:)` stay as written. A name is not counted as a word or spell-checked. Text already in a project that holds a known name now shows the emoji too; nothing stored changes, so the dialect version was left at `larik-md-1`.
+
+The names are those of Markdig 1.8.0 with 327 added or corrected from GitHub's gemoji 4.1.0 (MIT) in `EmojiNames.cs`. All 1,913 Unicode names that GitHub's API listed on this day gave the same emoji. GitHub's 23 own pictures, such as `:octocat:`, are not emoji and stay as written.
+
+Limits: a name directly after a letter or digit is not converted. Windows has no flag pictures, so country flags show as letters. The gemoji license has to travel with the binaries, like the others listed in `evidence/P07/licenses.md`.
+
+Run on ARM64: the 17 new cases, 11 of the first 16 failing before the change; D09, D10, O03, O04, P06, P07, R01, R03, R06, R07, R08 and U05 pass. Reader lines were drawn offscreen and looked at. Not run here: the live window, opening the file in Word, full checks, native publish, x64.
