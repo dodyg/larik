@@ -8,8 +8,14 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L17/*/*"`. 4 passed, 0 failed. FsCheck seeds are random and none failed.
 
+Window, added later the same day (uncommitted when written):
+
+- Research servers are connected by an https address, each tool is allowed by itself, and a lookup is shown before it runs.
+- It belongs to a module that is off by default.
+- Window tests for this task: 1, in `L16.AssistantWindowTests`, all passing. Only the form to connect was looked at.
+
 Limits and not done:
 
+- Nobody has used it with mouse and keyboard in a real window.
 - Tested with an in-process MCP server. No remote server was contacted, and the HTTP transport was not exercised.
-- Nothing is wired into the desktop app, so it is off by default.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

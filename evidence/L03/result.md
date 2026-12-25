@@ -9,10 +9,16 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L03/*/*"`. 9 passed, 0 failed. FsCheck seeds are random and none failed.
 
+Window, added later the same day (uncommitted when written):
+
+- A Synchronization panel: what would leave the device is shown before the first connection, then status, conflicts with both sides, and disconnecting. Text typed while it runs is not overwritten.
+- It belongs to a module that is off by default.
+- Window tests for this task: 3, in `L03.SyncWindowTests`, all passing. Only the panel without a server was looked at.
+
 Limits and not done:
 
+- Nobody has used it with mouse and keyboard in a real window.
 - The SharpFlare staging test was not run: no Worker, Durable Object or R2 adapter is built and nothing was deployed. The plan requires that before a remote release.
 - No browser editor, no HTTP transport, no authentication. The hub keeps its state in memory.
 - Review threads and project history are not synchronized. Edits to adjacent lines are treated as a conflict.
-- Nothing is wired into the desktop app, so it is off by default.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

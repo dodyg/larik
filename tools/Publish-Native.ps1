@@ -13,6 +13,10 @@ $exit = $LASTEXITCODE
 $log | Write-Host
 if ($exit -ne 0) { exit $exit }
 
+# Scripts run in a process of their own, which cannot be Native AOT. It ships as one file beside the app.
+dotnet publish src/Larik.Scripting.Worker/Larik.Scripting.Worker.csproj -c Release -r $Rid --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o (Join-Path $output 'scripts')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 $accepted = Get-Content -Raw -LiteralPath "$PSScriptRoot/accepted-ilc-warnings.json" | ConvertFrom-Json
 $unexpected = @(foreach ($line in ($log | Where-Object { $_ -match '\b(warning|error) [A-Z]+\d+' })) {
         $known = $accepted | Where-Object { $line.Contains("warning $($_.code): $($_.member)(") }

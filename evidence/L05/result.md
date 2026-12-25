@@ -8,8 +8,11 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L05/*/*"`. 3 passed, 0 failed. FsCheck seeds are random and none failed.
 
+Window, added later the same day (uncommitted when written):
+
+- No desktop window belongs to this task: a guest reads in a browser. Rounds with people, scope and due dates are in the Revise column, see [L06](../L06/result.md).
+
 Limits and not done:
 
 - No browser client for a guest. State is in memory and there is no authentication.
-- Nothing is wired into the desktop app, so it is off by default.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

@@ -229,3 +229,10 @@ public sealed class Classification(IChatClient client, string provider)
         }
     }
 }
+
+/// <summary>Tells a failed connection from other errors, so that the window needs to know no network types.</summary>
+public static class Unanswered
+{
+    public static bool Is(Exception error) =>
+        error is HttpRequestException or TimeoutException or OperationCanceledException or ModelContextProtocol.McpException;
+}

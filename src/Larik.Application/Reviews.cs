@@ -13,17 +13,43 @@ public sealed record Round(
     IReadOnlyList<Guid> Reviewers, int RequiredApprovals, DateTimeOffset? Due, bool Cancelled,
     IReadOnlyList<DecisionRecord> Decisions, ReviewChecklist? Checklist = null);
 
+/// <summary>Everything the rounds of one project know, to be kept between openings.</summary>
+public sealed record RoundBook(IReadOnlyList<Round> Rounds, IReadOnlyList<Notice> Notices, IReadOnlyList<Guid> Revoked);
+
 /// <summary>
 /// Review rounds, their decisions and the in-app notices they cause. Approval is advisory: nothing here
 /// stops an export.
 /// </summary>
-public sealed class ReviewRounds(TimeProvider time, Func<Guid, string?> currentText)
+public sealed class ReviewRounds
 {
+    private readonly TimeProvider time;
+    private readonly Func<Guid, string?> currentText;
     private static readonly TimeSpan Soon = TimeSpan.FromDays(2);
 
     private readonly Dictionary<Guid, Round> rounds = [];
     private readonly Dictionary<(Guid Event, Guid Recipient, NoticeKind Kind), Notice> notices = [];
     private readonly HashSet<Guid> revoked = [];
+
+    public ReviewRounds(TimeProvider time, Func<Guid, string?> currentText, RoundBook? kept = null)
+    {
+        (this.time, this.currentText) = (time, currentText);
+        foreach (var round in kept?.Rounds ?? [])
+        {
+            rounds.Add(round.Id, round);
+        }
+
+        foreach (var notice in kept?.Notices ?? [])
+        {
+            notices[(notice.EventId, notice.RecipientId, notice.Kind)] = notice;
+        }
+
+        revoked.UnionWith(kept?.Revoked ?? []);
+    }
+
+    public RoundBook Book => new([.. rounds.Values], [.. notices.Values], [.. revoked]);
+
+    /// <summary>In the order they were asked for.</summary>
+    public IReadOnlyList<Round> All => [.. rounds.Values];
 
     public Round this[Guid id] => rounds[id];
 
@@ -80,6 +106,24 @@ public sealed class ReviewRounds(TimeProvider time, Func<Guid, string?> currentT
             Decisions = [.. round.Decisions, new(operationId, reviewer, decision, reason, time.GetUtcNow())],
         };
         Notify(operationId, round.RequesterId, roundId, NoticeKind.Decided);
+        return true;
+    }
+
+    /// <summary>Ticks or unticks a check of the round's own checklist.</summary>
+    public bool Check(Guid roundId, int index, bool done, Guid actor) =>
+        Change(roundId, checklist => Core.Templates.Check(checklist, index, done, actor));
+
+    /// <summary>Moves the round to its next editorial stage once every check is ticked.</summary>
+    public bool Advance(Guid roundId) => Change(roundId, Core.Templates.Advance);
+
+    private bool Change(Guid roundId, Func<ReviewChecklist, ReviewChecklist?> change)
+    {
+        if (rounds[roundId] is not { Cancelled: false, Checklist: { } checklist } round || change(checklist) is not { } next)
+        {
+            return false;
+        }
+
+        rounds[roundId] = round with { Checklist = next };
         return true;
     }
 

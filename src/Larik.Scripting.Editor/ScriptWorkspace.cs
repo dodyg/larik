@@ -62,14 +62,17 @@ public enum TokenKind
 public sealed record Highlight(int Start, int Length, TokenKind Kind);
 
 /// <summary>One line of the console, with the place in the script it is about.</summary>
-public sealed record ConsoleLine(string Text, bool Error = false, int? Line = null);
+/// <param name="File">The script file it is about, where another than the open one may have run.</param>
+public sealed record ConsoleLine(string Text, bool Error = false, int? Line = null, string? File = null);
 
 public sealed record Permission(ScriptAccess Access, bool Requested, bool Granted);
 
 /// <summary>What the scripting workspace shows: the code, its colors and completions, a run, its console,
 /// the grants and the history. A window draws this; nothing here runs a script except <see cref="RunAsync"/>.</summary>
+/// <param name="back">Brings a finished run to the thread that draws this, or null to stay on any.</param>
 [SupportedOSPlatform("windows")]
-public sealed partial class ScriptWorkspace(ScriptHost host, Grants grants, Guid projectId)
+public sealed partial class ScriptWorkspace(
+    ScriptHost host, Grants grants, Guid projectId, Func<Task<RunResult>, Task<RunResult>>? back = null)
 {
     private const int ConsoleLines = 500;
     private readonly List<ConsoleLine> console = [];
@@ -86,6 +89,9 @@ public sealed partial class ScriptWorkspace(ScriptHost host, Grants grants, Guid
     public bool Running => run is not null;
 
     public IReadOnlyList<ConsoleLine> Console => console;
+
+    /// <summary>The tables of the last run.</summary>
+    public IReadOnlyList<ScriptTable> Tables { get; private set; } = [];
 
     public IReadOnlyList<RunRecord> History => host.History;
 
@@ -155,23 +161,40 @@ public sealed partial class ScriptWorkspace(ScriptHost host, Grants grants, Guid
         Stop();
         using var mine = new CancellationTokenSource();
         run = mine;
-        Proposal = null;
-        var result = await host.RunAsync(package, commandId, context, mine.Token);
+        (Proposal, Tables) = (null, []);
+        var running = host.RunAsync(package, commandId, context, mine.Token);
+        var result = await (back is null ? running : back(running));
         if (run != mine)
         {
             return;
         }
 
         run = null;
-        console.AddRange(result.Output.Select(text => new ConsoleLine(text)));
-        console.AddRange(result.Diagnostics.Select(d => new ConsoleLine(d.Message, Line: d.Line)));
+        Report(package, result);
+    }
+
+    /// <summary>Shows what a run gave, also of an event handler that ran by itself.</summary>
+    public void Report(ScriptPackage package, RunResult result)
+    {
+        console.AddRange(result.Output.Select(text => new ConsoleLine(text, File: package.FileName)));
+        console.AddRange(result.Diagnostics.Select(d => new ConsoleLine(d.Message, Line: d.Line, File: package.FileName)));
         if (result.Error is { } error)
         {
-            console.Add(new(error, true, result.Line));
+            console.Add(new(error, true, result.Line, package.FileName));
         }
 
         console.RemoveRange(0, Math.Max(0, console.Count - ConsoleLines));
-        Proposal = result.Proposal;
+        // A handler does not push aside what the writer is looking at.
+        Proposal ??= result.Proposal;
+        Tables = result.Tables.Count > 0 ? result.Tables : Tables;
+    }
+
+    public void Dismiss() => Proposal = null;
+
+    public void ClearConsole()
+    {
+        console.Clear();
+        Tables = [];
     }
 
     public void Stop() => run?.Cancel();

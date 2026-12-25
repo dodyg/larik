@@ -46,6 +46,20 @@ public sealed class Approvals(
     private readonly Dictionary<Guid, Authorization> issued = [];
     private readonly Dictionary<Guid, ApprovalResult> used = [];
 
+    /// <summary>Raised on the thread a proposal arrives on.</summary>
+    public event Action? Arrived;
+
+    public IReadOnlyList<EditProposal> Waiting
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. proposals.Values];
+            }
+        }
+    }
+
     public Guid Submit(string provider, IReadOnlyList<ProposedEdit> edits)
     {
         var proposal = new EditProposal(Guid.NewGuid(), provider, [.. edits]);
@@ -54,6 +68,7 @@ public sealed class Approvals(
             proposals.Add(proposal.Id, proposal);
         }
 
+        Arrived?.Invoke();
         return proposal.Id;
     }
 

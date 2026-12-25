@@ -44,6 +44,8 @@ internal sealed class WorkspaceWindow : Cell
     private ThemeView? looks;
     private Window? watched;
     private FormatBar? formats;
+    private ScriptsView? scripts;
+    private bool scripting;
 
     internal WorkspaceWindow(Launcher launcher, ThemeService? themes = null)
     {
@@ -65,10 +67,9 @@ internal sealed class WorkspaceWindow : Cell
             return 0;
         }
 
+        var device = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Larik", "projects");
         var services = new WorkspaceServices(
-            new GooDispatcher(), TimeProvider.System,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Larik", "projects"),
-            Guid.NewGuid(), Sounds: new WindowsSounds());
+            new GooDispatcher(), TimeProvider.System, device, DeviceActor.Read(device), Sounds: new WindowsSounds());
         var picker = new WindowPicker();
         var launcher = new Launcher(services, picker);
         if (directory is not null)
@@ -266,9 +267,26 @@ internal sealed class WorkspaceWindow : Cell
                 Split = () => { _ = Kit.Run(desk, revise!.SplitAsync); },
             };
             desk.Workspace.SaveStateChanged += Rebuild;
+            (scripts, scripting) = (null, false);
+            if (OperatingSystem.IsWindows())
+            {
+                scripts = new ScriptsView(desk)
+                {
+                    Show = () =>
+                    {
+                        board?.KeepAll();
+                        (boarding, outlining, continuous, scripting) = (false, false, false, true);
+                        Rebuild();
+                    },
+                };
+            }
         }
 
-        Blob center = continuous ? Reading(desk)
+        // Turned off while its page was open: back to the text.
+        scripting &= desk.Workspace.IsOn(ScriptsModule.Id);
+
+        Blob center = scripting && OperatingSystem.IsWindows() ? scripts!.View()
+            : continuous ? Reading(desk)
             : boarding ? Boarding()
             : outlining ? OutlineView.Build(desk.Workspace, desk.Refresh, choice, scene =>
             {
@@ -284,13 +302,13 @@ internal sealed class WorkspaceWindow : Cell
             }
             : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
         // Going over the cards is not opening them.
-        if (!boarding)
+        if (!boarding && !scripting)
         {
             navigator!.Observe();
         }
 
         // Always the same shape: a mounted editor cannot move to another parent.
-        var tabs = !continuous && !outlining && !boarding && header && navigator!.Tabs.Count > 1;
+        var tabs = !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
         center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
@@ -350,7 +368,7 @@ internal sealed class WorkspaceWindow : Cell
         if (command == "focusMode")
         {
             board?.KeepAll();
-            boarding = false;
+            (boarding, scripting) = (false, false);
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header, previewing));
             (splitting, beside, outlining, binding, header, previewing) =
                 (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header, next.Previewing);
@@ -429,21 +447,23 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !outlining && !boarding && desk.Left is not null;
+        var writing = !outlining && !boarding && !scripting && desk.Left is not null;
         return new Row(
             commands!.NameView(),
             new ToggleGroup(
                 [
                     new ToggleOption("write", "Write", null!, false), new ToggleOption("board", "Board", null!, false),
                     new ToggleOption("outline", "Outline", null!, false), new ToggleOption("read", "Read", null!, false),
+                    .. desk.Workspace.IsOn(ScriptsModule.Id) ? [new ToggleOption("scripts", "Scripts", null!, false)] : Array.Empty<ToggleOption>(),
                 ],
-                continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
+                scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
                 id =>
                 {
                     board!.KeepAll();
                     boarding = id == "board";
                     outlining = id == "outline";
                     continuous = id == "read";
+                    scripting = id == "scripts";
                     if (continuous)
                     {
                         reader!.Open();

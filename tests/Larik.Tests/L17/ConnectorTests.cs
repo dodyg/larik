@@ -10,7 +10,7 @@ namespace Larik.Tests.L17;
 
 public sealed class ResearchConnectorTests
 {
-    private sealed class Server : IResearchServer
+    internal sealed class Server : IResearchServer
     {
         public string Name => "library";
 

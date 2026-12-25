@@ -25,6 +25,8 @@ internal sealed class FakeCms : IRemoteCms, IRemoteWorkflow, IRemotePreview
 
     public bool Expired { get; set; }
 
+    public bool Offline { get; set; }
+
     public int Writes { get; private set; }
 
     public int Uploads { get; private set; }
@@ -38,6 +40,11 @@ internal sealed class FakeCms : IRemoteCms, IRemoteWorkflow, IRemotePreview
         if (Expired)
         {
             throw new UnauthorizedAccessException();
+        }
+
+        if (Offline)
+        {
+            throw new IOException("offline");
         }
     }
 

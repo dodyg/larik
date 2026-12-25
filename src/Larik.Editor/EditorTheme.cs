@@ -12,6 +12,9 @@ public sealed class EditorTheme
     private readonly Style strong;
     private readonly Style emphasis;
     private readonly Style code;
+    private readonly Style comment;
+    private readonly Style literal;
+    private readonly Style api;
 
     private EditorTheme(string name, int canvas, int body, int secondary, int accent, string codeFont = "IBM Plex Mono")
     {
@@ -24,6 +27,9 @@ public sealed class EditorTheme
         strong = new Style { FontWeight = 700 };
         emphasis = new Style { FontStyle = FontStyle.Italic };
         code = new Style { Color = Secondary, FontFamily = codeFont };
+        comment = new Style { Color = Secondary, FontStyle = FontStyle.Italic };
+        literal = new Style { Color = Secondary };
+        api = new Style { Color = Accent };
     }
 
     public static EditorTheme Create(
@@ -46,6 +52,10 @@ public sealed class EditorTheme
         StyleKind.Heading => heading,
         StyleKind.Strong => strong,
         StyleKind.Emphasis => emphasis,
+        StyleKind.Comment => comment,
+        StyleKind.Literal => literal,
+        StyleKind.Keyword => strong,
+        StyleKind.Api => api,
         _ => code,
     };
 

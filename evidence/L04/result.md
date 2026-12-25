@@ -14,11 +14,15 @@ Behind the bundled module "Review suggestions", off until turned on in Library, 
 
 `ReviewWindowTests` (5) with the earlier L04 tests: 10 passed. Related U01, U02, U03, U05, O08 and O11 tests passed. The solution builds with no warnings.
 
+Window, added later the same day (uncommitted when written):
+
+- Priority, owner, mentions, links and images of a thread can be set, and the dashboard shows the text a thread was made on.
+- It belongs to a module that is off by default.
+- Window tests for this task: 1, in `L06.RoundWindowTests`, all passing. The panel was drawn offscreen on synthetic data and looked at.
+
 Limits and not done:
 
+- Nobody has used it with mouse and keyboard in a real window.
 - New events: an older build stops replay at them.
-- Priority, owner, mentions, links and attached images have no controls in the window.
-- The dashboard opens the document at the passage as it is now. It cannot show the revision the thread was made on.
 - One person uses the window, so "answered" stays empty until there are other authors.
-- The window has not been looked at on screen, and no native publish was run after the controls were added.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

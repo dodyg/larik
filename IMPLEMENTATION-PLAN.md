@@ -198,22 +198,22 @@ A box is checked when the whole row is built, its tests pass in the full checks 
 | R09 | Keyboard-only right-to-left use, screen reader, IME and 200% reflow. |
 | R11 | Signing key and certificate, a clean machine, real sleep and shutdown. |
 | R12 | Everything above, the fixtures, soak, timings and both clean targets. |
-| L01 | No window for grants, grants not kept, worker not Native AOT, full checks not run. |
-| L02 | No window for the workspace or the query tables. |
-| L03 | No SharpFlare Worker or staging deployment, no browser editor or HTTP transport. |
-| L04 | Suggestions and the dashboard are in the window behind an off-by-default module; not looked at on screen; no controls for priority, owner, mentions, links or images; the dashboard cannot show an earlier revision. |
-| L05 | No guest browser client, no persistence or authentication. |
-| L06 | No persistence or window. |
-| L07 | No persistence or window. |
-| L08 | No real desk, persistence or window. |
-| L09 | No HTTP endpoints, API tokens or persistence. |
+| L01 | Worker not Native AOT (it ships as one file beside the app), page not used by a person, full checks not run. |
+| L02 | Page not used by a person, full checks not run. |
+| L03 | No SharpFlare Worker or staging deployment, no browser editor or HTTP transport, so the panel has no server to connect to. |
+| L04 | Controls not used by a person, full checks not run. |
+| L05 | No guest browser client, no authentication. |
+| L06 | Other people's decisions are written down by the writer; not used by a person; full checks not run. |
+| L07 | Not used by a person, full checks not run. |
+| L08 | No real desk. The inbox is not persisted and needs an open project. |
+| L09 | No HTTP endpoints or API tokens. The queue is not persisted. |
 | L10 | No adapter for a real CMS. |
-| L11 | No rendered preview. |
-| L12 | No window. |
-| L13 | No schema discovery from a real site, no field editors. |
+| L11 | The preview is shown as text, not rendered. |
+| L12 | No real site; confirmations are held in memory. |
+| L13 | No schema discovery from a real site. |
 | L14 | No real library or CMS. |
-| L15 | No window for the diff; independent review of the origin guard. |
-| L16 | No model provider or window. |
+| L15 | Independent review of the origin guard; diff not used by a person. |
+| L16 | No model provider. |
 | L17 | No remote MCP server contacted. |
 
 ## Handoff
@@ -285,3 +285,4 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-25 • U05 • [evidence](evidence/U05/result.md) • stays signed off. Fixed the caret and clicks landing in the wrong place after typing, a fault in Goo 0.34.2 that the editor now works around. The synopsis and comment boxes too. P04 24/24, U05 65/65 and related tests pass. Outstanding: a report to Goo.
 - 2026-12-25 • Owner instruction: implement L01 to L17 with R12 open. No gate is weakened and no box is checked; nothing is wired into the desktop app.
 - 2026-12-25 • L01–L17 • [evidence](evidence/L01/result.md) and the folders beside it • not signed off. 65 L tests and the related existing tests pass on ARM64, the ARM64 native publish keeps the 50 accepted diagnostics and `probe-all` gives the pinned digest. Outstanding: full checks, CI, x64, SharpFlare staging, windows and real remote services, per task above. Next: the owner chooses what to wire into the app.
+- 2026-12-25 • L01–L17 • [evidence](evidence/L01/result.md) and the folders beside it • not signed off. Every panel that belongs in the desktop app is in the window, each behind a module that is off by default. L, U, O11 and P04 tests 257/257 on ARM64, 30 of them new; the native publish keeps the 50 accepted diagnostics and `probe-all` gives the pinned digest. Found and fixed: a downloaded document could open empty before its text was saved. Outstanding: real services to connect to, a person using the panels, full checks, CI, x64. Next: the owner chooses the first real service.

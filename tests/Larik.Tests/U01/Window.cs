@@ -28,17 +28,28 @@ internal sealed class Window : IDisposable
     /// <summary>Makes every write fail, as a full disk would.</summary>
     public bool DiskFull { get; set; }
 
-    public Window(TimeProvider? time = null, ISoundPlayer? sounds = null)
+    /// <summary>Makes every write take this long, as a slow disk would.</summary>
+    public TimeSpan DiskDelay { get; set; }
+
+    public Window(TimeProvider? time = null, ISoundPlayer? sounds = null, Connections? connections = null)
     {
         Services = new(
             new O06.OutlineTests.Immediate(), time ?? TimeProvider.System, Path.Combine(Root, "device"), Guid.NewGuid(),
             point =>
             {
+                if (DiskDelay > TimeSpan.Zero)
+                {
+                    Thread.Sleep(DiskDelay);
+                }
+
                 if (DiskFull)
                 {
                     throw new IOException("There is not enough space on the disk.");
                 }
-            }, Sounds: sounds);
+            }, Sounds: sounds)
+        {
+            Connections = connections ?? new(),
+        };
         Launcher = new(Services, Choices);
         Choices.Answers.Enqueue(Root);
         Launcher.Name = "Book";

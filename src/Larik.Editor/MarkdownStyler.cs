@@ -6,6 +6,12 @@ public enum StyleKind
     Strong,
     Emphasis,
     Code,
+
+    /// <summary>The kinds below are of script code, never of a manuscript.</summary>
+    Comment,
+    Literal,
+    Keyword,
+    Api,
 }
 
 /// <summary>A half-open UTF-16 range of the source. Styling never changes the text.</summary>

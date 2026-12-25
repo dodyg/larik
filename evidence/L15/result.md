@@ -9,9 +9,14 @@ Built:
 
 Run: `dotnet run --project tests/Larik.Tests/Larik.Tests.csproj -c Release -- --treenode-filter "/*/Larik.Tests.L15/*/*"`. 3 passed, 0 failed. FsCheck seeds are random and none failed.
 
+Window, added later the same day (uncommitted when written):
+
+- Suggested changes in the assistant panel: each edit is chosen by itself and seen before and after. Typing after the look refuses the approval.
+- It belongs to a module that is off by default.
+- Window tests for this task: 2, in `L16.AssistantWindowTests`, all passing. Only the empty panel was looked at.
+
 Limits and not done:
 
+- Nobody has used it with mouse and keyboard in a real window.
 - The guard depends on every adapter entering `Origin.Ai` for model work, as `Larik.AI` does. Code that captured its context before the flow began (a long-running consumer) does not carry it.
-- No window shows the diff.
-- Nothing is wired into the desktop app, so it is off by default.
 - Full checks, proofs, CI and x64 not run. Prerequisite R12 is open; the owner asked for this task anyway.

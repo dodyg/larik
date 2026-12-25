@@ -109,6 +109,9 @@ public sealed class SyncClient
 
     public IReadOnlyList<SyncConflict> Conflicts => state.Conflicts;
 
+    /// <summary>Whether it was connected when it was last used. Each start needs the connection given again.</summary>
+    public bool WasConnected => state.Connected;
+
     /// <summary>Said before editing where local saves are not durable.</summary>
     public string? Warning => storage.Durable ? null : "This browser may discard local work. Saving here is not permanent.";
 
@@ -188,13 +191,29 @@ public sealed class SyncClient
         }
     }
 
-    /// <summary>Settles a conflict with the text the writer chose or wrote. It is sent as a new change.</summary>
-    public void Resolve(Guid itemId, LocalItem chosen)
+    /// <summary>
+    /// Settles a conflict with the text the writer chose or wrote, which is sent as a new change. Null
+    /// means that the item is gone.
+    /// </summary>
+    public void Resolve(Guid itemId, LocalItem? chosen)
     {
         var conflict = state.Conflicts.Single(c => c.ItemId == itemId);
-        var items = replica.Read().Where(i => i.Id != itemId).ToList();
-        var at = items.FindLastIndex(i => i.ParentId == chosen.ParentId);
-        items.Insert(at + 1, chosen);
+        var items = replica.Read().ToList();
+        var here = items.FindIndex(i => i.Id == itemId);
+        if (chosen is not null && here >= 0 && items[here].ParentId == chosen.ParentId)
+        {
+            // It stays where it is among its siblings.
+            items[here] = chosen;
+        }
+        else
+        {
+            items.RemoveAll(i => i.Id == itemId);
+            if (chosen is not null)
+            {
+                items.Insert(items.FindLastIndex(i => i.ParentId == chosen.ParentId) + 1, chosen);
+            }
+        }
+
         replica.Apply(items);
         Save(state with
         {
