@@ -17,19 +17,19 @@ public sealed class OutlinerTests
         public void Update(AccessibilityTree tree) => Tree = tree;
     }
 
-    private sealed class Host : EmbeddedWindowHost
+    internal sealed class Host : EmbeddedWindowHost
     {
         private readonly Reader reader = new();
         private readonly Window window;
 
-        public Host(Window window)
+        public Host(Window window, int height = 800)
         {
             this.window = window;
             AccessibilityAdapter = reader;
             var shell = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) };
             _ = shell.Attach(this);
             window.Launcher.Window = shell;
-            Resize(1200, 800, 1200, 800);
+            Resize(1200, height, 1200, height);
             SetFocused(true);
             Frame();
         }

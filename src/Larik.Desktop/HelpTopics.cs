@@ -267,7 +267,7 @@ internal static class HelpTopics
             The image is copied into the project. An image that a document or a draft uses cannot be removed.
             """);
         yield return new("Library", "Sources and citations", """
-            Open **Library**, Sources. Add a source by hand, or import a CSL-JSON file, which most reference managers can write.
+            Open **Library**, Sources. Add a source by hand, or import a CSL-JSON file, which most reference managers can write. By hand you give the type, the authors one to a line as Family, Given, and where it appeared, with volume, pages and DOI.
 
             Press **Cite** to put a citation at the cursor. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one.
 

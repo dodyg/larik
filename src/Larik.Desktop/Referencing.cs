@@ -1,4 +1,5 @@
 using Goo;
+using Goo.Widgets;
 using Larik.Contracts;
 using Larik.Publishing;
 
@@ -85,14 +86,26 @@ internal sealed partial class Workspace
 internal sealed class ReferenceView(Desk desk)
 {
     private Guid? editing;
-    private SourceFields fields = new("", "", "", "", "");
+    private SourceFields fields = Empty;
+
+    /// <summary>Each form opened has boxes of its own, so that none shows what another held.</summary>
+    private int forms;
+
+    private static SourceFields Empty => new("", "article-journal", "", "", "", "", "", "", "");
+
+    private static readonly (string Value, string Title)[] Types =
+    [
+        ("article-journal", "Journal article"), ("book", "Book"), ("chapter", "Book chapter"),
+        ("paper-conference", "Conference paper"), ("thesis", "Thesis"), ("report", "Report"), ("webpage", "Web page"),
+    ];
 
     public string Locator { get; set; } = "";
 
     public void Edit(BibliographySource? source)
     {
         editing = source?.SourceId ?? Guid.Empty;
-        fields = source is null ? new("", "", "", "", "") : References.Describe(source.Csl);
+        fields = source is null ? Empty : References.Describe(source.Csl);
+        forms++;
         desk.Say(desk.Message);
     }
 
@@ -166,10 +179,24 @@ internal sealed class ReferenceView(Desk desk)
         if (editing is { } id)
         {
             items.Add(Kit.Field(fields.Key, value => fields = fields with { Key = value }, "Key", "smith2020"));
+            // A type from an imported file that is not listed stays choosable.
+            var types = Types.Any(t => t.Value == fields.Type) ? Types : [.. Types, (fields.Type, fields.Type)];
+            items.Add(Kit.Choose("Type", types, fields.Type, value =>
+            {
+                fields = fields with { Type = value };
+                desk.Say(desk.Message);
+            }));
             items.Add(Kit.Field(fields.Title, value => fields = fields with { Title = value }, "Title", ""));
-            items.Add(Kit.Field(fields.Family, value => fields = fields with { Family = value }, "Family name", ""));
-            items.Add(Kit.Field(fields.Given, value => fields = fields with { Given = value }, "Given name", ""));
+            items.Add(Kit.Area(new TextArea(fields.Authors, value => fields = fields with { Authors = value }, "Family, Given")
+            {
+                Key = $"authors {forms}", Label = "Authors", MinimumRows = 2, MaximumRows = 8,
+            }));
+            items.Add(Kit.Muted("One to a line, as Family, Given."));
             items.Add(Kit.Field(fields.Year, value => fields = fields with { Year = value }, "Year", ""));
+            items.Add(Kit.Field(fields.Journal, value => fields = fields with { Journal = value }, "Journal or book title", ""));
+            items.Add(Kit.Field(fields.Volume, value => fields = fields with { Volume = value }, "Volume", ""));
+            items.Add(Kit.Field(fields.Pages, value => fields = fields with { Pages = value }, "Pages", "101-118"));
+            items.Add(Kit.Field(fields.Doi, value => fields = fields with { Doi = value }, "DOI", "10.1000/xyz"));
             var buttons = new List<Blob>
             {
                 Kit.Press(desk, "Save source", () => SaveAsync(fields), Goo.Widgets.ButtonVariant.Primary),
@@ -201,8 +228,10 @@ internal sealed class ReferenceView(Desk desk)
         foreach (var source in sources.Take(100))
         {
             var about = References.Describe(source.Csl);
+            var authors = about.Authors.Split('\n');
+            var by = authors[0].Split(',')[0] + (authors.Length > 1 ? " et al." : "");
             items.Add(Kit.Setting(
-                $"{about.Family} {about.Year} {about.Title}".Trim() is { Length: > 0 } words ? words : source.Key,
+                $"{by} {about.Year} {about.Title}".Trim() is { Length: > 0 } words ? words : source.Key,
                 Kit.Press(desk, "Cite", () => Cite(source.Key)),
                 Kit.Press(desk, "Edit", () => Edit(source), Goo.Widgets.ButtonVariant.Ghost)));
         }

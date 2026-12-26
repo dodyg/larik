@@ -52,7 +52,7 @@ public sealed class ReferenceTests
         await Chapter(window, "one", "First [@smith2020, p. 4].\n\nSecond [@smith2020].\n");
         await window.ReopenAsync();
         var source = window.Workspace.Sources.Single(s => s.Key == "smith2020");
-        var fields = References.Describe(source.Csl) with { Family = "Smythe" };
+        var fields = References.Describe(source.Csl) with { Authors = "Smythe, Ana" };
 
         await window.Workspace.SaveSourcesAsync([source with { Csl = References.With(source.Csl, fields)! }]);
         var text = await Export(window);
@@ -61,6 +61,78 @@ public sealed class ReferenceTests
         await Assert.That(text).DoesNotContain("Smith");
         await Assert.That(window.Workspace.SourcesJson()).Contains("x-shelf");
         await Assert.That(window.Workspace.Sources.Count).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task A_journal_article_holds_several_authors_where_it_appeared_and_its_doi()
+    {
+        using var window = await WithSources();
+        var csl = References.With(null, new("lee2021", "article-journal", "Tides", "Lee, Sam\nDiaz, Mar\nWorld Health Organization",
+            "2021", "Sea Studies", "12", "101-118", "https://doi.org/10.1000/tide"))!;
+        await window.Workspace.SaveSourcesAsync([new BibliographySource(Guid.NewGuid(), "lee2021", csl)]);
+        await Chapter(window, "one", "Claim [@lee2021].\n");
+
+        var text = await Export(window);
+
+        await Assert.That(text).Contains("Lee, Sam").And.Contains("Mar Diaz").And.Contains("World Health Organization")
+            .And.Contains("*Sea Studies* 12").And.Contains("101\u201318").And.Contains("https://doi.org/10.1000/tide")
+            .And.DoesNotContain("doi.org/https");
+        var fields = References.Describe(csl);
+        await Assert.That(fields.Authors).IsEqualTo("Lee, Sam\nDiaz, Mar\nWorld Health Organization");
+        await Assert.That(fields.Doi).IsEqualTo("10.1000/tide");
+    }
+
+    [Test]
+    public async Task Changing_one_author_keeps_what_the_others_held_and_what_the_form_does_not_show()
+    {
+        const string csl = """
+            {"id":"a","type":"dataset","title":"T","volume":3,"x-shelf":"B4","author":[
+              {"family":"Gogh","given":"Vincent","non-dropping-particle":"van"},
+              {"family":"King","given":"Martin","suffix":"Jr."},{"literal":"Acme, Inc."}]}
+            """;
+        var fields = References.Describe(csl);
+        await Assert.That(fields.Authors).IsEqualTo("van Gogh, Vincent\nKing, Martin\nAcme, Inc.");
+
+        var same = References.With(csl, fields)!;
+        var changed = References.With(csl, fields with { Authors = fields.Authors + "\r\nNew, Ann\n\n", Volume = "" })!;
+
+        await Assert.That(same).Contains("non-dropping-particle").And.Contains("\"volume\":3").And.Contains("\"type\":\"dataset\"");
+        await Assert.That(changed).Contains("non-dropping-particle").And.Contains("Jr.").And.Contains("\"literal\":\"Acme, Inc.\"")
+            .And.Contains("\"family\":\"New\",\"given\":\"Ann\"").And.Contains("x-shelf").And.DoesNotContain("volume");
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task A_source_is_filled_in_by_hand_in_the_side_panel()
+    {
+        using var window = new Window();
+        using var host = new U05.OutlinerTests.Host(window, height: 1600);
+        host.Press("Library");
+        host.Press("Sources");
+        host.Press("New source");
+
+        void Fill(string box, string text)
+        {
+            host.Press(box);
+            host.Type(text);
+        }
+
+        Fill("Key", "lee2021");
+        Fill("Title", "Tides");
+        Fill("Authors", "Lee, Sam");
+        host.Key(Goo.Key.Enter);
+        host.Type("Diaz, Mar");
+        Fill("Year", "2021");
+        Fill("Journal or book title", "Sea Studies");
+        Fill("Volume", "12");
+        Fill("Pages", "101-118");
+        Fill("DOI", "10.1000/tide");
+        host.Press("Save source");
+        await O11.Eventually.IsAsync(() => $"{window.Workspace.Sources.Count}", "1");
+
+        var saved = References.Describe(window.Workspace.Sources.Single().Csl);
+        await Assert.That(saved).IsEqualTo(new SourceFields(
+            "lee2021", "article-journal", "Tides", "Lee, Sam\nDiaz, Mar", "2021", "Sea Studies", "12", "101-118", "10.1000/tide"));
     }
 
     [Test]
