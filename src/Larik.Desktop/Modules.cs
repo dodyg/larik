@@ -10,12 +10,12 @@ namespace Larik.Desktop;
 /// <summary>A module that only adds to the host; each bundled one is off until it is turned on.</summary>
 /// <param name="help">What it does and how to use it, in Markdown, for the help under its name.</param>
 internal abstract class BundledModule(
-    string id, string help, bool readsProject = false, ModuleScope scope = ModuleScope.Project) : ILarikPlugin
+    string id, string help, bool readsProject = false, ModuleScope scope = ModuleScope.Project, bool readsSource = false) : ILarikPlugin
 {
     public PluginDescriptor Descriptor { get; } =
         new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject)
         {
-            Help = [new(NameOf(id), help)], Scope = scope,
+            Help = [new(NameOf(id), help)], Scope = scope, ReadsSource = readsSource,
         };
 
     public ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
@@ -73,6 +73,9 @@ internal abstract class BundledModule(
         SyncModule.Id => "Keeps this project the same as a copy on a server.",
         _ => "",
     };
+
+    /// <summary>The bundled module that draws the fenced blocks of a language, or null.</summary>
+    public static string? DrawerOf(string language) => language == "mermaid" ? MermaidModule.Id : null;
 
     /// <summary>The help of every bundled module, whether it is on or not.</summary>
     public static IReadOnlyList<(string ModuleId, HelpTopic Topic)> Topics => field ??=
@@ -140,7 +143,7 @@ internal sealed class MermaidModule() : BundledModule(Id, Help)
 
         With the module on, the diagram takes the place of the code in the preview and on the Read page. It is also shown in **Library**, Diagrams, together with any mistake and its line, and a Word export has the picture. A Markdown export keeps the block.
 
-        With the module off, the block is shown and exported as code.
+        With the module off, the block is shown as code, and a Word export asks before it writes diagrams as code.
         """";
 
     protected override void Register(IPluginContext context) =>
@@ -167,10 +170,9 @@ internal sealed class ChecklistViewModule() : BundledModule(Id, Help)
 
     protected override void Register(IPluginContext context) => context.AddView(new(Id, "Checklist", List));
 
-    private static string List(string source)
+    private static string List(string text)
     {
-        // As the text is read: private fields are left out, and an example in a block of code is not a task.
-        var text = LarikMarkdown.Analyze(source).PublicSource;
+        // As the text is read: an example in a block of code is not a task.
         var tasks = LarikMarkdown.Parse(text).Descendants<TaskList>().ToList();
         if (tasks.Count == 0)
         {

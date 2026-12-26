@@ -125,6 +125,7 @@ type Engine private () =
               AssetFolders = Map.empty
               Sources = Map.empty
               Spelling = None
+              ModuleData = Map.empty
               Named = Map.empty
               Done = []
               Undone = []
@@ -381,6 +382,12 @@ type Engine private () =
         | Some settings -> settings
         | None -> SpellingSettings("en-US", [||])
 
+    /// What a module keeps under a key, or null.
+    static member ModuleData(state: ProjectState, moduleId: string, scope: string, ownerId: Guid, key: string) : ModuleData =
+        match state.Shared.ModuleData.TryFind((moduleId, scope, ownerId, key)) with
+        | Some data -> data
+        | None -> Unchecked.defaultof<ModuleData>
+
     static member AssetFolders(state: ProjectState) : System.Collections.Generic.IReadOnlyList<AssetFolder> =
         Array.ofSeq state.Shared.AssetFolders.Values
 
@@ -493,6 +500,18 @@ type Engine private () =
               ExpectedVersion = command.ExpectedVersion }
 
         decision (Decisions.decideSpelling state.Shared header role command)
+
+    static member Decide(state: ProjectState, command: StoreModuleDataCommand, role: ActorRole) =
+        let header: Decisions.Header =
+            { Schema = command.SchemaVersion
+              ProjectId = command.ProjectId
+              OperationId = command.OperationId
+              ActorId = command.ActorId
+              ReplicaId = command.ReplicaId
+              Timestamp = command.Timestamp
+              ExpectedVersion = command.ExpectedVersion }
+
+        decision (Decisions.decideModuleData state.Shared header role command)
 
     static member Decide(state: ProjectState, command: ImportCommand, role: ActorRole) =
         let header: Decisions.Header =
@@ -687,7 +706,8 @@ type Engine private () =
             (if shared.AssetFolders.IsEmpty then null else Array.ofSeq shared.AssetFolders.Values),
             (if shared.Named.IsEmpty then null else Array.ofSeq shared.Named.Values),
             (if shared.Sources.IsEmpty then null else Array.ofSeq shared.Sources.Values),
-            Option.toObj shared.Spelling
+            Option.toObj shared.Spelling,
+            (if shared.ModuleData.IsEmpty then null else Array.ofSeq shared.ModuleData.Values)
         )
 
     /// The state a checkpoint holds. The caller has verified the checkpoint's digest.
@@ -737,6 +757,10 @@ type Engine private () =
                 | null -> Map.empty
                 | sources -> Map.ofSeq [ for source in sources -> source.SourceId, source ]
               Spelling = Option.ofObj checkpoint.Spelling
+              ModuleData =
+                match checkpoint.ModuleData with
+                | null -> Map.empty
+                | values -> Map.ofSeq [ for data in values -> Library.moduleKey data, data ]
               Named =
                 match checkpoint.NamedRevisions with
                 | null -> Map.empty

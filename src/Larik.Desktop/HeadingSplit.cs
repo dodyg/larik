@@ -6,7 +6,7 @@ using Markdig.Syntax.Inlines;
 namespace Larik.Desktop;
 
 /// <summary>Proposes a chapter for every level one heading and a scene for every level two heading.</summary>
-internal sealed class HeadingSplitModule() : BundledModule(Id, Help)
+internal sealed class HeadingSplitModule() : BundledModule(Id, Help, readsSource: true)
 {
     public const string Id = "dev.larik.heading-split";
 

@@ -645,7 +645,21 @@
     "Larik.Tests.O12.WritingDaysTests.A_damaged_file_is_set_aside_and_a_newer_one_left_alone",
     "Larik.Tests.O12.WritingDaysTests.Erasing_removes_every_record_and_counting_starts_again",
     "Larik.Tests.O12.WritingDaysTests.Days_bands_and_totals_are_counted_from_the_records",
-    "Larik.Tests.O12.WritingDaysTests.The_page_shows_the_totals_and_erases_after_asking"
+    "Larik.Tests.O12.WritingDaysTests.The_page_shows_the_totals_and_erases_after_asking",
+    "Larik.Tests.O11.ModuleGapTests.A_view_is_given_the_text_without_its_private_lines",
+    "Larik.Tests.O11.ModuleGapTests.Private_text_has_to_be_declared_and_does_not_go_with_exporting_or_every_project",
+    "Larik.Tests.O11.ModuleGapTests.An_import_is_one_step_that_undo_takes_back",
+    "Larik.Tests.O11.ModuleGapTests.An_import_that_cannot_be_saved_leaves_nothing_behind",
+    "Larik.Tests.O11.ModuleGapTests.A_listener_that_does_not_come_back_turns_its_module_off",
+    "Larik.Tests.O11.ModuleGapTests.Files_have_a_longer_limit_than_what_is_shown",
+    "Larik.Tests.O11.ModuleGapTests.Two_windows_that_change_module_settings_at_once_lose_nothing",
+    "Larik.Tests.O11.ModuleGapTests.Word_does_not_turn_diagrams_into_code_without_asking",
+    "Larik.Tests.O11.ModuleDataTests.It_is_replayed_from_the_log_and_from_a_checkpoint_and_the_same_value_writes_nothing",
+    "Larik.Tests.O11.ModuleDataTests.A_lower_schema_does_not_write_over_a_higher_one_and_bad_values_are_refused",
+    "Larik.Tests.O11.ModuleDataTests.It_goes_through_Trash_and_back_and_is_gone_for_good_with_its_document",
+    "Larik.Tests.O11.ModuleDataTests.Data_kept_by_an_earlier_version_is_read_guarded_and_moves_into_the_log",
+    "Larik.Tests.O11.ModuleDataTests.A_draft_keeps_the_data_of_its_document_and_brings_it_back",
+    "Larik.Tests.O11.ModuleDataTests.A_module_writes_from_its_own_thread_while_the_window_thread_makes_the_change"
   ],
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",

@@ -133,7 +133,7 @@ public sealed class WordTests
     {
         var (window, path, left) = await Book();
         using var opened = window;
-        await window.Workspace.ExportWordAsync(path, left, false);
+        await window.Workspace.ExportWordAsync(path, left, false, diagramsAsCode: true);
         var markdown = System.IO.Path.Combine(window.Root, "book.md");
         await window.Workspace.ExportMarkdownAsync(markdown, left, false);
 
@@ -141,7 +141,7 @@ public sealed class WordTests
         await Assert.That(text).DoesNotContain("MARKER-");
         await Assert.That(await File.ReadAllTextAsync(markdown)).DoesNotContain("MARKER-");
 
-        var again = await window.Workspace.ExportWordAsync(path, left, false);
+        var again = await window.Workspace.ExportWordAsync(path, left, false, diagramsAsCode: true);
         await Assert.That(again.Outcome).IsEqualTo(ExportOutcome.ConfirmReplace);
     }
 

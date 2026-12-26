@@ -90,3 +90,21 @@ Tests of the off state of the seven switch-only modules found that turning one o
 Run: full tests 883 of 883 and the gated checks with 628 registered tests and 3 proofs, managed Release build on ARM64. Commits `ad3cf94` and `c3e520d`. Native publish, x64, CI and a live window: not run.
 
 Not met or not verified: a submission already on its way from a desk or website is not cancelled and this is not tested; another window picks up a change only when its project or Modules page opens; no module yet records anything. The check it has to make before each write was added the same day (`Workspace.MayRecord`), with two tests and no caller.
+
+## Gaps found in a review of the module architecture
+
+2026-12-26, at the owner's request. Closed:
+
+- **Private text.** A view was given the whole Markdown of a document, private fields included. It now gets the public text, and nothing when a private line cannot be told apart. Buttons and proposers still need the whole text; their module has to declare it (`ReadsSource`), and one that does cannot export or be for every project. Splitting at headings, GitHub Markdown and Table of contents declare it. The Checklist view is no longer shown for a document with a malformed `:::` block; it names the line.
+- **Import.** All documents are added as one step of undo, or none.
+- **Listeners.** One that does not come back within the time limit turns its module off.
+- **Files.** Import and export have 5 minutes instead of 10 s.
+- **Module data.** Each write is an operation in the log (`moduleDataStored`), so it is replayed and checkpointed. A draft keeps the data of its document and brings it back. A lower schema version is refused. It is not an undo step. Review rounds are kept this way too.
+- **Word.** With the Mermaid module off or in safe mode, an export with a diagram asks before it writes the diagram as code.
+- **modules.json.** Two windows that change it at once wait for each other.
+
+Data that an earlier build kept in the `extension_state` table is read from there until it is next written. A project in which a module has written data with this build, such as a review round, cannot be opened by an earlier build.
+
+Run: 916 tests in the D, O, L, P, R and U groups and the 3 proofs, managed Release build on ARM64. 14 new tests; of the 6 that also build against the code before, 5 fail there, and the one for a full disk passes there too. The Writing days page test failed whenever the O group ran by itself, on `main` as well: it opens a window and was not marked to run alone. It is now.
+
+Not met or not verified: a stuck listener keeps its thread, as any stuck module does; an earlier build writes `modules.json` without the lock; module data is not synchronized to other computers. Native publish, x64, CI and a live window: not run.

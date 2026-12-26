@@ -30,6 +30,13 @@ public sealed record PluginDescriptor(
     /// </summary>
     public IReadOnlyList<HelpTopic> Help { get; init; } = [];
 
+    /// <summary>
+    /// Whether it works on the whole text of a document, private lines included, as a button or a proposer
+    /// does. A proposer is told the titles of all items too. Such a module cannot export either, and cannot
+    /// be for every project. One that reads the project may do this without saying so here.
+    /// </summary>
+    public bool ReadsSource { get; init; }
+
     /// <summary>It stands here so that it can be said before the module is turned on.</summary>
     public ModuleScope Scope { get; init; } = ModuleScope.Project;
 }
@@ -67,7 +74,10 @@ public static class PluginEvents
 /// <summary>A status value for the document in front. It is given its word count, not its text.</summary>
 public sealed record StatusContribution(string Id, Func<int, string> Text);
 
-/// <summary>Another way to look at a document. The source stays what is edited and saved.</summary>
+/// <summary>
+/// Another way to look at a document. It is given the text without its private lines, and is not asked
+/// when these cannot be told apart. The source stays what is edited and saved.
+/// </summary>
 public sealed record ViewContribution(string Id, string Title, Func<string, string> Render);
 
 /// <summary>The picture of a fenced block, or why there is none.</summary>
@@ -85,7 +95,8 @@ public sealed record TextEdit(int Start, int Length, string Inserted, int Select
 
 /// <summary>
 /// A button above the Markdown editor. It is given the text of the document and what is selected, and
-/// answers with one change, which the host makes as an edit of the writer's own.
+/// answers with one change, which the host makes as an edit of the writer's own. Its module has to say
+/// that it <see cref="PluginDescriptor.ReadsSource"/>.
 /// </summary>
 /// <param name="Icon">The path of an SVG picture drawn with lines in a square of 24.</param>
 /// <param name="Menu">Tools of a module with the same name here share one button, which lists them.</param>
@@ -159,7 +170,8 @@ public sealed record Proposal(string Title, IReadOnlyList<ProposalStep> Changes,
 
 /// <summary>
 /// Proposes changes to the project. The host shows what they come to, makes all of them or none when
-/// the writer accepts, and undoes them as one step.
+/// the writer accepts, and undoes them as one step. Its module has to say that it
+/// <see cref="PluginDescriptor.ReadsSource"/>.
 /// </summary>
 public sealed record ProposerContribution(
     string Id, string Title, Func<ProposalRequest, Proposal> Propose, string? Shortcut = null);
