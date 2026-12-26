@@ -89,6 +89,10 @@ internal static class HelpTopics
             | `[words](address)` | A link |
             | `:smile:` | An emoji, by its GitHub name |
             | `text[^1]` and `[^1]: note` | A footnote |
+            | `*[HTML]: Hyper Text Markup Language` | An abbreviation: `HTML` is underlined, and pressing it says what it stands for |
+            | `""Title""` | The title of a cited work, in italics |
+            | `^^^` above and below, words after the closing `^^^` | A figure with a caption |
+            | `^^ words` | A footer: small text at that place, not at the foot of each page |
 
             ## Emoji
 

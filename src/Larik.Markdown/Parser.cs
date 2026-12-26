@@ -17,6 +17,14 @@ public static partial class LarikMarkdown
 
     public static MarkdownDocument Parse(string source) => Markdig.Markdown.Parse(source, Pipeline);
 
+    /// <summary>The words of a heading or a label, without its marks.</summary>
+    public static string Letters(ContainerInline inlines) => string.Concat(inlines.Descendants().Select(inline => inline switch
+    {
+        LiteralInline literal => literal.Content.ToString(),
+        Markdig.Extensions.Abbreviations.AbbreviationInline abbreviation => abbreviation.Abbreviation.Label,
+        _ => "",
+    }));
+
     /// <summary>Reads stored bytes. Text that is not UTF-8 publishes nothing.</summary>
     public static MarkdownAnalysis Analyze(ReadOnlySpan<byte> utf8)
     {
@@ -91,7 +99,11 @@ public static partial class LarikMarkdown
             .UsePreciseSourceLocation()
             .UsePipeTables()
             .UseTaskLists()
+            .UseAbbreviations()
+            .UseCitations()
             .UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)
+            .UseFigures()
+            .UseFooters()
             .UseFootnotes()
             .UseEmojiAndSmiley(EmojiNames.Mapping())
             .DisableHtml();

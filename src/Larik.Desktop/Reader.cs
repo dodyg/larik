@@ -154,7 +154,7 @@ internal sealed class ReaderView
                 {
                     back();
                 }
-            }, selectable: true))
+            }, selectable: true, explain: desk.Say))
             {
                 Width = width, MaxWidth = Length.Percent(100),
             })

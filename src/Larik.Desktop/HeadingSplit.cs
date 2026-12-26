@@ -109,6 +109,7 @@ internal sealed class HeadingSplitModule() : BundledModule(Id, Help, readsSource
         var words = string.Concat((heading.Inline?.Descendants() ?? []).Select(inline => inline switch
         {
             LiteralInline literal => literal.Content.ToString(),
+            Markdig.Extensions.Abbreviations.AbbreviationInline abbreviation => abbreviation.Abbreviation.Label,
             CodeInline code => code.Content,
             LineBreakInline => " ",
             _ => "",

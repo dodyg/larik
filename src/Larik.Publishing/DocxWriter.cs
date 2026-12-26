@@ -2,6 +2,9 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Markdig.Extensions.Footnotes;
+using Markdig.Extensions.Abbreviations;
+using Markdig.Extensions.Figures;
+using Markdig.Extensions.Footers;
 using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
@@ -156,6 +159,7 @@ internal sealed class DocxWriter
         styles.Append(
             Paragraph("Quote", "Quote", new Italic()),
             Paragraph("CodeBlock", "Code Block", new RunFonts { Ascii = "Consolas", HighAnsi = "Consolas" }),
+            Paragraph("FooterText", "footer text", new FontSize { Val = "18" }),
             Paragraph("FootnoteText", "footnote text", new FontSize { Val = "18" }),
             Paragraph("Bibliography", "Bibliography"),
             Paragraph("Caption", "caption", new Italic(), new FontSize { Val = "18" }),
@@ -226,6 +230,15 @@ internal sealed class DocxWriter
                 case ThematicBreakBlock:
                     target.Append(new Paragraph(new ParagraphProperties(new ParagraphBorders(
                         new BottomBorder { Val = BorderValues.Single, Size = 6 }))));
+                    break;
+                case Figure figureBlock:
+                    Blocks(figureBlock, target, style);
+                    break;
+                case FigureCaption caption:
+                    target.Append(Inlines(caption.Inline, "Caption"));
+                    break;
+                case FooterBlock footer:
+                    Blocks(footer, target, "FooterText");
                     break;
                 case FootnoteGroup or LinkReferenceDefinitionGroup:
                     break;
@@ -354,14 +367,17 @@ internal sealed class DocxWriter
                 case LiteralInline literal:
                     target.Append(TextRun(literal.Content.ToString(), format.Italic, format.Bold, format.Strike));
                     break;
+                case AbbreviationInline abbreviation:
+                    target.Append(TextRun(abbreviation.Abbreviation.Label ?? "", format.Italic, format.Bold, format.Strike));
+                    break;
                 case HtmlEntityInline entity:
                     target.Append(TextRun(entity.Transcoded.ToString(), format.Italic, format.Bold, format.Strike));
                     break;
                 case EmphasisInline emphasis:
                     var inner = format;
                     inner.Strike |= emphasis.DelimiterChar == '~';
-                    inner.Bold |= emphasis.DelimiterChar != '~' && emphasis.DelimiterCount >= 2;
-                    inner.Italic |= emphasis.DelimiterChar != '~' && emphasis.DelimiterCount % 2 == 1;
+                    inner.Bold |= emphasis.DelimiterChar is not ('~' or '"') && emphasis.DelimiterCount >= 2;
+                    inner.Italic |= emphasis.DelimiterChar == '"' || (emphasis.DelimiterChar != '~' && emphasis.DelimiterCount % 2 == 1);
                     Append(target, emphasis, inner);
                     break;
                 case CodeInline code:
@@ -464,7 +480,7 @@ internal sealed class DocxWriter
     private Run Figure(string name, byte[] bytes, LinkInline link)
     {
         var (png, width, height, perPixel) = WordImages.Png(name, bytes);
-        var alt = string.Concat(link.Descendants<LiteralInline>().Select(l => l.Content.ToString()));
+        var alt = Larik.Markdown.LarikMarkdown.Letters(link);
         return Embed(png, width, height, perPixel, "Figure", alt);
     }
 

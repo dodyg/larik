@@ -64,6 +64,14 @@ public static class WordCounter
                 continue;
             }
 
+            if (block is Markdig.Extensions.Figures.FigureCaption { Inline: { } under })
+            {
+                var caption = Count(Visible(under));
+                captions += caption.Words;
+                approximate |= caption.Approximate;
+                continue;
+            }
+
             var text = block switch
             {
                 FencedCodeBlock { Info: "mermaid" } => "",
@@ -113,6 +121,9 @@ public static class WordCounter
                 {
                     case LiteralInline literal:
                         text.Append(literal.Content.AsSpan());
+                        break;
+                    case Markdig.Extensions.Abbreviations.AbbreviationInline short_:
+                        text.Append(short_.Abbreviation.Label);
                         break;
                     case CodeInline code:
                         text.Append(code.Content);
