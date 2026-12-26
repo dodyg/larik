@@ -96,9 +96,9 @@ internal static class HelpTopics
 
             ## Emoji
 
-            Type a colon and at least two letters, such as `:smi`, and a list of matching emoji opens. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. Any word of a name works: `:heart` also finds `:sparkling_heart:`.
+            Type a colon and at least two letters, such as `:smi`, and a list of matching emoji opens. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. Any word of a name works: `:heart` also finds `:sparkling_heart:`. The list opens in the lines of an outline too, but not yet in its notes.
 
-            To look through all of them, type a colon and press {keys["emoji"]}. Page Down and Page Up go faster. The same key brings back a list you closed, and finds names that begin with a digit, such as `:100:`.
+            To look through all of them, type a colon and press {keys["emoji"]}. Page Down and Page Up go faster. The same key brings back a list you closed, and finds names that begin with a digit, such as `:100:`. This key works in the Markdown editor only.
 
             Your text keeps the name. The emoji itself shows in the preview, on the Read page and in Word.
 
@@ -277,7 +277,7 @@ internal static class HelpTopics
         yield return new("Library", "Sources and citations", """
             Open **Library**, Sources. Add a source by hand, or import a CSL-JSON file, which most reference managers can write. By hand you give the type, the authors one to a line as Family, Given, and where it appeared, with volume, pages and DOI.
 
-            Press **Cite** to put a citation at the cursor. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one.
+            Press **Cite** to put a citation at the cursor. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one. You can also type `[@` and part of a key, author or title where you are writing, and choose the source from the list.
 
             To export citations, choose a citation style once: a `.csl` file. Larik formats the citations and adds the list of references when you export.
             """);

@@ -172,4 +172,22 @@ public sealed class CaretListTests
 
         await Assert.That(host.Text).IsEqualTo($"---\nview: outline\n---\n- one {link} [@tanaka2019]!\n- two\n");
     }
+
+    [Test]
+    public async Task A_line_of_an_outline_offers_emoji_names()
+    {
+        var (window, _) = await OpenAsync();
+        using var owned = window;
+        window.Type("---\nview: outline\n---\n- one\n- two\n");
+        using var host = new Host(window);
+        host.Press("Line: one");
+
+        host.Type(" :smile");
+        await Assert.That(host.Shows("Emoji names")).IsTrue();
+        host.Key(Goo.Key.Enter);
+        host.Type("!");
+
+        await Assert.That(host.Text).IsEqualTo("---\nview: outline\n---\n- one :smile:!\n- two\n");
+        await Assert.That(host.Shows("Emoji names")).IsFalse();
+    }
 }

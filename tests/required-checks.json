@@ -346,6 +346,7 @@
     "Larik.Tests.U05.CaretListTests.A_bracket_and_at_offer_sources_by_author_and_more_than_one_can_be_cited",
     "Larik.Tests.U05.CaretListTests.Escape_and_a_backslash_leave_the_marks_as_typed",
     "Larik.Tests.U05.CaretListTests.A_line_of_an_outline_offers_the_same",
+    "Larik.Tests.U05.CaretListTests.A_line_of_an_outline_offers_emoji_names",
     "Larik.Tests.U05.MarkdownExtensionTests.An_abbreviation_shows_its_word_and_knows_its_meaning",
     "Larik.Tests.U05.MarkdownExtensionTests.An_abbreviation_stays_among_the_words_of_captions_and_link_labels",
     "Larik.Tests.U05.MarkdownExtensionTests.A_cited_title_is_italic_and_not_bold",
