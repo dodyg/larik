@@ -51,6 +51,38 @@ internal sealed class OutlinerView(Desk desk, Action changed)
     /// <summary>The window's input, which knows what is selected in the box being written in.</summary>
     public Func<WindowInput?> Input { get; set; } = () => null;
 
+    /// <summary>The list at the caret, which a line offers as the editor does.</summary>
+    public CaretList? List { get; set; }
+
+    /// <summary>A line of the outline, as the list at the caret sees it.</summary>
+    private sealed record LineText(OutlinerView View, int Line) : ICaretText
+    {
+        public string Text => View.Title(Line);
+
+        public ElementHandle Handle => View.Handle(Line);
+
+        public bool Holds => false;
+
+        // Typed into the box, which has the keyboard while the list is open, so that the caret follows.
+        public void Replace(int start, int length, string inserted) => View.Put(start, length, inserted);
+    }
+
+    /// <summary>Types words over others in the box being written in, as an undo step of its own.</summary>
+    private void Put(int start, int length, string inserted)
+    {
+        if (Input() is not { } input)
+        {
+            return;
+        }
+
+        Settle();
+        input.SetSelection(start, start + length);
+        input.Execute(new TextCommand(TextCommandKind.Paste, false) { Text = inserted });
+        Settle();
+    }
+
+    private string Title(int id) => outline.Items.FirstOrDefault(item => item.Id == id)?.Title ?? "";
+
     /// <summary>The switch back to Markdown.</summary>
     public Func<Blob> Mode { get; set; } = () => new Column();
 
@@ -177,8 +209,29 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
     public void Type(int id, string title)
     {
-        Load().SetTitle(id, title);
+        Load();
+        var before = Title(id);
+        outline.SetTitle(id, title);
         Write($"line {id}");
+        if (List is null)
+        {
+            return;
+        }
+
+        // What was typed ends where the old and the new text are the same again.
+        var (start, end) = (0, 0);
+        var most = Math.Min(before.Length, title.Length);
+        while (start < most && before[start] == title[start])
+        {
+            start++;
+        }
+
+        while (end < most - start && before[^(end + 1)] == title[^(end + 1)])
+        {
+            end++;
+        }
+
+        List.Follow(new LineText(this, id), Title(id), Math.Min(title.Length - end, Title(id).Length));
     }
 
     public void Note(int id, string note)
@@ -401,6 +454,11 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         }
 
         Load();
+        if (List is { } list && list.IsIn(new LineText(this, id)) && list.Key(key))
+        {
+            return true;
+        }
+
         if (Shortcut(key) is { } format)
         {
             return outline.Items.FirstOrDefault(item => item.Id == id) is { } own && Format(own.Title, format);
@@ -496,6 +554,11 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
     private void Left(int id, bool note)
     {
+        if (!note && List?.IsIn(new LineText(this, id)) == true)
+        {
+            List.Close();
+        }
+
         if (editing == (id, note))
         {
             editing = null;

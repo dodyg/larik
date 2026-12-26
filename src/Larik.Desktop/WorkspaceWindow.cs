@@ -46,7 +46,7 @@ internal sealed class WorkspaceWindow : Cell
     private ThemeView? looks;
     private Window? watched;
     private FormatBar? formats;
-    private EmojiList? emoji;
+    private CaretList? emoji;
     private readonly ElementHandle page = new();
     private ScriptsView? scripts;
     private bool scripting;
@@ -307,7 +307,8 @@ internal sealed class WorkspaceWindow : Cell
                 help.Open(module);
             };
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
-            emoji = new EmojiList(Rebuild);
+            emoji = new CaretList(Rebuild) { Offered = (kind, typed) => Offers(desk, kind, typed) };
+            outliner.List = emoji;
             formats = new FormatBar(desk, navigator)
             {
                 AddMetadata = paragraph =>
@@ -412,6 +413,29 @@ internal sealed class WorkspaceWindow : Cell
             OnKeyDown = key => formats!.Key(key) || Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key) || desk.Actions.Key(key),
             Direction = UiText.RightToLeft(navigator!.Locale) ? Direction.RightToLeft : Direction.LeftToRight,
         };
+    }
+
+    /// <summary>The documents or sources the list at the caret shows for what was typed.</summary>
+    private static IReadOnlyList<Choice> Offers(Desk desk, Offer kind, string typed)
+    {
+        if (kind == Offer.Link)
+        {
+            return [.. desk.Workspace.CompleteLink(typed.Trim()).Take(100)
+                .Select(t => new Choice(t.Path, Larik.Application.Links.Markdown(t.NodeId, t.Title)))];
+        }
+
+        var words = typed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return [.. desk.Workspace.Sources.Select(source =>
+            {
+                var about = Larik.Publishing.References.Describe(source.Csl);
+                var all = $"{source.Key} {about.Authors} {about.Year} {about.Title}";
+                return (source.Key, about, All: all);
+            })
+            .Where(s => words.All(w => s.All.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+            .OrderByDescending(s => s.Key.StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(s => new Choice(
+                $"{s.Key}  \u00b7  {s.about.Authors.Split('\n')[0].Split(',')[0]} {s.about.Year} {s.about.Title}".TrimEnd(), $"@{s.Key}"))];
     }
 
     /// <summary>Long enough that steady typing does not redraw the counts around it.</summary>

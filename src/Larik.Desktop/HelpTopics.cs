@@ -102,6 +102,10 @@ internal static class HelpTopics
 
             Your text keeps the name. The emoji itself shows in the preview, on the Read page and in Word.
 
+            ## Links and citations as you type
+
+            Type `[[` and part of a title, and a list of documents opens at the cursor. Type `[@` and part of a key, author or title, and your sources are listed. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. To cite more than one, type `; @` before the closing bracket. Both work in the lines of an outline too, but not yet in its notes.
+
             ## Undo
 
             The arrows at the top take back your newest change, whether you typed it or changed the project. Hold the mouse over an arrow to see what it would undo.
