@@ -20,11 +20,15 @@ public sealed class ReaderPlaceTests
     private sealed class Host : EmbeddedWindowHost
     {
         private readonly Screen screen = new();
+        private readonly Goo.Window goo;
+
+        public string Selected => goo.Input.SelectedText;
 
         public Host(Window window)
         {
             AccessibilityAdapter = screen;
-            _ = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) }.Attach(this);
+            goo = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) };
+            _ = goo.Attach(this);
             Resize(1200, 800, 1200, 800);
             SetFocused(true);
             Frame();
@@ -62,6 +66,19 @@ public sealed class ReaderPlaceTests
             Input.PointerPress(1, PointerDevice.Mouse, node.Bounds.X + 1, y, PointerButton.Primary, KeyModifiers.None, 1);
             Input.PointerMove(1, PointerDevice.Mouse, node.Bounds.X + node.Bounds.Width - 1, y, KeyModifiers.None, 1);
             Input.PointerRelease(1, PointerDevice.Mouse, node.Bounds.X + node.Bounds.Width - 1, y, PointerButton.Primary, KeyModifiers.None, 0);
+            Frame();
+        }
+
+        /// <summary>A drag from the start of one thing to the end of another.</summary>
+        public void Drag(string from, string to)
+        {
+            var (first, last) = (Named(from).Bounds, Named(to).Bounds);
+            var (x, y) = (first.X + 1, first.Y + (first.Height / 2));
+            var (endX, endY) = (last.X + last.Width - 1, last.Y + (last.Height / 2));
+            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
+            Input.PointerMove(1, PointerDevice.Mouse, endX, endY, KeyModifiers.None, 1);
+            Frame();
+            Input.PointerRelease(1, PointerDevice.Mouse, endX, endY, PointerButton.Primary, KeyModifiers.None, 0);
             Frame();
         }
 
@@ -181,5 +198,21 @@ public sealed class ReaderPlaceTests
 
         await Assert.That(opened).IsEqualTo(1);
         await Assert.That(host.All.Any(n => n.Name == "Back to writing")).IsFalse();
+    }
+
+    [Test]
+    public async Task A_drag_selects_across_paragraphs()
+    {
+        using var window = new Window();
+        var ids = Chapters(window);
+        window.Desk.Select(ids[5]);
+        var host = new Host(window);
+        host.Press("Read");
+
+        host.Drag("Paragraph 2 of scene 6.", "Paragraph 4 of scene 6.");
+        var selected = host.Selected;
+
+        await Assert.That(selected.ReplaceLineEndings("\n"))
+            .IsEqualTo("Paragraph 2 of scene 6.\nParagraph 3 of scene 6.\nParagraph 4 of scene 6.");
     }
 }
