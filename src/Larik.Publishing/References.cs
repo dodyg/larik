@@ -73,6 +73,34 @@ public static class References
             Text(item["container-title"]), Text(item["volume"]), Text(item["page"]), Text(item["DOI"]));
     }
 
+    private static readonly (string Name, string Label)[] Labels =
+    [
+        ("type", "Type"), ("title", "Title"), ("author", "Authors"), ("editor", "Editors"), ("translator", "Translators"),
+        ("issued", "Date"), ("container-title", "Journal or book title"), ("volume", "Volume"), ("issue", "Issue"),
+        ("page", "Pages"), ("publisher", "Publisher"), ("publisher-place", "Place"), ("DOI", "DOI"), ("URL", "Address"),
+    ];
+
+    /// <summary>Everything a source holds, to be read: the usual fields first, then whatever else came with it.</summary>
+    public static IReadOnlyList<(string Name, string Value)> Fields(string csl)
+    {
+        var item = JsonNode.Parse(csl)!.AsObject();
+        var known = Labels.Where(l => item[l.Name] is not null).Select(l => (Name: l.Name, l.Label));
+        var rest = item.Select(p => p.Key).Where(k => k != "id" && !Labels.Any(l => l.Name == k)).Select(k => (Name: k, Label: k));
+        return [.. known.Concat(rest).Select(f => (f.Label, Read(item[f.Name]))).Where(f => f.Item2.Length > 0)];
+    }
+
+    private static string Read(JsonNode? node)
+    {
+        if (node is JsonArray names && names.Count > 0 && names.All(n => n is JsonObject))
+        {
+            return string.Join('\n', names.OfType<JsonObject>().Select(Name));
+        }
+
+        return node is JsonObject date && date["date-parts"] is JsonArray dates
+            ? string.Join(" to ", dates.OfType<JsonArray>().Select(parts => string.Join('-', parts.Select(part => part?.ToString()))))
+            : node?.ToString() ?? "";
+    }
+
     private static string Name(JsonObject author)
     {
         if (author["literal"]?.ToString() is { } literal)

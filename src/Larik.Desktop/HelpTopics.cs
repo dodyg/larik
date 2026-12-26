@@ -275,9 +275,11 @@ internal static class HelpTopics
             The image is copied into the project. An image that a document or a draft uses cannot be removed.
             """);
         yield return new("Library", "Sources and citations", """
-            Open **Library**, Sources. Add a source by hand, or import a CSL-JSON file, which most reference managers can write. By hand you give the type, the authors one to a line as Family, Given, and where it appeared, with volume, pages and DOI.
+            Open **Library**, Sources. Add a source by hand, import a BibTeX `.bib` or CSL-JSON file, or press **Paste BibTeX** and paste one entry or more. A key you already have is updated. If something cannot be read, nothing is taken and the message says which line. Fields Larik has no place for, such as `file`, are named and left out. By hand you give the type, the authors one to a line as Family, Given, and where it appeared, with volume, pages and DOI.
 
-            Press **Cite** to put a citation at the cursor. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one. You can also type `[@` and part of a key, author or title where you are writing, and choose the source from the list.
+            **All sources** opens a page that lists every source. Search it by key, author, year, title or journal, sort it by author, year or key, and choose a source to see all of it and the documents that cite it. **Back to the text** closes the page.
+
+            Press **Cite** to put a citation at the cursor. In an outline, type `[@` instead. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one. You can also type `[@` and part of a key, author or title where you are writing, and choose the source from the list.
 
             To export citations, choose a citation style once: a `.csl` file. Larik formats the citations and adds the list of references when you export.
             """);

@@ -44,26 +44,46 @@ internal sealed partial class Workspace
             services.Time.GetUtcNow(), session.State.Version, sourceId)));
     }
 
-    /// <summary>Adds a CSL-JSON file. A key already there is updated and keeps its identity.</summary>
+    /// <summary>Adds a CSL-JSON or BibTeX file. A key already there is updated and keeps its identity.</summary>
     public async Task<string> ImportSourcesAsync(string path)
     {
-        var (entries, problem) = References.Read(await File.ReadAllTextAsync(path));
-        if (problem is not null)
+        var text = await File.ReadAllTextAsync(path);
+        if (path.EndsWith(".bib", StringComparison.OrdinalIgnoreCase))
+        {
+            return await AddBibTexAsync(text);
+        }
+
+        var (entries, problem) = References.Read(text);
+        return problem ?? await AddSourcesAsync(entries);
+    }
+
+    /// <summary>Adds what a .bib text holds, one entry or many, and says what was left out.</summary>
+    public async Task<string> AddBibTexAsync(string bib)
+    {
+        var read = BibTex.Read(bib);
+        if (read.Problem is { } problem)
         {
             return problem;
         }
 
+        var said = await AddSourcesAsync(read.Entries);
+        return string.Join(' ', read.Notes.Prepend(said));
+    }
+
+    private async Task<string> AddSourcesAsync(IReadOnlyList<SourceEntry> entries)
+    {
         var known = Sources.ToDictionary(s => s.Key, StringComparer.OrdinalIgnoreCase);
         var sources = entries.Select(e => known.TryGetValue(e.Key, out var source)
             ? source with { Key = e.Key, Csl = e.Csl }
             : new BibliographySource(Guid.NewGuid(), e.Key, e.Csl)).ToList();
         if (sources.Count == 0)
         {
-            return "The file holds no sources.";
+            return "There are no sources in this.";
         }
 
         var rejection = await SaveSourcesAsync(sources);
-        return rejection == Rejection.None ? $"Imported {sources.Count} sources." : $"Not imported: {rejection}.";
+        return rejection != Rejection.None ? $"Not imported: {rejection}."
+            : $"Imported {sources.Count} {(sources.Count == 1 ? "source" : "sources")}.";
     }
 
     public string SourcesJson() => References.Array(Sources.Select(s => s.Csl));
@@ -78,6 +98,13 @@ internal sealed partial class Workspace
         Splice(documentId, offset, 0, citation);
         return true;
     }
+
+    /// <summary>The documents outside the trash that cite a key.</summary>
+    public IReadOnlyList<Larik.Application.LinkTarget> Citing(string key) =>
+        [.. CompleteLink("").Where(target => !target.InTrash && Current(target.NodeId) is var text
+            && text.Contains($"@{key}", StringComparison.Ordinal)
+            && Markdig.Syntax.MarkdownObjectExtensions.Descendants(Larik.Markdown.LarikMarkdown.Parse(text))
+                .OfType<Larik.Markdown.CitationInline>().Any(c => c.Items.Any(item => item.Id == key)))];
 
     private string ReadStyle() => Style is { } path && File.Exists(path) ? File.ReadAllText(path) : "";
 }
@@ -101,9 +128,41 @@ internal sealed class ReferenceView(Desk desk)
 
     public string Locator { get; set; } = "";
 
+    /// <summary>Whether a source is being changed or made.</summary>
+    public bool Editing => editing is not null || pasted is not null;
+
+    /// <summary>What is in the box for BibTeX, or null while it is closed.</summary>
+    private string? pasted;
+
+    public void Paste()
+    {
+        (editing, pasted) = (null, "");
+        forms++;
+        desk.Say(desk.Message);
+    }
+
+    public async Task AddPastedAsync()
+    {
+        var said = await desk.Workspace.AddBibTexAsync(pasted ?? "");
+        // What could not be read stays in the box, to be put right.
+        if (said.StartsWith("Imported", StringComparison.Ordinal))
+        {
+            pasted = null;
+        }
+
+        desk.Say(said);
+    }
+
+    /// <summary>Whether every word is in what is known of a source.</summary>
+    public static bool Fits(BibliographySource source, SourceFields about, string[] words)
+    {
+        var all = $"{source.Key} {about.Authors} {about.Year} {about.Title} {about.Journal}";
+        return words.All(word => all.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+    }
+
     public void Edit(BibliographySource? source)
     {
-        editing = source?.SourceId ?? Guid.Empty;
+        (editing, pasted) = (source?.SourceId ?? Guid.Empty, null);
         fields = source is null ? Empty : References.Describe(source.Csl);
         forms++;
         desk.Say(desk.Message);
@@ -128,8 +187,18 @@ internal sealed class ReferenceView(Desk desk)
         desk.Report(rejection, $"Saved {changed.Key}.");
     }
 
+    /// <summary>Set by the window: whether the open document is edited as an outline.</summary>
+    public Func<bool> Outlined { get; set; } = () => false;
+
     public void Cite(string key)
     {
+        // The caret of the Markdown editor is hidden there, so the citation would land where nobody looks.
+        if (Outlined())
+        {
+            desk.Say("In an outline, type [@ where the citation goes.");
+            return;
+        }
+
         if (desk.Document is not { } document)
         {
             desk.Say("Open a document first.");
@@ -143,7 +212,7 @@ internal sealed class ReferenceView(Desk desk)
 
     public async Task ImportAsync()
     {
-        if (await desk.Picker.OpenFileAsync("Import CSL-JSON sources", "CSL-JSON", "json") is { } path)
+        if (await desk.Picker.OpenFileAsync("Import sources", "BibTeX or CSL-JSON", "bib;json") is { } path)
         {
             desk.Say(await desk.Workspace.ImportSourcesAsync(path));
         }
@@ -168,6 +237,76 @@ internal sealed class ReferenceView(Desk desk)
         }
     }
 
+    /// <summary>The boxes of the source being changed, or nothing when none is.</summary>
+    public IEnumerable<Blob> Form()
+    {
+        var items = new List<Blob>();
+        if (pasted is not null)
+        {
+            items.Add(Kit.Area(new TextArea(pasted, value => pasted = value, "@article{key, \u2026}")
+            {
+                Key = $"bibtex {forms}", Label = "BibTeX", MinimumRows = 6, MaximumRows = 16,
+            }));
+            items.Add(Kit.Line(
+                Kit.Press(desk, "Add sources", AddPastedAsync, Goo.Widgets.ButtonVariant.Primary),
+                Kit.Press(desk, "Cancel", () =>
+                {
+                    pasted = null;
+                    desk.Say(desk.Message);
+                })));
+        }
+
+        if (editing is not { } id)
+        {
+            return items;
+        }
+
+        items.Add(Kit.Field(fields.Key, value => fields = fields with { Key = value }, "Key", "smith2020"));
+        // A type from an imported file that is not listed stays choosable.
+        var types = Types.Any(t => t.Value == fields.Type) ? Types : [.. Types, (fields.Type, fields.Type)];
+        items.Add(Kit.Choose("Type", types, fields.Type, value =>
+        {
+            fields = fields with { Type = value };
+            desk.Say(desk.Message);
+        }));
+        items.Add(Kit.Field(fields.Title, value => fields = fields with { Title = value }, "Title", ""));
+        items.Add(Kit.Area(new TextArea(fields.Authors, value => fields = fields with { Authors = value }, "Family, Given")
+        {
+            Key = $"authors {forms}", Label = "Authors", MinimumRows = 2, MaximumRows = 8,
+        }));
+        items.Add(Kit.Muted("One to a line, as Family, Given."));
+        items.Add(Kit.Field(fields.Year, value => fields = fields with { Year = value }, "Year", ""));
+        items.Add(Kit.Field(fields.Journal, value => fields = fields with { Journal = value }, "Journal or book title", ""));
+        items.Add(Kit.Field(fields.Volume, value => fields = fields with { Volume = value }, "Volume", ""));
+        items.Add(Kit.Field(fields.Pages, value => fields = fields with { Pages = value }, "Pages", "101-118"));
+        items.Add(Kit.Field(fields.Doi, value => fields = fields with { Doi = value }, "DOI", "10.1000/xyz"));
+        var buttons = new List<Blob>
+        {
+            Kit.Press(desk, "Save source", () => SaveAsync(fields), Goo.Widgets.ButtonVariant.Primary),
+            Kit.Press(desk, "Close", () =>
+            {
+                editing = null;
+                desk.Say(desk.Message);
+            }),
+        };
+        if (id != Guid.Empty)
+        {
+            buttons.Add(Kit.Press(desk, "Remove", async () =>
+            {
+                var rejection = await desk.Workspace.RemoveSourceAsync(id);
+                editing = null;
+                desk.Report(rejection, "Removed.");
+            }));
+        }
+
+        items.Add(Kit.Line([.. buttons]));
+
+        return items;
+    }
+
+    /// <summary>Set by the window: opens the page that lists every source.</summary>
+    public Action ShowAll { get; set; } = () => { };
+
     public IEnumerable<Blob> Items()
     {
         var items = new List<Blob>
@@ -175,49 +314,9 @@ internal sealed class ReferenceView(Desk desk)
             Kit.Line(
                 Kit.Press(desk, "New source", () => Edit(null)), Kit.Press(desk, "Import…", ImportAsync),
                 Kit.Press(desk, "Export…", ExportAsync, Goo.Widgets.ButtonVariant.Ghost)),
+            Kit.Line(Kit.Press(desk, "Paste BibTeX", Paste), Kit.Press(desk, "All sources", ShowAll)),
         };
-        if (editing is { } id)
-        {
-            items.Add(Kit.Field(fields.Key, value => fields = fields with { Key = value }, "Key", "smith2020"));
-            // A type from an imported file that is not listed stays choosable.
-            var types = Types.Any(t => t.Value == fields.Type) ? Types : [.. Types, (fields.Type, fields.Type)];
-            items.Add(Kit.Choose("Type", types, fields.Type, value =>
-            {
-                fields = fields with { Type = value };
-                desk.Say(desk.Message);
-            }));
-            items.Add(Kit.Field(fields.Title, value => fields = fields with { Title = value }, "Title", ""));
-            items.Add(Kit.Area(new TextArea(fields.Authors, value => fields = fields with { Authors = value }, "Family, Given")
-            {
-                Key = $"authors {forms}", Label = "Authors", MinimumRows = 2, MaximumRows = 8,
-            }));
-            items.Add(Kit.Muted("One to a line, as Family, Given."));
-            items.Add(Kit.Field(fields.Year, value => fields = fields with { Year = value }, "Year", ""));
-            items.Add(Kit.Field(fields.Journal, value => fields = fields with { Journal = value }, "Journal or book title", ""));
-            items.Add(Kit.Field(fields.Volume, value => fields = fields with { Volume = value }, "Volume", ""));
-            items.Add(Kit.Field(fields.Pages, value => fields = fields with { Pages = value }, "Pages", "101-118"));
-            items.Add(Kit.Field(fields.Doi, value => fields = fields with { Doi = value }, "DOI", "10.1000/xyz"));
-            var buttons = new List<Blob>
-            {
-                Kit.Press(desk, "Save source", () => SaveAsync(fields), Goo.Widgets.ButtonVariant.Primary),
-                Kit.Press(desk, "Close", () =>
-                {
-                    editing = null;
-                    desk.Say(desk.Message);
-                }),
-            };
-            if (id != Guid.Empty)
-            {
-                buttons.Add(Kit.Press(desk, "Remove", async () =>
-                {
-                    var rejection = await desk.Workspace.RemoveSourceAsync(id);
-                    editing = null;
-                    desk.Report(rejection, "Removed.");
-                }));
-            }
-
-            items.Add(Kit.Line([.. buttons]));
-        }
+        items.AddRange(Form());
 
         var sources = desk.Workspace.Sources;
         if (sources.Count > 0)
@@ -234,6 +333,11 @@ internal sealed class ReferenceView(Desk desk)
                 $"{by} {about.Year} {about.Title}".Trim() is { Length: > 0 } words ? words : source.Key,
                 Kit.Press(desk, "Cite", () => Cite(source.Key)),
                 Kit.Press(desk, "Edit", () => Edit(source), Goo.Widgets.ButtonVariant.Ghost)));
+        }
+
+        if (sources.Count > 100)
+        {
+            items.Add(Kit.Muted($"{sources.Count - 100} more under All sources."));
         }
 
         items.Add(Kit.Setting(
