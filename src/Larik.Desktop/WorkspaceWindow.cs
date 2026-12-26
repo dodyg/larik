@@ -53,6 +53,8 @@ internal sealed class WorkspaceWindow : Cell
     private bool helping;
     private ModulesView? modules;
     private bool managing;
+    private WritingDaysView? days;
+    private bool counting;
     private OutlinerView? outliner;
 
     /// <summary>What was chosen in the binder when the help or the modules were opened. Another choice is shown instead.</summary>
@@ -285,6 +287,11 @@ internal sealed class WorkspaceWindow : Cell
                     is { } command ? Formats.Find(command) : null,
             };
             (modules, managing) = (new ModulesView(library, desk, Rebuild), false);
+            (days, counting) = (new WritingDaysView(desk, Rebuild), false);
+            desk.Workspace.PrivateSession = () => navigator!.Private;
+            library.ShowWritingDays = modules.ShowWritingDays = () => Aid(desk, "writingDays");
+            commands.WritingDays = () => Aid(desk, "writingDays");
+            navigator.WritingDays = () => Aid(desk, "writingDays");
             commands.Modules = library.ChooseModules = () =>
             {
                 if (!managing || helping)
@@ -330,7 +337,7 @@ internal sealed class WorkspaceWindow : Cell
                     Show = () =>
                     {
                         board?.KeepAll();
-                        (boarding, outlining, continuous, scripting, helping, managing) = (false, false, false, true, false, false);
+                        (boarding, outlining, continuous, scripting, helping, managing, counting) = (false, false, false, true, false, false, false);
                         Rebuild();
                     },
                 };
@@ -341,15 +348,17 @@ internal sealed class WorkspaceWindow : Cell
         scripting &= desk.Workspace.IsOn(ScriptsModule.Id);
 
         (helping, managing) = (helping && desk.Selected == helpedAt, managing && desk.Selected == helpedAt);
+        counting &= desk.Selected == helpedAt && desk.Workspace.IsOn(WritingDaysModule.Id);
         var outlined = outliner!.Applies;
         // Elsewhere the text is written in another way, which must not join the step the outliner holds open.
-        if (!outlined || helping || managing || scripting || continuous || boarding || outlining)
+        if (!outlined || helping || managing || counting || scripting || continuous || boarding || outlining)
         {
             outliner.Settle();
         }
 
         Blob center = helping ? help!.View(navigator!.Locale, () => Aid(desk, "help"))
             : managing ? modules!.View(navigator!.Locale, () => Aid(desk, "modules"))
+            : counting ? days!.View(() => Aid(desk, "writingDays"))
             : scripting && OperatingSystem.IsWindows() ? scripts!.View()
             : continuous ? Reading(desk)
             : boarding ? Boarding()
@@ -370,13 +379,13 @@ internal sealed class WorkspaceWindow : Cell
                 FlexGrow = 1, MinHeight = 0,
             };
         // Going over the cards is not opening them.
-        if (!boarding && !scripting && !helping && !managing)
+        if (!boarding && !scripting && !helping && !managing && !counting)
         {
             navigator!.Observe();
         }
 
         // Always the same shape: a mounted editor cannot move to another parent.
-        var tabs = !helping && !managing && !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
+        var tabs = !helping && !managing && !counting && !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
         center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
@@ -457,7 +466,7 @@ internal sealed class WorkspaceWindow : Cell
         Kit.Run(desk, () => navigator.Run(command));
         if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent" or "findText")
         {
-            (side, beside, helping, managing) = (Side.Find, true, false, false);
+            (side, beside, helping, managing, counting) = (Side.Find, true, false, false, false);
             Rebuild();
             desk.Workspace.Ui.Post(() => navigator.Field.Focus());
         }
@@ -471,7 +480,7 @@ internal sealed class WorkspaceWindow : Cell
         if (command == "focusMode")
         {
             board?.KeepAll();
-            (boarding, scripting, helping, managing) = (false, false, false, false);
+            (boarding, scripting, helping, managing, counting) = (false, false, false, false, false);
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header, previewing));
             (splitting, beside, outlining, binding, header, previewing) =
                 (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header, next.Previewing);
@@ -481,20 +490,31 @@ internal sealed class WorkspaceWindow : Cell
         else if (command == "help")
         {
             board?.KeepAll();
-            (helping, helpedAt) = (!helping, desk.Selected);
+            (helping, helpedAt, counting) = (!helping, desk.Selected, false);
             desk.Workspace.Ui.Post(() => (helping ? help!.Field : managing ? modules!.Field : desk.Pane?.Handle)?.Focus());
         }
         else if (command == "modules")
         {
             board?.KeepAll();
             // From the help it comes to the front.
-            (managing, helping, helpedAt) = (helping || !managing, false, desk.Selected);
+            (managing, helping, counting, helpedAt) = (helping || counting || !managing, false, false, desk.Selected);
             if (managing)
             {
                 _ = Kit.Run(desk, desk.Workspace.ReconcileModulesAsync);
             }
 
             desk.Workspace.Ui.Post(() => (managing ? modules!.Field : desk.Pane?.Handle)?.Focus());
+        }
+        else if (command == "writingDays")
+        {
+            board?.KeepAll();
+            (counting, helping, managing, helpedAt) = (!counting, false, false, desk.Selected);
+            if (counting)
+            {
+                days!.Open();
+            }
+
+            desk.Workspace.Ui.Post(() => (counting ? days!.Field : desk.Pane?.Handle)?.Focus());
         }
         else if (command == "emoji")
         {
@@ -606,7 +626,7 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !helping && !managing && !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
+        var writing = !helping && !managing && !counting && !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
         // These act on the text being written, so the other pages do not have them.
         // What acts on the Markdown itself is not there for an outline.
         Blob[] tools = !writing ? [] : outliner!.Applies ? [Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside)] :
@@ -629,7 +649,7 @@ internal sealed class WorkspaceWindow : Cell
                     new ToggleOption("outline", "Overview", null!, false), new ToggleOption("read", "Read", null!, false),
                     .. desk.Workspace.IsOn(ScriptsModule.Id) ? [new ToggleOption("scripts", "Scripts", null!, false)] : Array.Empty<ToggleOption>(),
                 ],
-                helping || managing ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
+                helping || managing || counting ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
                 id =>
                 {
                     board!.KeepAll();
@@ -637,7 +657,7 @@ internal sealed class WorkspaceWindow : Cell
                     outlining = id == "outline";
                     continuous = id == "read";
                     scripting = id == "scripts";
-                    (helping, managing) = (false, false);
+                    (helping, managing, counting) = (false, false, false);
                     if (continuous)
                     {
                         reader!.Open();

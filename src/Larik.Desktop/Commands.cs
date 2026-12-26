@@ -280,6 +280,9 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
     /// <summary>Opens the page of the modules. Set by the window.</summary>
     public Action Modules { get; set; } = () => { };
 
+    /// <summary>Opens the calendar of writing days. Set by the window.</summary>
+    public Action WritingDays { get; set; } = () => { };
+
     /// <summary>What is done to the project as a whole, beside the export button.</summary>
     public Blob View()
     {
@@ -307,6 +310,8 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
                 Do("restore", "Restore a backup\u2026", RestoreAsync),
                 Do("copy", "Save a copy of unsaved text\u2026", SaveCopyAsync),
                 new MenuItem("choose", "Modules\u2026", Modules, null!),
+                .. desk.Workspace.IsOn(WritingDaysModule.Id)
+                    ? [new MenuItem("writingDays", "Writing days", WritingDays, null!)] : Array.Empty<MenuItem>(),
                 .. extra.Count > 0 ? extra.Prepend(MenuItem.Divider("modules")) : [],
                 MenuItem.Divider("closing"),
                 new MenuItem("rename", "Rename project\u2026", StartRename, null!),

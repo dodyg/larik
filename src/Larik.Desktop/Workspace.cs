@@ -1007,6 +1007,12 @@ internal sealed partial class Workspace : IDisposable
     /// <summary>Releases the project without saving. <see cref="CloseAsync"/> is the way to close.</summary>
     public void Dispose()
     {
+        // While the module is still there to say that it may.
+        if (!closed)
+        {
+            CloseWritingDays();
+        }
+
         // Modules end before the project they read and write.
         modules?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(10));
         if (closed)
@@ -1059,6 +1065,8 @@ internal sealed partial class Workspace : IDisposable
     {
         if (watched.Add(buffer))
         {
+            buffer.Measuring = () => IsOn(WritingDaysModule.Id);
+            buffer.Typed += (before, after) => Wrote(documentId, before, after);
             buffer.Changed += () =>
             {
                 var generation = Next(documentId);

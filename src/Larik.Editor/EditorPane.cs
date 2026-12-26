@@ -88,6 +88,7 @@ public sealed class EditorPane : IDisposable
         }
 
         Unmark();
+        Buffer.Expect(given.Kind, Controller.Selection.Anchor.Offset, Controller.Selection.Active.Offset);
         command(given);
         return false;
     };

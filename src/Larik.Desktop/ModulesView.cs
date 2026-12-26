@@ -9,6 +9,9 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
 {
     public ElementHandle Field { get; } = new();
 
+    /// <summary>Opens the calendar of writing days. Set by the window.</summary>
+    public Action ShowWritingDays { get; set; } = () => { };
+
     public string Query { get; set; } = "";
 
     /// <summary>The modules whose name or purpose holds every word searched for. They keep their places when switched.</summary>
@@ -35,6 +38,12 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
         if (desk.Workspace.ModuleProblem(id) is { } problem)
         {
             words.Add(new Text(problem) { Color = Look.Body, FontSize = Look.Size(12) });
+        }
+
+        // It has a page of its own, so it is opened from its switch.
+        if (id == WritingDaysModule.Id && library.IsOn(id))
+        {
+            words.Add(new Row(Kit.Press("Open Writing days", ShowWritingDays)) { FlexShrink = 0 });
         }
 
         if (ModuleSettingsView.Of(desk, id) is { } settings)

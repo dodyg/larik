@@ -146,7 +146,7 @@ public sealed class ModuleScopeTests
         await Assert.That(help["Reading time"]).IsEqualTo("On for every project on this computer.");
         await Assert.That(help["Mermaid diagrams"]).IsEqualTo("On in this project.");
         await Assert.That(BundledModule.All.Where(m => BundledModule.ScopeOf(m.Id) == ModuleScope.Device).Select(m => m.Id))
-            .IsEquivalentTo(new[] { ReadingTimeModule.Id, TypewriterModule.Id });
+            .IsEquivalentTo(new[] { ReadingTimeModule.Id, TypewriterModule.Id, WritingDaysModule.Id });
 
         using var host = new U05.HelpTests.Host(window.Launcher);
         window.Desk.Pane!.Handle.Focus();
@@ -154,7 +154,7 @@ public sealed class ModuleScopeTests
         host.Key(Goo.Key.U, Goo.KeyModifiers.Ctrl | Goo.KeyModifiers.Shift);
         // One label on every row, whether the module is on or off.
         await Assert.That((host.Count("Every project"), host.Count("This project")))
-            .IsEqualTo((2, BundledModule.All.Count - 2));
+            .IsEqualTo((3, BundledModule.All.Count - 3));
     }
 
     [Test]
