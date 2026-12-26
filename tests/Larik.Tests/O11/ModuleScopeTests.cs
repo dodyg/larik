@@ -109,6 +109,32 @@ public sealed class ModuleScopeTests
     }
 
     [Test]
+    public async Task Nothing_may_be_recorded_once_another_window_turned_the_module_off()
+    {
+        using var window = new Window();
+        await window.Workspace.EnableModuleAsync(ReadingTimeModule.Id);
+        using var second = await SecondProjectAsync(window);
+        await Assert.That(window.Workspace.MayRecord(ReadingTimeModule.Id)).IsTrue();
+
+        await second.DisableModuleAsync(ReadingTimeModule.Id);
+
+        await Assert.That(window.Workspace.MayRecord(ReadingTimeModule.Id)).IsFalse();
+        await Eventually.TrueAsync(() => !window.Workspace.IsOn(ReadingTimeModule.Id));
+    }
+
+    [Test]
+    public async Task Nothing_may_be_recorded_while_a_module_is_off_or_not_yet_chosen()
+    {
+        using var window = new Window();
+        await Assert.That(window.Workspace.MayRecord(TypewriterModule.Id)).IsFalse();
+        await window.Workspace.Modules.ActivateAsync(new TypewriterModule());
+
+        // Running, but the choice is not written yet: nothing is recorded and the module is left on.
+        await Assert.That(window.Workspace.MayRecord(TypewriterModule.Id)).IsFalse();
+        await Assert.That(window.Workspace.IsOn(TypewriterModule.Id)).IsTrue();
+    }
+
+    [Test]
     public async Task The_modules_page_and_help_say_how_far_a_choice_reaches()
     {
         using var window = new Window();

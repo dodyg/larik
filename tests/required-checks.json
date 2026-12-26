@@ -311,6 +311,8 @@
     "Larik.Tests.O11.ModuleScopeTests.A_window_takes_up_what_another_chose_for_all_projects",
     "Larik.Tests.O11.ModuleScopeTests.The_modules_page_and_help_say_how_far_a_choice_reaches",
     "Larik.Tests.O11.ModuleScopeTests.A_module_on_before_its_choice_is_written_is_left_on",
+    "Larik.Tests.O11.ModuleScopeTests.Nothing_may_be_recorded_once_another_window_turned_the_module_off",
+    "Larik.Tests.O11.ModuleScopeTests.Nothing_may_be_recorded_while_a_module_is_off_or_not_yet_chosen",
     "Larik.Tests.O11.ModuleScopeTests.An_app_wide_module_gets_no_access_to_a_project",
     "Larik.Tests.O11.ModuleSettingsTests.A_settings_file_that_cannot_be_read_is_not_written_over",
     "Larik.Tests.O11.ModuleSettingsTests.Another_writers_temporary_file_is_not_shared",

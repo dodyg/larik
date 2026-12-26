@@ -89,4 +89,4 @@ Tests of the off state of the seven switch-only modules found that turning one o
 
 Run: full tests 883 of 883 and the gated checks with 628 registered tests and 3 proofs, managed Release build on ARM64. Commits `ad3cf94` and `c3e520d`. Native publish, x64, CI and a live window: not run.
 
-Not met or not verified: a submission already on its way from a desk or website is not cancelled and this is not tested; another window picks up a change only when its project or Modules page opens; no module yet records anything, so the check before each write does not exist.
+Not met or not verified: a submission already on its way from a desk or website is not cancelled and this is not tested; another window picks up a change only when its project or Modules page opens; no module yet records anything. The check it has to make before each write was added the same day (`Workspace.MayRecord`), with two tests and no caller.

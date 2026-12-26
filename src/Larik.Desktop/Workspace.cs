@@ -314,6 +314,32 @@ internal sealed partial class Workspace : IDisposable
         services.Ui.Post(ShowModules);
     }
 
+    /// <summary>
+    /// Whether a module may write something down now. A module that records asks before each write, and
+    /// on false writes nothing and drops what it holds, since another window may have turned it off.
+    /// </summary>
+    public bool MayRecord(string moduleId)
+    {
+        if (SafeMode || !IsOn(moduleId))
+        {
+            return false;
+        }
+
+        if (BundledModule.ScopeOf(moduleId) == ModuleScope.Project)
+        {
+            return Chosen(moduleId);
+        }
+
+        // Read past what was seen, so that reconciling still finds the change and turns the module off here.
+        if (Device.ReadNow(moduleId, OnKey) == "true")
+        {
+            return true;
+        }
+
+        _ = ReconcileModulesAsync();
+        return false;
+    }
+
     /// <summary>Takes up what another window chose for every project since this one looked.</summary>
     public async Task ReconcileModulesAsync()
     {
