@@ -2,7 +2,10 @@ using Larik.Application;
 using System.Text.RegularExpressions;
 using Goo;
 using Larik.Markdown;
+using Markdig.Extensions.Abbreviations;
 using Markdig.Extensions.Emoji;
+using Markdig.Extensions.Figures;
+using Markdig.Extensions.Footers;
 using Markdig.Extensions.Footnotes;
 using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
@@ -42,6 +45,8 @@ internal enum ReaderKind
     Code,
     Row,
     Rule,
+    Caption,
+    Footer,
 }
 
 [Flags]
@@ -55,10 +60,12 @@ internal enum ReaderStyle
     Link = 16,
     Quiet = 32,
     Emoji = 64,
+    Abbreviation = 128,
 }
 
 /// <param name="Address">Where a link leads, as it was written.</param>
-internal readonly record struct ReaderRun(string Text, ReaderStyle Style, string? Address = null);
+/// <param name="Meaning">What an abbreviation stands for.</param>
+internal readonly record struct ReaderRun(string Text, ReaderStyle Style, string? Address = null, string? Meaning = null);
 
 /// <summary>Turns parsed Markdown into lines without its marks. The text itself is not changed.</summary>
 internal static partial class ReaderText
@@ -219,6 +226,9 @@ internal static partial class ReaderText
 
                         Add(quote, place with { Quoted = true });
                         break;
+                    case FooterBlock footer:
+                        Add(footer, place with { Footer = true });
+                        break;
                     case Footnote note:
                         Add(note, place with { Mark = $"{note.Order}.", Indent = place.Indent + 1, Start = note.Span.Start });
                         break;
@@ -228,7 +238,8 @@ internal static partial class ReaderText
                         Add(container, place);
                         break;
                     case LeafBlock leaf when (leaf == place.Marker ? Unmarked(leaf, place.Alert!) : Runs(leaf.Inline, text)) is { Count: > 0 } runs:
-                        Line(block, runs, place);
+                        Line(block, runs, place, block is FigureCaption ? ReaderKind.Caption
+                            : place.Footer ? ReaderKind.Footer : ReaderKind.Text);
                         break;
                     default:
                         continue;
@@ -241,7 +252,7 @@ internal static partial class ReaderText
     }
 
     private readonly record struct Place(
-        string Mark, int Indent, bool Quoted, int? Start = null, string? Alert = null, Block? Marker = null);
+        string Mark, int Indent, bool Quoted, int? Start = null, string? Alert = null, Block? Marker = null, bool Footer = false);
 
     /// <summary>One line of text with its marks read, whatever it would mean at the start of a block.</summary>
     public static IReadOnlyList<ReaderRun> Inline(string line)
@@ -270,20 +281,20 @@ internal static partial class ReaderText
 
         return Linked(runs);
 
-        void Say(string text, ReaderStyle style, string? address = null)
+        void Say(string text, ReaderStyle style, string? address = null, string? meaning = null)
         {
             if (text.Length == 0)
             {
                 return;
             }
 
-            if (runs.Count > 0 && runs[^1].Style == style && runs[^1].Address == address)
+            if (runs.Count > 0 && runs[^1].Style == style && runs[^1].Address == address && runs[^1].Meaning == meaning)
             {
                 runs[^1] = runs[^1] with { Text = runs[^1].Text + text };
             }
             else
             {
-                runs.Add(new(text, style, address));
+                runs.Add(new(text, style, address, meaning));
             }
         }
 
@@ -295,6 +306,10 @@ internal static partial class ReaderText
                 {
                     case EmojiInline emoji:
                         Say(emoji.Content.ToString(), style | ReaderStyle.Emoji, address);
+                        break;
+                    case AbbreviationInline abbreviation:
+                        Say(abbreviation.Abbreviation.Label ?? "", style | ReaderStyle.Abbreviation, address,
+                            abbreviation.Abbreviation.Text.ToString());
                         break;
                     case LiteralInline literal:
                         Say(literal.Content.ToString(), style, address);
@@ -323,6 +338,7 @@ internal static partial class ReaderText
                         break;
                     case EmphasisInline emphasis:
                         Add(emphasis, style | (emphasis.DelimiterChar == '~' ? ReaderStyle.Strike
+                            : emphasis.DelimiterChar == '"' ? ReaderStyle.Emphasis
                             : emphasis.DelimiterCount >= 2 ? ReaderStyle.Strong : ReaderStyle.Emphasis), address);
                         break;
                     case TaskList:
@@ -360,7 +376,8 @@ internal static partial class ReaderText
             : null;
 
     /// <summary>One line as it is drawn. Sizes come from the reading profile.</summary>
-    public static Blob Draw(ReaderLine line, Profile profile, string font, Blob? picture = null, Action<Uri>? open = null, bool selectable = false)
+    public static Blob Draw(ReaderLine line, Profile profile, string font, Blob? picture = null, Action<Uri>? open = null, bool selectable = false,
+        Action<string>? explain = null)
     {
         var size = Look.Size(profile.Size);
         if (picture is not null)
@@ -383,13 +400,17 @@ internal static partial class ReaderText
         }
 
         var scale = line.Kind != ReaderKind.Heading ? 1 : line.Level switch { 1 => 1.6, 2 => 1.35, 3 => 1.15, _ => 1 };
-        Text Words(IEnumerable<ReaderRun> runs) => new([.. runs.Select(r => new TextSpan(
-            r.Text, StyleOf(r.Style), open is not null && Target(r.Address) is { } uri ? () => open(uri) : (Action)null!))])
+        Action Pressed(ReaderRun run) =>
+            open is not null && Target(run.Address) is { } uri ? () => open(uri)
+            : explain is not null && run.Meaning is { } meaning ? () => explain($"{run.Text}: {meaning}")
+            : null!;
+        var small = line.Kind is ReaderKind.Caption or ReaderKind.Footer;
+        Text Words(IEnumerable<ReaderRun> runs) => new([.. runs.Select(r => new TextSpan(r.Text, StyleOf(r.Style), Pressed(r)))])
         {
             Selectable = selectable,
-            Color = line.Boundary || (line.Quoted && line.Alert is null) ? Look.Muted : Look.Body,
+            Color = line.Boundary || small || (line.Quoted && line.Alert is null) ? Look.Muted : Look.Body,
             FontFamily = font,
-            FontSize = size * (line.Boundary ? 0.8 : scale),
+            FontSize = size * (line.Boundary ? 0.8 : small ? 0.85 : scale),
             FontWeight = line.Kind == ReaderKind.Heading ? 700 : profile.Weight,
             LineHeight = line.Kind == ReaderKind.Heading ? 1.3 : profile.LineHeight,
         };
@@ -413,6 +434,7 @@ internal static partial class ReaderText
             {
                 Gap = 12, Padding = new Edges(0, 0, 4, 0), BorderWidth = new Edges(0, 0, 1, 0), BorderColor = Look.Border,
             },
+            ReaderKind.Caption => new Column(Words(line.Runs)) { AlignItems = AlignItems.Center },
             _ => Words(line.Boundary ? [new(line.Text, ReaderStyle.None)] : line.Runs),
         };
         if (line.Indent > 0)
@@ -470,6 +492,11 @@ internal static partial class ReaderText
         if (style.HasFlag(ReaderStyle.Code))
         {
             made.FontFamily = Themes.Families(Look.Current.CodeFont);
+        }
+
+        if (style.HasFlag(ReaderStyle.Abbreviation))
+        {
+            made.TextDecoration = TextDecoration.Underline;
         }
 
         // A reading font can have a plain glyph of its own, such as a black heart.

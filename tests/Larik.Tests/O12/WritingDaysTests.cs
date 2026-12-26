@@ -284,6 +284,7 @@ public sealed class WritingDaysTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task The_page_shows_the_totals_and_erases_after_asking()
     {
         using var window = await OnAsync();

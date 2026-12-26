@@ -55,11 +55,12 @@ internal sealed class ModuleSettings(string path) : ISettingStore
     {
         lock (gate)
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var held = Hold();
             var all = Load();
             var own = all[moduleId] = all.GetValueOrDefault(moduleId) ?? [];
             own[key] = change(own.GetValueOrDefault(key));
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            // A name of its own, because another window may be writing too.
+            // A name of its own, because an older version of Larik writes without the lock.
             var staged = $"{path}.{Guid.NewGuid():N}.tmp";
             try
             {
@@ -72,6 +73,23 @@ internal sealed class ModuleSettings(string path) : ISettingStore
             }
 
             known = all;
+        }
+    }
+
+    /// <summary>Keeps other windows from changing the file between reading and replacing it. They wait a moment.</summary>
+    private FileStream Hold()
+    {
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                return new(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException && tries < 100)
+            {
+                // A lock that is just being deleted refuses access too.
+                Thread.Sleep(10);
+            }
         }
     }
 

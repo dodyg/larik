@@ -89,10 +89,10 @@ public sealed class AssignmentTests
         await Assert.That(work.RequestReview(essay.Id, Guid.NewGuid())).IsTrue();
         Scenario.Run(Path.Combine(root, "p.larik"));
         using var project = Project.Open(Path.Combine(root, "p.larik"));
-        work.Link(project, essay.Id);
+        work.Link(Scenario.Store(project), essay.Id);
 
         await Assert.That(work.Assignments.Single().ReviewRounds.Count).IsEqualTo(2);
-        await Assert.That(work.Linked(project).Single().Active).IsTrue();
+        await Assert.That(work.Linked(Scenario.Store(project)).Single().Active).IsTrue();
     }
 
     [Test]
@@ -137,7 +137,7 @@ public sealed class AssignmentTests
         Scenario.Run(directory);
         using (var project = Project.Open(directory))
         {
-            work.Link(project, id);
+            work.Link(Scenario.Store(project), id);
             ProjectArchive.Create(project, archive);
         }
 
@@ -146,12 +146,12 @@ public sealed class AssignmentTests
         using var restored = Project.Open(destination);
         var absent = new AssignmentDesk(new CatalogFile(Path.Combine(root, "none.json")), Guid.NewGuid);
 
-        await Assert.That(absent.Linked(restored).Single()).IsEqualTo(new LinkedWork(id, false, null));
-        await Assert.That(work.Linked(restored).Single().Active).IsFalse();
+        await Assert.That(absent.Linked(Scenario.Store(restored)).Single()).IsEqualTo(new LinkedWork(id, false, null));
+        await Assert.That(work.Linked(Scenario.Store(restored)).Single().Active).IsFalse();
         await Assert.That(Scenario.Replayed(restored).Version).IsGreaterThan(0);
         await Assert.That(desk.Sent).IsEmpty();
-        work.Link(restored, id);
-        await Assert.That(work.Linked(restored).Single().Active).IsTrue();
+        work.Link(Scenario.Store(restored), id);
+        await Assert.That(work.Linked(Scenario.Store(restored)).Single().Active).IsTrue();
         restored.Dispose();
         await Assert.That(System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(destination, "project.sqlite"))))
             .DoesNotContain("PRIVATE-BRIEF-TITLE");

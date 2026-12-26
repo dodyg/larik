@@ -24,6 +24,43 @@ let users (shared: Shared) (assetId: Guid) =
 let private short (text: string) =
     not (isNull (box text)) && text.Length <= 4096 && isWellFormed text
 
+let private maximumModuleData = 1 <<< 20
+
+/// Whether a module's value can be kept at all. What its JSON says is for the module alone.
+let checkModuleData (shared: Shared) (data: ModuleData) =
+    let isJson (text: string) =
+        try
+            use _ = System.Text.Json.JsonDocument.Parse text
+            true
+        with :? System.Text.Json.JsonException ->
+            false
+
+    if
+        isNull (box data)
+        || not (short data.ModuleId && short data.Scope && short data.Key)
+        || String.IsNullOrWhiteSpace data.ModuleId
+        || String.IsNullOrWhiteSpace data.Scope
+        || isNull (box data.Json)
+        || not (isWellFormed data.Json)
+        || System.Text.Encoding.UTF8.GetByteCount data.Json > maximumModuleData
+        || not (isJson data.Json)
+    then
+        Rejection.InvalidText
+    // Purging an item takes its data along, so there is none for an item that is gone.
+    elif data.Scope = "document" && not (shared.Nodes.ContainsKey data.OwnerId) then
+        Rejection.UnknownNode
+    else
+        Rejection.None
+
+let moduleKey (data: ModuleData) =
+    data.ModuleId, data.Scope, data.OwnerId, data.Key
+
+/// What modules keep for one item, in a fixed order, or null for nothing.
+let moduleDataOf (shared: Shared) (owner: Guid) : System.Collections.Generic.IReadOnlyList<ModuleData> | null =
+    match [| for data in shared.ModuleData.Values do if data.OwnerId = owner then yield data |] with
+    | [||] -> null
+    | kept -> kept
+
 let private isDigest (text: string) =
     text.Length = 64 && text |> Seq.forall Char.IsAsciiHexDigitLower
 
@@ -152,4 +189,16 @@ let apply (shared: Shared) (event: ProjectEvent) : Result<Shared, Rejection> =
             Error Rejection.InvalidText
         else
             Ok { shared with Spelling = Some settings }
+    | :? ModuleDataStored as stored ->
+        match checkModuleData shared stored.Data with
+        | Rejection.None ->
+            let key = moduleKey stored.Data
+
+            match shared.ModuleData.TryFind key with
+            | Some there when there.SchemaVersion > stored.Data.SchemaVersion -> Error Rejection.NewerData
+            | _ ->
+                Ok
+                    { shared with
+                        ModuleData = shared.ModuleData.Add(key, stored.Data) }
+        | rejection -> Error rejection
     | _ -> Error Rejection.UnknownEvent

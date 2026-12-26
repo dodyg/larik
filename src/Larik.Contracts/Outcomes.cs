@@ -47,4 +47,5 @@ public enum Rejection
     UnknownFolder,
     DuplicateSource,
     UnknownSource,
+    NewerData,
 }

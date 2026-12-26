@@ -72,6 +72,10 @@ public static class Scenario
         Require(session.Execute(Replace(session.State, LaterRevision, "later draft\n")));
     }
 
+    /// <summary>What modules keep in the project, over a session of its own.</summary>
+    public static ModuleStore Store(Project project) =>
+        new(project, new ProjectSession(project, Replayed(project), ActorRole.Owner), Actor, Replica, TimeProvider.System);
+
     public static ProjectState Replayed(Project project)
     {
         var (rejection, state) = ProjectSession.Replay(project, project.ProjectId, project.RootId);

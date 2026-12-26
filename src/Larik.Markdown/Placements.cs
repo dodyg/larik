@@ -54,6 +54,7 @@ public static class Placements
             text.Append(inline switch
             {
                 LiteralInline part => part.Content.ToString(),
+                Markdig.Extensions.Abbreviations.AbbreviationInline abbreviation => abbreviation.Abbreviation.Label,
                 CodeInline code => code.Content,
                 ContainerInline container => Text(container),
                 _ => " ",
@@ -67,6 +68,7 @@ public static class Placements
     private static string Text(ContainerInline container) => string.Concat(container.Select(inline => inline switch
     {
         LiteralInline literal => literal.Content.ToString(),
+        Markdig.Extensions.Abbreviations.AbbreviationInline abbreviation => abbreviation.Abbreviation.Label,
         CodeInline code => code.Content,
         ContainerInline inner => Text(inner),
         _ => " ",

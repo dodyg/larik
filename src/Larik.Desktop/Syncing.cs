@@ -17,7 +17,7 @@ internal sealed class SyncModule() : BundledModule(Id, Help)
     public const string Id = "dev.larik.sync";
 
     private const string Help = """
-        Keeps this project the same as a copy on a server. Its panel is in Library, under Synchronization.
+        Keeps this project the same as a copy on a server. It is in the side panel under Modules, Synchronization.
 
         No server can be connected in this version. Everything stays on this computer.
 

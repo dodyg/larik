@@ -412,7 +412,7 @@ public sealed class PluginTests
         using (var project = Project.Open(directory))
         {
             var module = new Sample("dev.larik.profiles");
-            await using var host = new PluginHost(project, safeMode: false);
+            await using var host = new PluginHost(Scenario.Store(project), safeMode: false);
             await host.ActivateAsync(module);
             module.Context!.Data.Write(value);
             ProjectArchive.Create(project, archive);
@@ -423,14 +423,14 @@ public sealed class PluginTests
         using (var safe = Project.Open(restored))
         {
             // Opened and edited in safe mode, without the module.
-            await using var host = new PluginHost(safe, safeMode: true);
+            await using var host = new PluginHost(Scenario.Store(safe), safeMode: true);
             await host.ActivateAsync(new Sample("dev.larik.profiles"));
         }
 
         using var again = Project.Open(restored);
         var back = new Sample("dev.larik.profiles");
         var other = new Sample("dev.larik.other");
-        await using var reopened = new PluginHost(again, safeMode: false);
+        await using var reopened = new PluginHost(Scenario.Store(again), safeMode: false);
         await reopened.ActivateAsync(back);
         await reopened.ActivateAsync(other);
         await Assert.That(back.Context!.Data.Read("document", Scenario.DocumentId, "profile")).IsEqualTo(value);

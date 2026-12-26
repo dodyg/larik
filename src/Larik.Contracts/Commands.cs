@@ -382,6 +382,7 @@ public sealed record NameRevisionCommand(
 
 /// <summary>Replaces the text of a document and keeps the text it replaces, for restoring a draft or applying chosen
 /// changes of one. Refused when the document is no longer at the base revision.</summary>
+/// <param name="RestoredId">The draft whose text this is, to bring back what modules kept with it, or empty.</param>
 public sealed record ReplaceKeepingCommand(
     int SchemaVersion,
     Guid OperationId,
@@ -395,7 +396,8 @@ public sealed record ReplaceKeepingCommand(
     Guid RevisionId,
     Guid BaseRevisionId,
     Guid SnapshotId,
-    string Name);
+    string Name,
+    Guid RestoredId = default);
 
 /// <summary>A folder or document an import adds. Folders have no source; an empty document none either.</summary>
 public sealed record ImportedNode(
@@ -452,6 +454,17 @@ public sealed record SetSpellingCommand(
     DateTimeOffset Timestamp,
     long ExpectedVersion,
     SpellingSettings Settings);
+
+/// <summary>A module keeps a value in the project. One of a lower schema than what is there is refused.</summary>
+public sealed record StoreModuleDataCommand(
+    int SchemaVersion,
+    Guid OperationId,
+    Guid ProjectId,
+    Guid ActorId,
+    Guid ReplicaId,
+    DateTimeOffset Timestamp,
+    long ExpectedVersion,
+    ModuleData Data);
 
 /// <summary>One step of an accepted set of changes. Each step sees what the ones before it did.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]

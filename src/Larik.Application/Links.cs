@@ -95,7 +95,7 @@ public sealed class Links
             .Where(link => !link.IsImage && link.Url?.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) == true)
             .Select(link => (
                 Parsed: Guid.TryParse(link.Url![Scheme.Length..].Split('#', '?')[0], out var target) ? target : Guid.Empty,
-                Label: string.Concat(link.Descendants<LiteralInline>().Select(l => l.Content.ToString())),
+                Label: LarikMarkdown.Letters(link),
                 link.Span.Start,
                 link.Span.Length))
             .ToList();

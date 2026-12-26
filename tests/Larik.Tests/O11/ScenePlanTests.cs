@@ -121,6 +121,23 @@ public sealed class ScenePlanTests
     }
 
     [Test]
+    public async Task A_scene_has_locations_that_are_offered_again_and_filter_the_outline()
+    {
+        using var window = await OpenAsync();
+        window.Type("Text.\n");
+        var scene = window.Desk.Document!.Value;
+
+        await Assert.That(Set(window, "location", "Harbour", "Attic")).IsTrue();
+        Scene(window, "B", "---\nlocation: Harbour\n---\nText.\n");
+        await Assert.That(window.Workspace.FieldValues(scene, Field(window, "location"))).IsEquivalentTo(new[] { "Harbour", "Attic" });
+        await Assert.That(string.Join('|', window.Workspace.KnownValues(Field(window, "location")))).IsEqualTo("Attic|Harbour");
+
+        var choice = new OutlineChoice();
+        choice.Choose("location", "Attic");
+        await Assert.That(Shown(window, choice)).IsEqualTo("Chapter 1|>Scene 1");
+    }
+
+    [Test]
     [Arguments("1912-04-14", "1912-04-15", -1)]
     [Arguments("1912-4-14", "1912-04-14", 0)]
     [Arguments("1912-04-14", "1912-04-14 09:30", -1)]
@@ -139,7 +156,7 @@ public sealed class ScenePlanTests
         using var window = await OpenAsync();
         window.Type("---\npov: Ada\nmood: calm\n---\nText.\n");
         await Assert.That(PlannedFields.For(window.Desk).Count).IsEqualTo(1);
-        await Assert.That(window.Desk.Inspector!.Elsewhere).IsEquivalentTo(new[] { "pov", "plot", "when" });
+        await Assert.That(window.Desk.Inspector!.Elsewhere).IsEquivalentTo(new[] { "pov", "plot", "location", "when" });
         window.Workspace.Move(window.Desk.Document!.Value, window.Workspace.ResearchId, 0);
         await Assert.That(PlannedFields.For(window.Desk).Count).IsEqualTo(0);
         await Assert.That(window.Desk.Inspector!.Elsewhere).IsEmpty();

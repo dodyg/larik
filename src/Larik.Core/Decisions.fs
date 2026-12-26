@@ -2,6 +2,7 @@
 module internal Larik.Core.Decisions
 
 open System
+open System.Collections.Generic
 open System.Text.Json
 open Larik.Contracts
 open Larik.Core.Structure
@@ -444,6 +445,17 @@ let decideDescribeAsset (shared: Shared) (header: Header) (role: ActorRole) (com
 let decideRemoveAsset (shared: Shared) (header: Header) (role: ActorRole) (command: RemoveAssetCommand) =
     cataloguing shared header role (AssetRemoved command.AssetId)
 
+let decideModuleData (shared: Shared) (header: Header) (role: ActorRole) (command: StoreModuleDataCommand) =
+    cataloguing shared header role (ModuleDataStored command.Data)
+
+let private sameData (first: IReadOnlyList<ModuleData> | null) (second: IReadOnlyList<ModuleData> | null) =
+    let listed (data: IReadOnlyList<ModuleData> | null) =
+        match data with
+        | null -> []
+        | values -> List.ofSeq values
+
+    listed first = listed second
+
 /// A named draft holds exactly what the document held when it was named.
 let private keep (shared: Shared) (kept: NamedRevision) =
     match checkBody shared kept.NodeId kept.Source with
@@ -454,7 +466,10 @@ let private keep (shared: Shared) (kept: NamedRevision) =
             Error Rejection.DuplicateRevision
         elif String.IsNullOrWhiteSpace kept.Name || kept.Name.Length > 200 || not (isWellFormed kept.Name) then
             Error Rejection.InvalidText
-        elif kept.Source <> source shared kept.NodeId then
+        elif
+            kept.Source <> source shared kept.NodeId
+            || not (sameData kept.Data (Library.moduleDataOf shared kept.NodeId))
+        then
             Error Rejection.StaleRevision
         else
             Ok
@@ -463,7 +478,7 @@ let private keep (shared: Shared) (kept: NamedRevision) =
     | rejection -> Error rejection
 
 let private kept (shared: Shared) (header: Header) (node: Guid) (snapshot: Guid) (name: string) =
-    NamedRevision(snapshot, node, name, header.Timestamp, source shared node)
+    NamedRevision(snapshot, node, name, header.Timestamp, source shared node, Library.moduleDataOf shared node)
 
 let decideName (shared: Shared) (header: Header) (role: ActorRole) (command: NameRevisionCommand) =
     match admit shared header (Rules.mayEdit role) with
@@ -473,6 +488,38 @@ let decideName (shared: Shared) (header: Header) (role: ActorRole) (command: Nam
         keep shared draft
         |> Result.bind (fun _ -> accept shared header (RevisionNamed draft) [||])
     | rejection -> Error rejection
+
+/// What modules kept with the draft that is brought back, or null when nothing changes for them.
+let private restoredData (shared: Shared) (command: ReplaceKeepingCommand) =
+    let kept (data: IReadOnlyList<ModuleData> | null) : Result<IReadOnlyList<ModuleData> | null, Rejection> = Ok data
+
+    if command.RestoredId = Guid.Empty then
+        kept null
+    else
+        match shared.Named.TryFind command.RestoredId with
+        | Some draft when draft.NodeId = command.NodeId && draft.Source = command.Source ->
+            if sameData draft.Data (Library.moduleDataOf shared command.NodeId) then
+                kept null
+            else
+                match draft.Data with
+                | null -> kept [||]
+                | data -> kept data
+        | _ -> Error Rejection.UnknownRevision
+
+/// Puts back what modules kept for a document, older schemas included.
+let private bringBack (node: Guid) (restored: IReadOnlyList<ModuleData> | null) (shared: Shared) =
+    match restored with
+    | null -> Ok shared
+    | data when data |> Seq.exists (fun value -> isNull (box value) || value.OwnerId <> node) -> Error Rejection.UnknownNode
+    | data ->
+        match data |> Seq.map (Library.checkModuleData shared) |> Seq.tryFind (fun found -> found <> Rejection.None) with
+        | Some rejection -> Error rejection
+        | None ->
+            let others = shared.ModuleData |> Map.filter (fun _ value -> value.OwnerId <> node)
+
+            Ok
+                { shared with
+                    ModuleData = data |> Seq.fold (fun all value -> all.Add(Library.moduleKey value, value)) others }
 
 let decideReplaceKeeping (shared: Shared) (header: Header) (role: ActorRole) (command: ReplaceKeepingCommand) =
     match admit shared header (Rules.mayEdit role) with
@@ -487,11 +534,12 @@ let decideReplaceKeeping (shared: Shared) (header: Header) (role: ActorRole) (co
                 let draft = kept shared header command.NodeId command.SnapshotId command.Name
 
                 keep shared draft
-                |> Result.bind (fun _ ->
+                |> Result.bind (fun _ -> restoredData shared command)
+                |> Result.bind (fun data ->
                     accept
                         shared
                         header
-                        (TextReplacedKeeping(command.NodeId, command.RevisionId, command.Source, draft))
+                        (TextReplacedKeeping(command.NodeId, command.RevisionId, command.Source, draft, data))
                         [| current |])
             | Rejection.None, rejection
             | rejection, _ -> Error rejection
@@ -629,12 +677,14 @@ let private evolve (schema: int) (shared: Shared, bases: Guid list) (event: Proj
 
                 { next with
                     Threads = next.Threads |> Map.filter (fun id _ -> not (gone.Contains id))
-                    Named = next.Named |> Map.filter (fun _ draft -> not (removed.Contains draft.NodeId)) },
+                    Named = next.Named |> Map.filter (fun _ draft -> not (removed.Contains draft.NodeId))
+                    ModuleData = next.ModuleData |> Map.filter (fun _ data -> not (removed.Contains data.OwnerId)) },
                 bases)
     | :? RevisionNamed as named when schema > 1 ->
         keep shared named.Revision |> Result.map (fun next -> next, bases)
     | :? TextReplacedKeeping as replaced when schema > 1 && replaced.Kept.NodeId = replaced.NodeId ->
         keep shared replaced.Kept
+        |> Result.bind (bringBack replaced.NodeId replaced.Data)
         |> Result.bind (fun next -> revise next bases replaced.NodeId replaced.RevisionId replaced.Source)
     | :? NodeDetailsChanged as changed when schema > 1 ->
         match checkDetails shared changed.NodeId changed.Details with
@@ -815,7 +865,8 @@ let apply (shared: Shared) (batch: EventBatch) : Result<Shared, Rejection> =
             | :? AssetRemoved
             | :? SourceSaved
             | :? SourceRemoved
-            | :? SpellingSet when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
+            | :? SpellingSet
+            | :? ModuleDataStored when schema > 1 -> Library.apply current event |> Result.map (fun next -> next, unused)
             | :? ThreadOpened
             | :? ThreadReplied
             | :? ThreadResolved

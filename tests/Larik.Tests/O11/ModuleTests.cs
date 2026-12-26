@@ -79,10 +79,13 @@ public sealed class ModuleTests
     {
         using var writing = new Writing();
         const string source = "- [ ] Buy rope\n- [x] Check tides\n\n:::unknown {keep=me}\ninside\n:::\n";
-        writing.Type(writing.Scene, source);
+        const string plain = "- [ ] Buy rope\n- [x] Check tides\n\n";
+        writing.Type(writing.Scene, plain);
         var modules = writing.Workspace.Modules;
         await modules.ActivateAsync(new ChecklistViewModule());
         await Eventually.TrueAsync(() => writing.Workspace.ViewOf(writing.Scene, ChecklistViewModule.Id)?.Contains("\u2610 Buy rope") == true);
+        writing.Type(writing.Scene, source[plain.Length..]);
+        await Eventually.TrueAsync(() => writing.Workspace.ViewOf(writing.Scene, ChecklistViewModule.Id)?.Contains("line 4") == true);
         await Assert.That(writing.Workspace.Current(writing.Scene)).IsEqualTo(source);
 
         await modules.DisableAsync(ChecklistViewModule.Id);

@@ -481,6 +481,15 @@ public sealed partial class Project : ICommitSource
                 // Details and the asset catalog are kept in the log and checkpoints.
                 case NodeDetailsChanged or AssetFolderAdded or AssetAdded or AssetDescribed or AssetRemoved or SourceSaved or SourceRemoved or SpellingSet:
                     break;
+                // Kept in the log and checkpoints too. What an earlier version kept in a table is out of date now.
+                case ModuleDataStored { Data: var data }:
+                    if (Exists("SELECT 1 FROM sqlite_master WHERE name = 'extension_state'"))
+                    {
+                        Write("DELETE FROM extension_state WHERE module_id = $module AND scope = $scope AND owner_id = $owner AND key = $key",
+                            ("$module", data.ModuleId), ("$scope", data.Scope), ("$owner", data.OwnerId.ToString("D")), ("$key", data.Key));
+                    }
+
+                    break;
                 case ActionUndone or ActionRedone or ChangesApplied:
                     break;
                 // Threads are kept only in the log and checkpoints, apart from the text tables.

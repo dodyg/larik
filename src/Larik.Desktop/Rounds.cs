@@ -69,7 +69,7 @@ internal sealed partial class Workspace
     private ReviewRounds LoadRounds()
     {
         ReviewData? kept = null;
-        if (project.ReadExtension(ReviewModule.Id, "project", ProjectId, "rounds") is { } stored)
+        if (Kept.ReadExtension(ReviewModule.Id, "project", ProjectId, "rounds") is { } stored)
         {
             try
             {
@@ -94,7 +94,7 @@ internal sealed partial class Workspace
             throw new InvalidDataException("The reviews of this project were made by another version, so they are not changed.");
         }
 
-        project.WriteExtension(ReviewModule.Id, new ExtensionValue("project", ProjectId, "rounds", ReviewSchema,
+        Kept.WriteExtension(ReviewModule.Id, new ExtensionValue("project", ProjectId, "rounds", ReviewSchema,
             JsonSerializer.Serialize(new ReviewData(people, Rounds.Book), ReviewJson.Default.ReviewData)));
     }
 

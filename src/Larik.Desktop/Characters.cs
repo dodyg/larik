@@ -16,11 +16,11 @@ internal sealed class CharactersModule() : BundledModule(Id, Help, readsProject:
 
         ## Add a character
 
-        Press **New character…** in Library, under Characters, and type a name. It is a document in a folder named Characters, with headings for role, appearance, background and notes. You can also put any document into that folder yourself.
+        Press **New character…** in the side panel under Modules, Characters, and type a name. It is a document in a folder named Characters, with headings for role, appearance, background and notes. You can also put any document into that folder yourself.
 
         ## See where someone appears
 
-        Library, Characters lists every character with the scenes that name them. Choose a scene to go to the name in the text.
+        Modules, Characters lists every character with the scenes that name them. Choose a scene to go to the name in the text.
 
         ## Other names
 

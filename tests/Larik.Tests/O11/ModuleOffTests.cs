@@ -23,7 +23,7 @@ public sealed class ModuleOffTests
         // A desk of its own, because a desk remembers every group it has shown.
         await window.ReopenAsync();
         using var library = new LibraryView(window.Desk);
-        library.View(null);
+        library.ModuleSections();
         return window.Desk.Folds.Titles.Contains(title);
     }
 

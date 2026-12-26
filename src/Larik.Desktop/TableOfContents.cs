@@ -5,7 +5,7 @@ using Larik.Plugin.Abstractions;
 namespace Larik.Desktop;
 
 /// <summary>Lists the headings of the open document where the writer asks, as ordinary Markdown.</summary>
-internal sealed partial class TableOfContentsModule() : BundledModule(Id, Help)
+internal sealed partial class TableOfContentsModule() : BundledModule(Id, Help, readsSource: true)
 {
     public const string Id = "dev.larik.table-of-contents";
 

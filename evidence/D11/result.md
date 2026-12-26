@@ -8,4 +8,4 @@ Run: the 10 D11 test cases: conflicting shortcut, failed and hanging activation,
 
 Later the same day the window came to use the host; see O11. As of D11 itself:
 
-Limits: nothing in the window or `Workspace` uses the host yet, and there is no bundled module, palette or menu. Extension data is written directly, not as operations in the log, so replay does not rebuild it and revisions do not capture it, which is short of architecture section 5. The `extension_state` table is made on first write and is not in `schema/v1.sql`. Listeners and commands run in process; a command that never returns is not stopped.
+Limits: nothing in the window or `Workspace` uses the host yet, and there is no bundled module, palette or menu. (Changed 2026-12-26, see O11.) Extension data is written directly, not as operations in the log, so replay does not rebuild it and revisions do not capture it, which is short of architecture section 5. The `extension_state` table is made on first write and is not in `schema/v1.sql`. Listeners and commands run in process; a command that never returns is not stopped.

@@ -38,7 +38,7 @@ internal static class HelpTopics
 
             - The **binder** on the left holds your documents and folders.
             - The **pages** at the top show your work in different ways: Write, Board, Overview and Read.
-            - The **side panel** on the right has Metadata, Revise, Find, Library and Settings. It shows on the Write page.
+            - The **side panel** on the right has six tabs: Metadata, Revise, Find, Library, Modules and Settings. Rest the pointer on a picture to see its name. It shows on the Write page.
             - The **Project** menu holds backups and whatever concerns the whole project.
 
             Press {keys["commandSearch"]} to find any command by its name.
@@ -89,6 +89,10 @@ internal static class HelpTopics
             | `[words](address)` | A link |
             | `:smile:` | An emoji, by its GitHub name |
             | `text[^1]` and `[^1]: note` | A footnote |
+            | `*[HTML]: Hyper Text Markup Language` | An abbreviation: `HTML` is underlined, and pressing it says what it stands for |
+            | `""Title""` | The title of a cited work, in italics |
+            | `^^^` above and below, words after the closing `^^^` | A figure with a caption |
+            | `^^ words` | A footer: small text at that place, not at the foot of each page |
 
             ## Emoji
 
@@ -267,7 +271,7 @@ internal static class HelpTopics
             The image is copied into the project. An image that a document or a draft uses cannot be removed.
             """);
         yield return new("Library", "Sources and citations", """
-            Open **Library**, Sources. Add a source by hand, or import a CSL-JSON file, which most reference managers can write.
+            Open **Library**, Sources. Add a source by hand, or import a CSL-JSON file, which most reference managers can write. By hand you give the type, the authors one to a line as Family, Given, and where it appeared, with volume, pages and DOI.
 
             Press **Cite** to put a citation at the cursor. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one.
 
@@ -340,7 +344,9 @@ internal static class HelpTopics
         yield return new("Setting up", "Modules", $"""
             Modules add features that not everyone needs. All of them are off until you turn them on.
 
-            Press {keys["modules"]}, or choose **Modules…** in the Project menu, and use the switches. The settings of a module are under its switch, and the question mark explains it. What a module adds for the open document is in the side panel, under Library. Your choice holds for this project on this computer, unless the module says that it holds for every project.
+            Press {keys["modules"]}, or choose **Modules…** in the Project menu, and use the switches. The settings of a module are under its switch, and the question mark explains it. Your choice holds for this project on this computer, unless the module says that it holds for every project.
+
+            Many modules add something to the **Modules** tab of the side panel. A module with a single button is a picture at the top: rest the pointer on it to see its name. The others have a section with their name. The picture with two switches opens the page where you turn modules on. Some modules work elsewhere, such as above the text or under Metadata; their own topic says where.
 
             If a module keeps failing, Larik turns it off and says so. Your text does not depend on any module.
 

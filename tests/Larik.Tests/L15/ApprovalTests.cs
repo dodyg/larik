@@ -1,6 +1,7 @@
 using Larik.Application;
 using Larik.Contracts;
 using Larik.Core;
+using Larik.Storage;
 using Larik.Publishing;
 using Larik.Tests.O01;
 using Microsoft.Extensions.Time.Testing;
@@ -118,7 +119,7 @@ public sealed class ApprovalTests
                 await Assert.That(await desk.Binder.Session.ExecuteAsync(_ => null)).IsEqualTo(Rejection.NotPermitted);
                 await Assert.That(desk.Approvals.Authorize(preview, desk.Me)).IsNull();
                 await Assert.That(desk.Approvals.Apply(held.Id, desk.Me).Applied).IsFalse();
-                await Assert.That(() => desk.Binder.Project.WriteExtension("m", new("project", Guid.Empty, "k", 1, "{}")))
+                await Assert.That(() => new ModuleStore(desk.Binder.Project, desk.Binder.Session, desk.Me, Guid.NewGuid(), desk.Time).WriteExtension("m", new("project", Guid.Empty, "k", 1, "{}")))
                     .Throws<UnapprovedOriginException>();
                 await Assert.That(() => desk.Binder.Project.ImportOriginal(Guid.NewGuid(), [1], "png"))
                     .Throws<UnapprovedOriginException>();

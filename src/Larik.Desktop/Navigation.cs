@@ -582,7 +582,7 @@ internal sealed class Navigator
 
         var text = Workspace.Current(here.Document);
         return LarikMarkdown.Parse(text).Descendants<HeadingBlock>().Select(heading => new Entry(
-            string.Concat(heading.Inline!.Descendants<LiteralInline>().Select(l => l.Content.ToString())),
+            LarikMarkdown.Letters(heading.Inline!),
             () => Jump(here with { Offset = heading.Span.Start }), Level: heading.Level - 1));
     }
 
