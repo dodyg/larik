@@ -137,7 +137,7 @@ public sealed class PanelTests
                 navigator.View();
             }
 
-            _ = (revise.View(), revise.Details(), library.View(null), look.Sections(navigator.Settings()));
+            _ = (revise.View(), revise.Details(), library.View(null), library.ModuleSections(), look.Sections(navigator.Settings()));
         }
 
         Build();

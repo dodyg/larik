@@ -113,7 +113,21 @@ public sealed record AssetRecord(
     int Height);
 
 /// <summary>The kept text of a document as it was, under a name. It never changes.</summary>
-public sealed record NamedRevision(Guid SnapshotId, Guid NodeId, string Name, DateTimeOffset At, string Source);
+/// <param name="Data">What modules kept for the document then, or null for nothing.</param>
+public sealed record NamedRevision(
+    Guid SnapshotId,
+    Guid NodeId,
+    string Name,
+    DateTimeOffset At,
+    string Source,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ModuleData>? Data = null);
+
+/// <summary>
+/// A value that a module keeps in the project. The module, scope, owner and key name it together, and
+/// what the JSON means is known to the module alone.
+/// </summary>
+/// <param name="Scope">"document" for data that belongs to the document <paramref name="OwnerId"/> and goes with it.</param>
+public sealed record ModuleData(string ModuleId, string Scope, Guid OwnerId, string Key, int SchemaVersion, string Json);
 
 /// <summary>What a read-only query can see of one manuscript document.</summary>
 public sealed record QueryRow(Guid NodeId, string Title, string Status, int WordCount, int Target);

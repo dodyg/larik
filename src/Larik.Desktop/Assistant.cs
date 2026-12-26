@@ -19,7 +19,7 @@ internal sealed class AssistantModule() : BundledModule(Id, Help)
     public const string Id = "dev.larik.research-assistant";
 
     private const string Help = """
-        Asks a language model about passages that you choose. Its panel is in Library, under Research assistant.
+        Asks a language model about passages that you choose. It is in the side panel under Modules, Research assistant.
 
         This version comes with no model and connects to no research server, so there is nothing to ask yet.
 

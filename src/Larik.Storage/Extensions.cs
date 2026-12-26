@@ -1,18 +1,19 @@
+using System.Text.Json;
+using Larik.Application;
 using Larik.Contracts;
+using Larik.Core;
 using Larik.Plugin.Abstractions;
 using Larik.Plugin.Hosting;
 
 namespace Larik.Storage;
 
-/// <summary>
-/// Data that modules keep in the project, keyed by module. It is stored as written, so it stays
-/// while the module is absent and travels with backups. It is not part of the operation log.
-/// </summary>
-public sealed partial class Project : IExtensionStore
+public sealed partial class Project
 {
-    private const int MaximumExtensionBytes = 1 << 20;
-
-    public ExtensionValue? ReadExtension(string moduleId, string scope, Guid ownerId, string key)
+    /// <summary>
+    /// What an earlier version of Larik kept for a module in a table of its own, outside the operation
+    /// log. It is read until the module writes the value again, which moves it into the log.
+    /// </summary>
+    internal ExtensionValue? ReadEarlierExtension(string moduleId, string scope, Guid ownerId, string key)
     {
         lock (gate)
         {
@@ -28,33 +29,61 @@ public sealed partial class Project : IExtensionStore
             return reader.Read() ? new ExtensionValue(scope, ownerId, key, reader.GetInt32(0), reader.GetString(1)) : null;
         }
     }
+}
 
+/// <summary>
+/// Data that modules keep in the project, keyed by module. Each write is an operation of the project, so
+/// the data is replayed, travels with backups and stays while the module is absent. It has no undo step.
+/// Not thread safe for writing, like the session.
+/// </summary>
+public sealed class ModuleStore(Project project, ProjectSession session, Guid actorId, Guid replicaId, TimeProvider time)
+    : IExtensionStore, IProjectLinks
+{
+    private const string LinksModule = "dev.larik.assignments";
+
+    public ExtensionValue? ReadExtension(string moduleId, string scope, Guid ownerId, string key) =>
+        Engine.ModuleData(session.State, moduleId, scope, ownerId, key) is { } data
+            ? new(data.Scope, data.OwnerId, data.Key, data.SchemaVersion, data.Json)
+            : project.ReadEarlierExtension(moduleId, scope, ownerId, key);
+
+    /// <summary>Writes nothing when the value is what is there. Data of a newer schema is not written over.</summary>
     public void WriteExtension(string moduleId, ExtensionValue value)
     {
         Origin.Demand("change project data");
-        if (System.Text.Encoding.UTF8.GetByteCount(value.Json) > MaximumExtensionBytes)
+        var before = ReadExtension(moduleId, value.Scope, value.OwnerId, value.Key);
+        if (before == value)
         {
-            throw new ArgumentException("The value is too large.", nameof(value));
+            return;
         }
 
-        using (System.Text.Json.JsonDocument.Parse(value.Json))
+        // The core compares with what is in the log, and this also with what is not there yet.
+        var rejection = before?.SchemaVersion > value.SchemaVersion
+            ? Rejection.NewerData
+            : session.BetweenSaves(() => session.Execute(new StoreModuleDataCommand(
+                ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, actorId, replicaId, time.GetUtcNow(),
+                session.State.Version, new(moduleId, value.Scope, value.OwnerId, value.Key, value.SchemaVersion, value.Json))));
+        switch (rejection)
         {
-        }
-
-        lock (gate)
-        {
-            Transact(transaction =>
-            {
-                Execute(transaction, """
-                    CREATE TABLE IF NOT EXISTS extension_state (
-                        module_id TEXT NOT NULL, scope TEXT NOT NULL, owner_id TEXT NOT NULL, key TEXT NOT NULL,
-                        schema_version INTEGER NOT NULL, json TEXT NOT NULL,
-                        PRIMARY KEY (module_id, scope, owner_id, key)) STRICT
-                    """);
-                Execute(transaction, "INSERT OR REPLACE INTO extension_state VALUES ($module, $scope, $owner, $key, $version, $json)",
-                    ("$module", moduleId), ("$scope", value.Scope), ("$owner", value.OwnerId.ToString("D")),
-                    ("$key", value.Key), ("$version", value.SchemaVersion), ("$json", value.Json));
-            });
+            case Rejection.None:
+                break;
+            case Rejection.NewerData:
+                throw new InvalidDataException("This data was written by a newer version of the module, so it is not changed.");
+            case Rejection.InvalidText:
+                throw new ArgumentException("The value is too large or is not JSON.", nameof(value));
+            default:
+                throw new InvalidOperationException($"The value was not kept: {rejection}.");
         }
     }
+
+    public Guid ProjectId => project.ProjectId;
+
+    public Guid CopyId => project.CopyId;
+
+    public IReadOnlyList<Guid> ReadLinks() =>
+        ReadExtension(LinksModule, "project", Guid.Empty, "links") is { SchemaVersion: 1 } value
+            ? JsonSerializer.Deserialize(value.Json, StorageJson.Default.GuidArray)!
+            : [];
+
+    public void WriteLinks(IReadOnlyList<Guid> assignments) => WriteExtension(LinksModule, new ExtensionValue(
+        "project", Guid.Empty, "links", 1, JsonSerializer.Serialize([.. assignments], StorageJson.Default.GuidArray)));
 }

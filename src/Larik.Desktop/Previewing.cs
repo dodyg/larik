@@ -58,9 +58,25 @@ internal sealed class PreviewView(Desk desk)
         desk, "Export this preview as Markdown", desk.Workspace.Name + ".md", ".md",
         (path, replace) => desk.Workspace.ExportMarkdownAsync(path, desk.LeftOut, replace, desk.Retitled, frozen), asked: true);
 
-    public Task ExportWordAsync() => Exporting.ToFileAsync(
+    /// <summary>Asks first when diagrams would be written as code, because their module is off.</summary>
+    public Task ExportWordAsync()
+    {
+        if (desk.Workspace.UndrawnDiagram(Frozen ?? desk.Workspace.Publication(desk.LeftOut, desk.Retitled)) is not { } undrawn)
+        {
+            return WriteWordAsync(diagramsAsCode: false);
+        }
+
+        desk.Ask(new(
+            "Export diagrams as code?",
+            undrawn + (desk.Workspace.SafeMode ? " Modules stay off in safe mode." : " Turn the module on under Modules to have diagrams drawn."),
+            () => WriteWordAsync(diagramsAsCode: true),
+            Confirm: "Export as code"));
+        return Task.CompletedTask;
+    }
+
+    private Task WriteWordAsync(bool diagramsAsCode) => Exporting.ToFileAsync(
         desk, "Export as Word", desk.Workspace.Name + ".docx", ".docx",
-        (path, replace) => desk.Workspace.ExportWordAsync(path, desk.LeftOut, replace, desk.Retitled, Frozen), asked: true);
+        (path, replace) => desk.Workspace.ExportWordAsync(path, desk.LeftOut, replace, desk.Retitled, Frozen, diagramsAsCode), asked: true);
 
     public IEnumerable<Blob> Items()
     {

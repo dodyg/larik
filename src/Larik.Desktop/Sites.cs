@@ -21,7 +21,7 @@ internal sealed class SitesModule() : BundledModule(Id, Help)
     public const string Id = "dev.larik.websites";
 
     private const string Help = """
-        Keeps documents as drafts on a website, and takes in images from outside libraries. Its panels are in Library, under Websites and Image libraries.
+        Keeps documents as drafts on a website, and takes in images from outside libraries. They are in the side panel under Modules, as Websites and Image libraries.
 
         No website and no image library can be connected in this version, so the panels stay empty.
 

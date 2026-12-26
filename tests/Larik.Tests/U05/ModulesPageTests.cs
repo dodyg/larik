@@ -17,14 +17,11 @@ public sealed class ModulesPageTests
         using var window = new Window();
         await window.Workspace.EnableModuleAsync(ReadingTimeModule.Id);
         using var host = new Host(window.Launcher);
-        host.Press("Library");
-        window.Desk.Folds.Set("Images", false);
-        window.Desk.Say("");
-        host.Frame();
+        host.Press("Modules");
         await Assert.That(host.Shows("1 on")).IsTrue();
         await Assert.That(host.Shows("Reading time")).IsFalse();
 
-        host.Press("Modules");
+        host.Press("Choose modules");
         await Assert.That(host.Shows(Search)).IsTrue();
         await Assert.That(host.Shows("Reading time")).IsTrue();
         await Assert.That(host.Shows("Side panel")).IsFalse();
@@ -133,10 +130,79 @@ public sealed class ModulesPageTests
     {
         using var window = new Window();
         using var library = new LibraryView(window.Desk);
-        library.View(null);
-        await Assert.That(window.Desk.Folds.Titles).DoesNotContain("Module tools");
+        library.ModuleSections();
+        await Assert.That(window.Desk.Folds.Titles).IsEmpty();
         await window.Workspace.EnableModuleAsync(ChecklistViewModule.Id);
+        await window.Workspace.EnableModuleAsync(MermaidModule.Id);
+        library.ModuleSections();
+        await Assert.That(window.Desk.Folds.Titles).IsEquivalentTo(new[] { "Diagrams" });
         library.View(null);
-        await Assert.That(window.Desk.Folds.Titles).Contains("Module tools");
+        await Assert.That(window.Desk.Folds.Titles).Contains("Images").And.Contains("Backups");
+    }
+
+    [Test]
+    public async Task The_side_panel_is_chosen_by_pictures_that_have_names_and_says_which_is_open()
+    {
+        using var window = new Window();
+        using var host = new Host(window.Launcher);
+        // The name of the one that is open stands beside its picture.
+        await Assert.That(host.Count("Metadata")).IsEqualTo(2);
+        foreach (var name in new[] { "Revise", "Find", "Library", "Modules", "Settings" })
+        {
+            await Assert.That(host.Count(name)).IsEqualTo(1);
+            host.Press(name);
+            await Assert.That(host.Count(name)).IsEqualTo(2);
+        }
+
+        host.Press("Modules");
+        await Assert.That(host.Shows("No modules are on.")).IsTrue();
+    }
+
+    [Test]
+    public async Task The_modules_tab_shows_each_module_under_its_name()
+    {
+        using var window = new Window();
+        foreach (var id in new[] { CharactersModule.Id, MermaidModule.Id, WritingDaysModule.Id, ChecklistViewModule.Id, TextExchangeModule.Id })
+        {
+            await window.Workspace.EnableModuleAsync(id);
+        }
+
+        using var host = new Host(window.Launcher);
+        host.Press("Modules");
+        await Assert.That(host.Shows("5 on")).IsTrue();
+        foreach (var name in new[] { "Characters", "Diagrams", "Writing days", "Show Checklist", "Text exchange", "Export as Text" })
+        {
+            await Assert.That(host.Shows(name)).IsTrue().Because(name);
+        }
+
+        host.Press("Library");
+        await Assert.That(host.Shows("Images")).IsTrue();
+        await Assert.That(host.Shows("Characters")).IsFalse();
+    }
+
+    [Test]
+    public async Task A_module_with_one_button_is_a_picture_without_a_section()
+    {
+        using var window = new Window();
+        window.Type("- [ ] Buy rope\n");
+        await window.Workspace.EnableModuleAsync(WritingDaysModule.Id);
+        await window.Workspace.EnableModuleAsync(ChecklistViewModule.Id);
+        // Read before there is a window, because the tests have no thread that belongs to the window.
+        await O11.Eventually.TrueAsync(() => window.Workspace.ViewOf(window.Desk.Document!.Value, ChecklistViewModule.Id) is not null);
+        using var host = new Host(window.Launcher);
+        host.Press("Modules");
+        await Assert.That(window.Desk.Folds.Titles).DoesNotContain("Writing days").And.DoesNotContain("Checklist view");
+        await Assert.That(host.Shows("Show the calendar")).IsFalse();
+        await Assert.That(host.Shows("The modules that are on")).IsFalse();
+
+        // What a view shows stands under the pictures for as long as it is wanted.
+        await Assert.That(host.Shows("0 of 1 done")).IsFalse();
+        host.Press("Show Checklist");
+        await Assert.That(host.Shows("0 of 1 done")).IsTrue();
+        host.Press("Hide Checklist");
+        await Assert.That(host.Shows("0 of 1 done")).IsFalse();
+
+        host.Press("Writing days");
+        await Assert.That(host.Shows("Choose modules")).IsFalse();
     }
 }

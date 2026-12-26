@@ -10,12 +10,12 @@ namespace Larik.Desktop;
 /// <summary>A module that only adds to the host; each bundled one is off until it is turned on.</summary>
 /// <param name="help">What it does and how to use it, in Markdown, for the help under its name.</param>
 internal abstract class BundledModule(
-    string id, string help, bool readsProject = false, ModuleScope scope = ModuleScope.Project) : ILarikPlugin
+    string id, string help, bool readsProject = false, ModuleScope scope = ModuleScope.Project, bool readsSource = false) : ILarikPlugin
 {
     public PluginDescriptor Descriptor { get; } =
         new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject)
         {
-            Help = [new(NameOf(id), help)], Scope = scope,
+            Help = [new(NameOf(id), help)], Scope = scope, ReadsSource = readsSource,
         };
 
     public ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
@@ -73,6 +73,9 @@ internal abstract class BundledModule(
         SyncModule.Id => "Keeps this project the same as a copy on a server.",
         _ => "",
     };
+
+    /// <summary>The bundled module that draws the fenced blocks of a language, or null.</summary>
+    public static string? DrawerOf(string language) => language == "mermaid" ? MermaidModule.Id : null;
 
     /// <summary>The help of every bundled module, whether it is on or not.</summary>
     public static IReadOnlyList<(string ModuleId, HelpTopic Topic)> Topics => field ??=
@@ -138,9 +141,9 @@ internal sealed class MermaidModule() : BundledModule(Id, Help)
         ```
         ~~~
 
-        With the module on, the diagram takes the place of the code in the preview and on the Read page. It is also shown in **Library**, Diagrams, together with any mistake and its line, and a Word export has the picture. A Markdown export keeps the block.
+        With the module on, the diagram takes the place of the code in the preview and on the Read page. It is also shown in the side panel under **Modules**, Diagrams, together with any mistake and its line, and a Word export has the picture. A Markdown export keeps the block.
 
-        With the module off, the block is shown and exported as code.
+        With the module off, the block is shown as code, and a Word export asks before it writes diagrams as code.
         """";
 
     protected override void Register(IPluginContext context) =>
@@ -160,17 +163,17 @@ internal sealed class ChecklistViewModule() : BundledModule(Id, Help)
         Lists the tasks of the open document with how many are done, so that you do not have to look for them in the text.
 
         1. Write tasks as `- [ ] Buy rope`, and `- [x] Buy rope` once they are done.
-        2. Press **Show Checklist** in Library, under Module tools.
+        2. Press the checklist picture on the Modules tab of the side panel, and again to hide it.
 
         The list follows what you write. Your text stays as it is: tick a task by typing the `x` there yourself.
         """;
 
-    protected override void Register(IPluginContext context) => context.AddView(new(Id, "Checklist", List));
+    protected override void Register(IPluginContext context) => context.AddView(new(
+        Id, "Checklist", List, "M3 6 L5 8 L9 4 M12 6 H21 M3 13 L5 15 L9 11 M12 13 H21 M12 20 H21 M4 20 H7"));
 
-    private static string List(string source)
+    private static string List(string text)
     {
-        // As the text is read: private fields are left out, and an example in a block of code is not a task.
-        var text = LarikMarkdown.Analyze(source).PublicSource;
+        // As the text is read: an example in a block of code is not a task.
         var tasks = LarikMarkdown.Parse(text).Descendants<TaskList>().ToList();
         if (tasks.Count == 0)
         {
@@ -200,7 +203,7 @@ internal sealed class TextExchangeModule() : BundledModule(Id, Help)
     public const string Id = "dev.larik.text-exchange";
 
     private const string Help = """
-        Adds two buttons to Library, under Module tools.
+        Adds two buttons to the side panel, under Modules, Text exchange.
 
         - **Export as Text** writes the manuscript to a `.txt` file. Private fields, notes and whatever is left out of the manuscript do not go along. Markdown marks stay in it.
         - **Import Text by heading** reads a `.txt` or `.md` file and makes a document of every line that starts with `# `. You see the titles before anything is added, and they go to the end of the Manuscript.

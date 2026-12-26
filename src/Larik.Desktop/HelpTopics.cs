@@ -38,7 +38,7 @@ internal static class HelpTopics
 
             - The **binder** on the left holds your documents and folders.
             - The **pages** at the top show your work in different ways: Write, Board, Overview and Read.
-            - The **side panel** on the right has Metadata, Revise, Find, Library and Settings. It shows on the Write page.
+            - The **side panel** on the right has six tabs: Metadata, Revise, Find, Library, Modules and Settings. Rest the pointer on a picture to see its name. It shows on the Write page.
             - The **Project** menu holds backups and whatever concerns the whole project.
 
             Press {keys["commandSearch"]} to find any command by its name.
@@ -340,7 +340,9 @@ internal static class HelpTopics
         yield return new("Setting up", "Modules", $"""
             Modules add features that not everyone needs. All of them are off until you turn them on.
 
-            Press {keys["modules"]}, or choose **Modules…** in the Project menu, and use the switches. The settings of a module are under its switch, and the question mark explains it. What a module adds for the open document is in the side panel, under Library. Your choice holds for this project on this computer, unless the module says that it holds for every project.
+            Press {keys["modules"]}, or choose **Modules…** in the Project menu, and use the switches. The settings of a module are under its switch, and the question mark explains it. Your choice holds for this project on this computer, unless the module says that it holds for every project.
+
+            Many modules add something to the **Modules** tab of the side panel. A module with a single button is a picture at the top: rest the pointer on it to see its name. The others have a section with their name. The picture with two switches opens the page where you turn modules on. Some modules work elsewhere, such as above the text or under Metadata; their own topic says where.
 
             If a module keeps failing, Larik turns it off and says so. Your text does not depend on any module.
 

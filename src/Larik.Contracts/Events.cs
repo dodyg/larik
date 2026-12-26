@@ -36,6 +36,7 @@ namespace Larik.Contracts;
 [JsonDerivedType(typeof(SourceRemoved), "sourceRemoved")]
 [JsonDerivedType(typeof(SpellingSet), "spellingSet")]
 [JsonDerivedType(typeof(ChangesApplied), "changesApplied")]
+[JsonDerivedType(typeof(ModuleDataStored), "moduleDataStored")]
 public abstract record ProjectEvent;
 
 public sealed record ProjectCreated(string Name, Guid ManuscriptId, Guid ResearchId, Guid TrashId) : ProjectEvent;
@@ -127,7 +128,13 @@ public sealed record AssetRemoved(Guid AssetId) : ProjectEvent;
 
 public sealed record RevisionNamed(NamedRevision Revision) : ProjectEvent;
 
-public sealed record TextReplacedKeeping(Guid NodeId, Guid RevisionId, string Source, NamedRevision Kept) : ProjectEvent;
+/// <param name="Data">What modules keep for the document from now on, when a draft was brought back, or null for no change.</param>
+public sealed record TextReplacedKeeping(
+    Guid NodeId,
+    Guid RevisionId,
+    string Source,
+    NamedRevision Kept,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ModuleData>? Data = null) : ProjectEvent;
 
 /// <summary>One accepted batch. <see cref="Sequence"/> is the project version after applying it.</summary>
 /// <remarks>
@@ -153,6 +160,9 @@ public sealed record SourceSaved(BibliographySource Source) : ProjectEvent;
 public sealed record SourceRemoved(Guid SourceId) : ProjectEvent;
 
 public sealed record SpellingSet(SpellingSettings Settings) : ProjectEvent;
+
+/// <summary>A module keeps a value in the project, in place of the one with the same key. It is not an undo step.</summary>
+public sealed record ModuleDataStored(ModuleData Data) : ProjectEvent;
 
 /// <summary>Opens a batch whose other events were accepted together and are undone together.</summary>
 public sealed record ChangesApplied(string Title) : ProjectEvent;

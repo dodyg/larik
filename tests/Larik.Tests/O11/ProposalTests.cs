@@ -14,7 +14,7 @@ public sealed class ProposalTests
 
     private sealed class Sample(string id, Action<IPluginContext> register) : ILarikPlugin
     {
-        public PluginDescriptor Descriptor { get; } = new(id, new Version(1, 0), 1, 1);
+        public PluginDescriptor Descriptor { get; } = new(id, new Version(1, 0), 1, 1) { ReadsSource = true };
 
         public ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
         {

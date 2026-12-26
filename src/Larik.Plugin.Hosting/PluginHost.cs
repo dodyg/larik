@@ -23,7 +23,8 @@ public sealed record PluginFailure(string ModuleId, string Category, string Deta
 /// </summary>
 public sealed partial class PluginHost(
     IExtensionStore store, bool safeMode, TimeProvider? time = null, TimeSpan? activationLimit = null,
-    TimeSpan? workLimit = null, Func<ReadableProject>? read = null, ISettingStore? settings = null) : IAsyncDisposable
+    TimeSpan? workLimit = null, Func<ReadableProject>? read = null, ISettingStore? settings = null,
+    TimeSpan? fileLimit = null) : IAsyncDisposable
 {
     private const int QueuedEvents = 64;
 
@@ -39,6 +40,7 @@ public sealed partial class PluginHost(
     private readonly TimeProvider time = time ?? TimeProvider.System;
     private readonly TimeSpan activationLimit = activationLimit ?? TimeSpan.FromSeconds(5);
     private readonly TimeSpan workLimit = workLimit ?? TimeSpan.FromSeconds(10);
+    private readonly TimeSpan fileLimit = fileLimit ?? TimeSpan.FromMinutes(5);
     private readonly TimeSpan releaseLimit = TimeSpan.FromSeconds(2);
     private readonly Lock gate = new();
     private readonly Dictionary<string, Module> modules = new(StringComparer.Ordinal);
@@ -183,7 +185,8 @@ public sealed partial class PluginHost(
     /// fallback, and so does a module that is slow or was turned off meanwhile.
     /// </summary>
     /// <param name="shows">Whether the result is shown, so that a refresh asked for meanwhile is ignored.</param>
-    public async Task<T> RunAsync<T>(object contribution, Func<T> call, T fallback, bool shows = false)
+    /// <param name="file">Whether it reads or makes a whole file, which may take minutes and which the writer waits for.</param>
+    public async Task<T> RunAsync<T>(object contribution, Func<T> call, T fallback, bool shows = false, bool file = false)
     {
         Module? owner;
         lock (gate)
@@ -210,7 +213,7 @@ public sealed partial class PluginHost(
         });
         try
         {
-            var result = await running.WaitAsync(workLimit, time).ConfigureAwait(false);
+            var result = await running.WaitAsync(file ? fileLimit : workLimit, time).ConfigureAwait(false);
             lock (gate)
             {
                 owner.Failed.Remove(contribution);
@@ -233,6 +236,12 @@ public sealed partial class PluginHost(
 
     private void Heard(Module module, object listener, Exception? error)
     {
+        if (error is StuckException)
+        {
+            Fail(module, listener, "time-limit", "It took too long.", off: true);
+            return;
+        }
+
         if (error is not null)
         {
             Fail(module, listener, "listener", error.GetType().Name);
@@ -325,7 +334,8 @@ public sealed partial class PluginHost(
             }
 
             // One choice would otherwise let it read every project opened later.
-            if (descriptor is { Scope: ModuleScope.Device, ReadsProject: true })
+            var reads = descriptor.ReadsProject || descriptor.ReadsSource;
+            if (reads && descriptor.Scope == ModuleScope.Device)
             {
                 return Refuse(id, "descriptor", "A module for every project cannot read a project.");
             }
@@ -356,12 +366,14 @@ public sealed partial class PluginHost(
             string? conflict;
             lock (gate)
             {
-                conflict = descriptor.ReadsProject && module.Exporters.Count > 0
-                    ? "A module that reads the project cannot export: it could give away what is private."
+                conflict = reads && module.Exporters.Count > 0
+                    ? "A module that reads private text cannot export: it could give away what is private."
+                    : !reads && module.Tools.Count + module.Proposers.Count > 0
+                    ? "A button or a proposal is given private text, which the module does not say that it reads."
                     : Conflict(module);
                 if (conflict is null)
                 {
-                    module.Start((listener, error) => Heard(made, listener, error), QueuedEvents);
+                    module.Start((listener, error) => Heard(made, listener, error), QueuedEvents, workLimit, time);
                     modules.Add(id, module);
                     return true;
                 }
@@ -500,6 +512,11 @@ public sealed partial class PluginHost(
             return "A button needs a title and a path for its icon.";
         }
 
+        if (candidate.Views.Any(v => (v.Icon.Length > 0 && !IconPath().IsMatch(v.Icon)) || string.IsNullOrWhiteSpace(v.Title)))
+        {
+            return "A view needs a title, and its icon can only be a path.";
+        }
+
         if (candidate.Markdown.SelectMany(m => m.Alerts).Any(a => !Marker().IsMatch(a.Marker) || string.IsNullOrWhiteSpace(a.Title)))
         {
             return "An alert needs a marker of capital letters and a title.";
@@ -532,6 +549,9 @@ public sealed partial class PluginHost(
         static bool Clashes((string Id, string? Shortcut) a, (string Id, string? Shortcut) b) =>
             a.Id == b.Id || (a.Shortcut is not null && string.Equals(a.Shortcut, b.Shortcut, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>A listener did not come back in time. Its thread cannot be taken back.</summary>
+    private sealed class StuckException : Exception;
 
     private bool Refuse(string id, string category, string detail)
     {
@@ -746,7 +766,7 @@ public sealed partial class PluginHost(
         private IExtensionStore Kept =>
             store ?? throw new InvalidOperationException("A module for every project keeps no data in one.");
 
-        public void Start(Action<object, Exception?> heard, int capacity)
+        public void Start(Action<object, Exception?> heard, int capacity, TimeSpan limit, TimeProvider time)
         {
             started = true;
             var queue = events = Channel.CreateBounded<PluginEvent>(
@@ -765,10 +785,15 @@ public sealed partial class PluginHost(
                             return;
                         }
 
+                        var running = Task.Run(() => listener(happened));
                         try
                         {
-                            listener(happened);
+                            await running.WaitAsync(limit, time).ConfigureAwait(false);
                             heard(listener, null);
+                        }
+                        catch (TimeoutException) when (!running.IsCompleted)
+                        {
+                            heard(listener, new StuckException());
                         }
                         catch (Exception error)
                         {

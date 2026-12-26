@@ -292,6 +292,7 @@ internal sealed class Desk
     {
         Rejection.SystemArea => "Manuscript, Research and Trash cannot be changed.",
         Rejection.UnknownNode => "The item is not there any more.",
+        Rejection.NewerData => "A newer version of the module wrote this, so it is not changed.",
         Rejection.Cycle => "An item cannot go inside itself.",
         Rejection.InvalidPosition => "It cannot move further that way.",
         Rejection.AlreadyInTrash => "The item is in Trash.",

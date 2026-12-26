@@ -34,6 +34,14 @@ internal enum Icon
     Quote,
     Tag,
     Help,
+    Pencil,
+    Shelf,
+    Blocks,
+    Sliders,
+    Switches,
+    Calendar,
+    Send,
+    Fetch,
 }
 
 /// <summary>Colours, spacing and icons shared by the whole window.</summary>
@@ -167,6 +175,14 @@ internal static class Look
         Icon.Quote => "M4 5 V19 M9 7 H20 M9 12 H20 M9 17 H16",
         Icon.Tag => "M3 4 H12 L21 13 L13 21 L3 12 Z M7.5 8 H7.51",
         Icon.Help => "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M9.5 9.5 A2.5 2.5 0 1 1 13 11.8 C12.3 12.2 12 12.7 12 13.5 M12 17 H12.01",
+        Icon.Pencil => "M4 20 L5 15 L16 4 L20 8 L9 19 Z M13.5 6.5 L17.5 10.5",
+        Icon.Shelf => "M4 4 V20 M9 4 V20 M14 4 V20 M17 5 L21 19",
+        Icon.Blocks => "M4 4 H10 V10 H4 Z M4 14 H10 V20 H4 Z M14 14 H20 V20 H14 Z M17 3 L21 7 L17 11 L13 7 Z",
+        Icon.Sliders => "M4 8 H12 M16 8 H20 M14 6 A2 2 0 1 0 14 10 A2 2 0 1 0 14 6 M4 16 H8 M12 16 H20 M10 14 A2 2 0 1 0 10 18 A2 2 0 1 0 10 14",
+        Icon.Switches => "M8 4 H16 A3.5 3.5 0 0 1 16 11 H8 A3.5 3.5 0 0 1 8 4 M16 7.5 H16.01 M8 13 H16 A3.5 3.5 0 0 1 16 20 H8 A3.5 3.5 0 0 1 8 13 M8 16.5 H8.01",
+        Icon.Calendar => "M4 6 H20 V20 H4 Z M4 10.5 H20 M8 3 V7 M16 3 V7",
+        Icon.Send => "M12 15 V4 M7 9 L12 4 L17 9 M4 15 V20 H20 V15",
+        Icon.Fetch => "M12 4 V15 M7 10 L12 15 L17 10 M4 15 V20 H20 V15",
         Icon.Up => "M6 15 L12 9 L18 15",
         _ => "M6 9 L12 15 L18 9",
     };
@@ -192,7 +208,10 @@ internal static class Kit
 
     /// <summary>A button that is only a picture. Its name shows on hover and is read aloud.</summary>
     public static Blob Picture(Icon icon, string name, Action action, bool active = false, bool disabled = false) =>
-        new Tooltip(name, new IconButton(Look.Draw(icon), name, action)
+        Picture(Look.Draw(icon), name, action, active, disabled);
+
+    public static Blob Picture(Blob drawn, string name, Action action, bool active = false, bool disabled = false) =>
+        new Tooltip(name, new IconButton(drawn, name, action)
         {
             Active = active,
             Disabled = disabled,

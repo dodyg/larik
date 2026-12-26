@@ -190,10 +190,55 @@ internal sealed partial class Workspace : IDisposable
     /// <summary>What modules keep on this device, for all projects.</summary>
     private ModuleSettings Device => field ??= new(Path.Combine(services.PreferencesDirectory, "modules.json"));
 
+    /// <summary>What modules keep in this project. For the UI thread.</summary>
+    private ModuleStore Kept => field ??= new(project, session, services.ActorId, preferences.ReplicaId, services.Time);
+
+    /// <summary>Lets modules, which run on threads of their own, write on the UI thread, where all changes are made.</summary>
+    private sealed class FromModules(IUiDispatcher ui, ModuleStore kept) : IExtensionStore
+    {
+        private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+
+        public ExtensionValue? ReadExtension(string moduleId, string scope, Guid ownerId, string key) =>
+            kept.ReadExtension(moduleId, scope, ownerId, key);
+
+        public void WriteExtension(string moduleId, ExtensionValue value)
+        {
+            // Asked here, because the UI thread does not know who is asking.
+            Origin.Demand("change project data");
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var taken = 0;
+            ui.Post(() =>
+            {
+                if (Interlocked.Exchange(ref taken, 1) != 0)
+                {
+                    return;
+                }
+
+                try
+                {
+                    kept.WriteExtension(moduleId, value);
+                    done.SetResult();
+                }
+                catch (Exception error)
+                {
+                    done.SetException(error);
+                }
+            });
+
+            // Given up only while it has not begun, so that what is said is what happened.
+            if (Task.WaitAny([done.Task], Limit) < 0 && Interlocked.Exchange(ref taken, 1) == 0)
+            {
+                throw new TimeoutException("The window is busy, so the value was not kept.");
+            }
+
+            done.Task.GetAwaiter().GetResult();
+        }
+    }
+
     private PluginHost StartHost()
     {
         var host = new PluginHost(
-            project, services.SafeMode, read: Snapshot, settings: Device);
+            new FromModules(services.Ui, Kept), services.SafeMode, read: Snapshot, settings: Device);
         host.Refreshed += () => services.Ui.Post(ShowModules);
         host.TurnedOff += id => services.Ui.Post(() =>
         {
@@ -406,12 +451,21 @@ internal sealed partial class Workspace : IDisposable
             .OfType<string>()];
     }
 
-    /// <summary>The document as a view shows it, its Markdown when the view is off or fails, or null until it has come.</summary>
+    /// <summary>
+    /// The document as a view shows it, its Markdown when the view is off or fails, or null until it has
+    /// come. The view gets the text without private lines, and nothing when these cannot be told apart.
+    /// </summary>
     public string? ViewOf(Guid documentId, string viewId)
     {
         var source = Current(documentId);
         return Modules.Views.FirstOrDefault(v => v.Id == viewId) is { } view
-            ? outputs!.Latest(view, documentId, source, () => view.Render(source), source)
+            ? outputs!.Latest(view, documentId, source, () =>
+            {
+                var analysis = LarikMarkdown.Analyze(source);
+                return analysis.Diagnostics.FirstOrDefault(d => d.Blocks) is { } unsafely
+                    ? $"Not shown because of line {unsafely.Line}. {unsafely.Message}"
+                    : view.Render(analysis.PublicSource);
+            }, source)
             : source;
     }
 
@@ -460,7 +514,7 @@ internal sealed partial class Workspace : IDisposable
             return (null, "The manuscript has images from the library, which an exporter cannot be given yet.");
         }
 
-        var output = await Modules.RunAsync<byte[]?>(exporter, () => exporter.Export(publication.Markdown), null);
+        var output = await Modules.RunAsync<byte[]?>(exporter, () => exporter.Export(publication.Markdown), null, file: true);
         return output is null ? (null, "The exporter failed.") : (output, null);
     }
 
@@ -474,12 +528,12 @@ internal sealed partial class Workspace : IDisposable
 
         var documents = bytes.Length > ImportLimits.Bytes
             ? null
-            : await Modules.RunAsync<IReadOnlyList<ImportedDocument>?>(importer, () => importer.Read(bytes), null);
+            : await Modules.RunAsync<IReadOnlyList<ImportedDocument>?>(importer, () => importer.Read(bytes), null, file: true);
         var problem = documents is null ? "The file could not be read." : ImportLimits.Refusal(documents);
         return new(importerId, problem is null ? [.. documents!] : [], problem);
     }
 
-    /// <summary>Adds the staged documents through the host's own commands.</summary>
+    /// <summary>Adds all the staged documents or none, as one step of undo.</summary>
     public async Task<Rejection> ApplyImportAsync(StagedImport staged)
     {
         if (staged.Problem is not null || Modules.Importers.All(i => i.Id != staged.ImporterId))
@@ -487,13 +541,19 @@ internal sealed partial class Workspace : IDisposable
             return Rejection.NotConfirmed;
         }
 
+        var changes = new List<ProjectChange>();
         foreach (var document in staged.Documents)
         {
-            var id = CreateDocument(document.Title);
-            Replace(id, document.Markdown);
+            var id = Guid.NewGuid();
+            changes.Add(new AddItemChange(id, ManuscriptId, NodeKinds.Document, document.Title));
+            if (document.Markdown.Length > 0)
+            {
+                changes.Add(new ReplaceTextChange(id, document.Markdown));
+            }
         }
 
-        return await saves.FlushAllAsync() ? Rejection.None : Rejection.StaleRevision;
+        var title = staged.Documents.Count == 1 ? "Import 1 document" : $"Import {staged.Documents.Count} documents";
+        return await ChangeTextAsync(() => session.Execute(Command(title, changes, confirmed: false)));
     }
 
     /// <summary>Freezes what an export would hold: order, headings and text as they are now.</summary>
@@ -558,21 +618,21 @@ internal sealed partial class Workspace : IDisposable
     public Comparison Compare(Guid documentId, Guid draft) =>
         Comparison.Of(Current(documentId), Drafts(documentId).Single(d => d.SnapshotId == draft).Source);
 
-    /// <summary>Brings back a draft exactly, keeping the replaced text as a draft of its own.</summary>
+    /// <summary>Brings back a draft exactly, with what modules kept for the document then, keeping the replaced text as a draft of its own.</summary>
     public Task<Rejection> RestoreDraftAsync(Guid documentId, Guid draft) => Drafts(documentId).FirstOrDefault(d => d.SnapshotId == draft) is { } found
-        ? ReplaceKeepingAsync(documentId, _ => found.Source, "Before restoring " + found.Name)
+        ? ReplaceKeepingAsync(documentId, _ => found.Source, "Before restoring " + found.Name, found.SnapshotId)
         : Task.FromResult(Rejection.UnknownRevision);
 
     /// <summary>Takes the chosen paragraphs of a comparison, refused when the text has changed since.</summary>
     public Task<Rejection> ApplyChangesAsync(Guid documentId, Comparison comparison, IReadOnlyCollection<int> chosen) =>
         ReplaceKeepingAsync(documentId, current => comparison.Apply(current, chosen), "Before applying changes");
 
-    private Task<Rejection> ReplaceKeepingAsync(Guid documentId, Func<string, string?> next, string keepAs) => ChangeTextAsync(() =>
+    private Task<Rejection> ReplaceKeepingAsync(Guid documentId, Func<string, string?> next, string keepAs, Guid restored = default) => ChangeTextAsync(() =>
         session.BetweenSaves(() => next(Engine.Source(session.State, documentId)) is { } source
             ? session.Execute(new ReplaceKeepingCommand(
                 ContractVersion.Current, Guid.NewGuid(), session.State.ProjectId, services.ActorId, preferences.ReplicaId,
                 services.Time.GetUtcNow(), session.State.Version, documentId, source, Guid.NewGuid(),
-                Engine.Revision(session.State, documentId), Guid.NewGuid(), keepAs.Length > 200 ? keepAs[..200] : keepAs))
+                Engine.Revision(session.State, documentId), Guid.NewGuid(), keepAs.Length > 200 ? keepAs[..200] : keepAs, restored))
             : Rejection.StaleRevision));
 
     /// <summary>What search looks through, with open buffers ahead of what is saved.</summary>
@@ -890,9 +950,40 @@ internal sealed partial class Workspace : IDisposable
         }
     }
 
+    /// <summary>
+    /// The first diagram that Word would get as code because its module is off, in words, or null.
+    /// </summary>
+    public string? UndrawnDiagram(PublicationRequest request)
+    {
+        foreach (var section in request.Sections)
+        {
+            var analysis = LarikMarkdown.Analyze(section.Source);
+            if (Diagrams.Find(analysis.PublicSource, language => BundledModule.DrawerOf(language) is not null && !Draws(language)) is [var block, ..])
+            {
+                var line = section.Source.AsSpan(0, analysis.Map.ToSource(LineStart(analysis.PublicSource, block.Line))).Count('\n') + 1;
+                return $"{section.Title}, line {line}, has a diagram, and the module "
+                    + $"{BundledModule.NameOf(BundledModule.DrawerOf(block.Language)!)} that draws it is off.";
+            }
+        }
+
+        return null;
+
+        static int LineStart(string text, int line)
+        {
+            var at = 0;
+            for (var i = 1; i < line; i++)
+            {
+                at = text.IndexOf('\n', at) + 1;
+            }
+
+            return at;
+        }
+    }
+
+    /// <param name="diagramsAsCode">The writer said that diagrams may stay code. Without it they stop the export.</param>
     public async Task<ExportResult> ExportWordAsync(
         string path, IReadOnlySet<Guid> excluded, bool confirmedReplace,
-        IReadOnlySet<Guid>? retitled = null, PublicationRequest? frozen = null)
+        IReadOnlySet<Guid>? retitled = null, PublicationRequest? frozen = null, bool diagramsAsCode = false)
     {
         if (!await saves.FlushAllAsync())
         {
@@ -900,6 +991,11 @@ internal sealed partial class Workspace : IDisposable
         }
 
         var request = frozen ?? Publication(excluded, retitled);
+        if (!diagramsAsCode && UndrawnDiagram(request) is { } undrawn)
+        {
+            return new(ExportOutcome.Failed, undrawn);
+        }
+
         return await ApartAsync(() => Write(
             Publisher.Publish(request), publication => WordExport.Write(path, publication.Docx, confirmedReplace)));
     }

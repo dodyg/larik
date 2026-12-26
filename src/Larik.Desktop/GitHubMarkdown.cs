@@ -5,7 +5,7 @@ using Larik.Plugin.Abstractions;
 namespace Larik.Desktop;
 
 /// <summary>What GitHub writes beyond ordinary Markdown: buttons for it, and how it is read.</summary>
-internal sealed partial class GitHubMarkdownModule() : BundledModule(Id, Help)
+internal sealed partial class GitHubMarkdownModule() : BundledModule(Id, Help, readsSource: true)
 {
     public const string Id = "dev.larik.github-markdown";
 

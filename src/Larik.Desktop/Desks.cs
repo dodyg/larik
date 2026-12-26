@@ -15,7 +15,7 @@ internal sealed class DesksModule() : BundledModule(Id, Help)
     public const string Id = "dev.larik.desks";
 
     private const string Help = """
-        Shows assignments from an editorial desk, and submits finished work to it. Its panel is in Library, under Assignment desks.
+        Shows assignments from an editorial desk, and submits finished work to it. It is in the side panel under Modules, Assignment desks.
 
         No desk can be connected in this version, so the panel stays empty.
 
