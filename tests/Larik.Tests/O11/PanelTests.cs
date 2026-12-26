@@ -75,7 +75,7 @@ public sealed class PanelTests
         library.OpenRow(window.Workspace.RowsOf(panel, other)!.Single(row => row.Opens == scene));
         await Assert.That(window.Desk.Document).IsEqualTo(scene);
         await Assert.That(window.Desk.Left!.Range).IsEqualTo((5, 8));
-        library.View(null);
+        library.ModuleSections();
         await Assert.That(window.Desk.Folds.Titles).Contains("Ada");
 
         await window.Workspace.Modules.DisableAsync(Id);

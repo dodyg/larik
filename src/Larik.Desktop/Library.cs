@@ -565,7 +565,6 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             (SitesModule.Id, "Websites", () => Sites.Items()),
             (SitesModule.Id, "Image libraries", () => Sites.Libraries.Items()),
             (SyncModule.Id, "Synchronization", () => Sync.Items()),
-            (WritingDaysModule.Id, "Writing days", () => [Kit.Press("Show the calendar", ShowWritingDays)]),
         ];
         return all.Where(panel => Workspace.IsOn(panel.Id)).Select(panel => desk.Folds.Show(panel.Title, null, false, panel.Items));
     }
@@ -680,38 +679,89 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     }
 
     /// <summary>What the modules that are on add: exporters, importers and views.</summary>
-    private IEnumerable<Blob> ModuleControls()
+    /// <summary>What the modules that are on add, each under its own name. A module with only a button has no section.</summary>
+    public IReadOnlyList<Blob> ModuleSections()
     {
-        foreach (var exporter in Workspace.Modules.Exporters)
-        {
-            yield return Kit.Line(Kit.Press(desk, $"Export as {exporter.Title}", () => ExportAsync(exporter.Id)));
-        }
+        // A view opened from its picture is read under the pictures, and closed there too.
+        IEnumerable<Blob> shown = Workspace.Modules.Views.FirstOrDefault(v => v.Id == ViewShown) is { } view && Tools().Single(m => m.Any(t => t.Shows == view)).Count() == 1
+            ? [Kit.Section(view.Title, null, Read(view))] : [];
+        return
+        [
+            .. shown,
+            .. Panels(),
+            .. Connected(),
+            .. Workspace.Modules.Renderers.Count > 0 ? [desk.Folds.Show("Diagrams", null, false, Diagrams)] : Array.Empty<Blob>(),
+            .. Tools().Where(module => module.Count() > 1).Select(module => desk.Folds.Show(module.Key, null, true, () => module.SelectMany(tool =>
+                (Blob[])[Kit.Line(Kit.Press(tool.Name, tool.Press)), .. tool.Shows is { } own && own.Id == ViewShown ? [Read(own)] : Array.Empty<Blob>()]))),
+        ];
+    }
 
-        foreach (var importer in Workspace.Modules.Importers)
-        {
-            yield return Kit.Line(Kit.Press(desk, $"Import {importer.Title}", () => ImportAsync(importer.Id)));
-        }
+    /// <summary>The buttons of the modules that have only one, as pictures.</summary>
+    private IReadOnlyList<Blob> ModulePictures() =>
+    [
+        .. Workspace.IsOn(WritingDaysModule.Id)
+            ? [Kit.Picture(Icon.Calendar, BundledModule.NameOf(WritingDaysModule.Id), ShowWritingDays)] : Array.Empty<Blob>(),
+        .. Tools().Where(module => module.Count() == 1).Select(module => module.Single())
+            .Select(tool => Kit.Picture(tool.Drawn, tool.Name, tool.Press, tool.Shows is { } view && view.Id == ViewShown)),
+    ];
 
-        foreach (var view in Workspace.Modules.Views)
-        {
-            yield return Kit.Line(Kit.Press(
-                desk, ViewShown == view.Id ? $"Hide {view.Title}" : $"Show {view.Title}", () => ToggleView(view.Id)));
-            if (ViewShown == view.Id && desk.Document is { } shown)
+    /// <summary>The tab of the side panel that belongs to the modules.</summary>
+    public Blob ModulesTab()
+    {
+        var on = Bundled.Count(m => IsOn(m.Id));
+        var (pictures, sections) = (ModulePictures(), ModuleSections());
+        var note = on == 0 ? "No modules are on. They add features that not everyone needs."
+            : sections.Count + pictures.Count == 0 ? "The modules that are on have nothing to show here. They work elsewhere in the window."
+            : null;
+        return Kit.Scroll(
+        [
+            new Column(
+            [
+                new Row(
+                    new Row([.. pictures]) { Gap = 4, FlexWrap = FlexWrap.Wrap, FlexGrow = 1, FlexBasis = 0, MinWidth = 0 },
+                    Kit.Muted($"{on} on"),
+                    Kit.Picture(Icon.Switches, "Choose modules", ChooseModules)) { Gap = 8, AlignItems = AlignItems.Center, FlexShrink = 0 },
+                .. note is null ? Array.Empty<Blob>() : [Kit.Muted(note)],
+            ])
             {
-                // The column is for reading a little, not for laying out a whole book.
-                var text = Workspace.ViewOf(shown, view.Id) ?? "Working\u2026";
-                yield return Kit.Card(Kit.Label(text.Length > 20_000 ? text[..20_000] + "\n(cut short)" : text));
-            }
+                Gap = 8, Padding = new Edges(4, 10, 10, 14), FlexShrink = 0,
+            },
+            .. sections,
+        ]);
+    }
+
+    /// <summary>A button of a module, and the view it shows and hides if it is for one.</summary>
+    private sealed record Tool(string Name, Blob Drawn, Action Press, ViewContribution? Shows = null);
+
+    /// <summary>The buttons for the exporters, importers and views of modules, by the name of what they belong to.</summary>
+    private IEnumerable<IGrouping<string, Tool>> Tools()
+    {
+        static string Named(string id, string title) => BundledModule.Knows(id) ? BundledModule.NameOf(id) : title;
+
+        return Workspace.Modules.Exporters.Select(e => (Named(e.Id, e.Title), new Tool(
+                $"Export as {e.Title}", Look.Draw(Icon.Send), () => _ = Kit.Run(desk, () => ExportAsync(e.Id)))))
+            .Concat(Workspace.Modules.Importers.Select(i => (Named(i.Id, i.Title), new Tool(
+                $"Import {i.Title}", Look.Draw(Icon.Fetch), () => _ = Kit.Run(desk, () => ImportAsync(i.Id))))))
+            .Concat(Workspace.Modules.Views.Select(v => (Named(v.Id, v.Title), new Tool(
+                ViewShown == v.Id ? $"Hide {v.Title}" : $"Show {v.Title}", v.Icon.Length > 0 ? Look.Glyph(v.Icon) : Look.Draw(Icon.Eye),
+                () => Kit.Run(desk, () => ToggleView(v.Id)), v))))
+            .GroupBy(tool => tool.Item1, tool => tool.Item2);
+    }
+
+    private Blob Read(ViewContribution view)
+    {
+        if (desk.Document is not { } open)
+        {
+            return Kit.Muted("Open a document to see this.");
         }
+
+        // The column is for reading a little, not for laying out a whole book.
+        var text = Workspace.ViewOf(open, view.Id) ?? "Working\u2026";
+        return Kit.Card(Kit.Label(text.Length > 20_000 ? text[..20_000] + "\n(cut short)" : text));
     }
 
     private IEnumerable<Blob> Diagrams()
     {
-        if (Workspace.Modules.Renderers.Count == 0)
-        {
-            return [Kit.Muted("Turn on Mermaid diagrams under Modules to draw the diagrams of a document.")];
-        }
-
         Preview.Follow(desk.Document is { } open ? Larik.Markdown.Diagrams.Find(Workspace.Current(open), Workspace.Draws) : []);
         var items = new List<Blob>();
         foreach (var (block, result) in Preview.Current)
@@ -837,8 +887,6 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         var backlinks = new Lazy<IReadOnlyList<InternalLink>>(() => Backlinks);
         List<Blob> sections =
         [
-            .. Panels(),
-            .. Connected(),
             folds.Show("Images", Count(Workspace.Assets.Count), true, () => Images(window)),
             folds.Show("Sources", Count(Workspace.Sources.Count), false, References.Items),
             folds.Show("Links", null, false, () =>
@@ -855,18 +903,11 @@ internal sealed class LibraryView(Desk desk) : IDisposable
                 Kit.Muted(backlinks.Value.Count == 0 ? "Nothing links to this document." : "Linked from"),
                 Kit.List(backlinks.Value.Select(link => Kit.Pick(titles.GetValueOrDefault(link.SourceId, "?"), null, () => Follow(link)))),
             ]),
-            folds.Show("Diagrams", null, false, Diagrams),
             Heading("In and out"),
             folds.Show("Import Markdown", null, false, Imports.Items),
             folds.Show("Preview and Word export", null, false, Publication.Items),
             folds.Show("Editable copy", null, false, Editable.Items),
             Heading("Project"),
-            new Column(Kit.Line(Kit.Press("Modules\u2026", ChooseModules), Kit.Muted($"{Bundled.Count(m => IsOn(m.Id))} on")))
-            {
-                Padding = new Edges(4, 14, 10, 14), FlexShrink = 0,
-            },
-            .. Workspace.Modules is { Exporters.Count: 0, Importers.Count: 0, Views.Count: 0 } ? Array.Empty<Blob>()
-                : [folds.Show("Module tools", null, true, ModuleControls)],
             folds.Show("Backups", null, false, () => BackupLines.Of(Workspace)),
             folds.Show("Check the project", null, false, Health.Items),
         ];

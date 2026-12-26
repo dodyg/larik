@@ -512,6 +512,11 @@ public sealed partial class PluginHost(
             return "A button needs a title and a path for its icon.";
         }
 
+        if (candidate.Views.Any(v => (v.Icon.Length > 0 && !IconPath().IsMatch(v.Icon)) || string.IsNullOrWhiteSpace(v.Title)))
+        {
+            return "A view needs a title, and its icon can only be a path.";
+        }
+
         if (candidate.Markdown.SelectMany(m => m.Alerts).Any(a => !Marker().IsMatch(a.Marker) || string.IsNullOrWhiteSpace(a.Title)))
         {
             return "An alert needs a marker of capital letters and a title.";

@@ -16,7 +16,7 @@ internal sealed class WritingDaysModule() : BundledModule(Id, Help, scope: Modul
     public const string Goal = "goal";
 
     private const string Help = """
-        Keeps a calendar of the days you wrote, from all your projects. Turn it on once and it holds for every project on this computer. Open it with **Open Writing days** on the Modules page, in Library under Module tools, or in the Project menu.
+        Keeps a calendar of the days you wrote, from all your projects. Turn it on once and it holds for every project on this computer. Open it with **Open Writing days** on the Modules page, with the calendar picture on the Modules tab of the side panel, or in the Project menu.
 
         It counts the words you type and the words you delete yourself, in the Manuscript and in Research. Pasting, cutting, undo, imports, synchronization and anything a program or a model changes do not count. Counting starts when you turn the module on. A day ends at 4 in the morning.
 

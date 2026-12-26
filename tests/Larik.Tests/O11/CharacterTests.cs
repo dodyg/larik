@@ -105,7 +105,7 @@ public sealed class CharacterTests
         await Eventually.IsAsync(() => List(window), "Ada Lovelace is in 2 scenes|>Scene 1 2 times|>Second once|All characters|>Ada Lovelace 2 scenes|>Ben 2 scenes");
 
         using var library = new LibraryView(window.Desk);
-        library.View(null);
+        library.ModuleSections();
         var row = window.Workspace.RowsOf(window.Workspace.Modules.Panels.Single(), ada)!.Single(r => r.Opens == second);
         library.OpenRow(row);
         var (start, end) = window.Desk.Left!.Range;

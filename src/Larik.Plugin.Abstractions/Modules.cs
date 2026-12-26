@@ -78,7 +78,8 @@ public sealed record StatusContribution(string Id, Func<int, string> Text);
 /// Another way to look at a document. It is given the text without its private lines, and is not asked
 /// when these cannot be told apart. The source stays what is edited and saved.
 /// </summary>
-public sealed record ViewContribution(string Id, string Title, Func<string, string> Render);
+/// <param name="Icon">The path of an SVG picture drawn with lines in a square of 24. Without one the host has its own.</param>
+public sealed record ViewContribution(string Id, string Title, Func<string, string> Render, string Icon = "");
 
 /// <summary>The picture of a fenced block, or why there is none.</summary>
 /// <param name="Line">The line within the block that the error is on, when it is known.</param>

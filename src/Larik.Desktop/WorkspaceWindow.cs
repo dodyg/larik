@@ -12,6 +12,7 @@ internal enum Side
     Revise,
     Find,
     Library,
+    Modules,
     Settings,
 }
 
@@ -759,28 +760,36 @@ internal sealed class WorkspaceWindow : Cell
         };
     }
 
+    private static Icon PictureOf(Side side) => side switch
+    {
+        Side.Metadata => Icon.Tag,
+        Side.Revise => Icon.Pencil,
+        Side.Find => Icon.Search,
+        Side.Library => Icon.Shelf,
+        Side.Modules => Icon.Blocks,
+        _ => Icon.Sliders,
+    };
+
     private Blob SidePanel(Desk desk) => new Column(
-        new Column(new ToggleGroup(
-            [.. Enum.GetValues<Side>().Select(s => new ToggleOption(s.ToString(), s.ToString(), null!, false))],
-            side.ToString(),
-            id =>
+        new Row(
+            // Pictures leave room for all of them, so the name of the open one is written out.
+            new Column(Kit.Strong(side.ToString())) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 },
+            new Row([.. Enum.GetValues<Side>().Select(s => Kit.Picture(PictureOf(s), s.ToString(), () =>
             {
-                side = Enum.Parse<Side>(id);
+                side = s;
                 Rebuild();
-            })
+            }, s == side))]) { Gap = 4, FlexShrink = 0 })
         {
-            Stretch = true,
-            Density = Density.Compact,
-            AccessibilityName = "What the side panel shows",
-        })
-        {
-            Padding = 10,
+            Gap = 8,
+            Padding = new Edges(10, 10, 10, 14),
+            AlignItems = AlignItems.Center,
             FlexShrink = 0,
         },
         side switch
         {
             Side.Revise => revise!.View(),
             Side.Library => library!.View(launcher.Window),
+            Side.Modules => library!.ModulesTab(),
             Side.Settings => looks?.Sections(navigator!.Settings()) ?? Kit.Scroll(navigator!.Settings()),
             Side.Find => navigator!.View(),
             // The fields belong to a document. A chosen folder has only its details and what it holds.

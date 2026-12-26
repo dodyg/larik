@@ -12,7 +12,7 @@ internal sealed class TablesModule() : BundledModule(Id, Help)
     public const string Id = "dev.larik.live-tables";
 
     private const string Help = """
-        Shows lists of your manuscript as tables. Write a block like this in a research note, and the table appears in Library, under Live tables:
+        Shows lists of your manuscript as tables. Write a block like this in a research note, and the table appears in the side panel under Modules, Live tables:
 
         ~~~
         ```query
