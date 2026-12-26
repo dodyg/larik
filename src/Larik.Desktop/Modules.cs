@@ -9,10 +9,14 @@ namespace Larik.Desktop;
 
 /// <summary>A module that only adds to the host; each bundled one is off until it is turned on.</summary>
 /// <param name="help">What it does and how to use it, in Markdown, for the help under its name.</param>
-internal abstract class BundledModule(string id, string help, bool readsProject = false) : ILarikPlugin
+internal abstract class BundledModule(
+    string id, string help, bool readsProject = false, ModuleScope scope = ModuleScope.Project) : ILarikPlugin
 {
     public PluginDescriptor Descriptor { get; } =
-        new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject) { Help = [new(NameOf(id), help)] };
+        new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject)
+        {
+            Help = [new(NameOf(id), help)], Scope = scope,
+        };
 
     public ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
     {
@@ -72,6 +76,8 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
     public static IReadOnlyList<(string ModuleId, HelpTopic Topic)> Topics => field ??=
         [.. All.SelectMany(module => Create(module.Id).Descriptor.Help.Select(topic => (module.Id, topic)))];
 
+    public static ModuleScope ScopeOf(string id) => Create(id).Descriptor.Scope;
+
     public static string NameOf(string id) => All.FirstOrDefault(module => module.Id == id).Name ?? id;
 
     public static ILarikPlugin Create(string id) => id switch
@@ -100,7 +106,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
 }
 
 /// <summary>Reading time of the scene in front, from its word count alone.</summary>
-internal sealed class ReadingTimeModule() : BundledModule(Id, Help)
+internal sealed class ReadingTimeModule() : BundledModule(Id, Help, scope: ModuleScope.Device)
 {
     public const string Id = "dev.larik.reading-time";
 

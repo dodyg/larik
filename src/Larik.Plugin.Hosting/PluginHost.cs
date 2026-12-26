@@ -324,6 +324,12 @@ public sealed partial class PluginHost(
                 return Refuse(id, "descriptor", unfit);
             }
 
+            // One choice would otherwise let it read every project opened later.
+            if (descriptor is { Scope: ModuleScope.Device, ReadsProject: true })
+            {
+                return Refuse(id, "descriptor", "A module for every project cannot read a project.");
+            }
+
             if (safeMode && descriptor.Optional)
             {
                 return Refuse(id, "safe-mode", "Optional modules are off in safe mode.");
@@ -340,7 +346,9 @@ public sealed partial class PluginHost(
                 failures.RemoveAll(f => f.ModuleId == id);
             }
 
-            var made = module = new Module(plugin, id, store, descriptor.ReadsProject ? Read : null, Refresh, settings, help);
+            var made = module = new Module(
+                plugin, id, descriptor.Scope == ModuleScope.Device ? null : store, descriptor.ReadsProject ? Read : null,
+                Refresh, settings, help);
             using var limit = new CancellationTokenSource(activationLimit, time);
             var token = limit.Token;
             await Task.Run(() => plugin.ActivateAsync(made, token).AsTask(), CancellationToken.None).WaitAsync(token).ConfigureAwait(false);
@@ -544,7 +552,7 @@ public sealed partial class PluginHost(
     private static partial Regex Marker();
 
     private sealed class Module(
-        ILarikPlugin plugin, string id, IExtensionStore store, Func<ReadableProject>? read, Action refresh,
+        ILarikPlugin plugin, string id, IExtensionStore? store, Func<ReadableProject>? read, Action refresh,
         ISettingStore? settings, IReadOnlyList<HelpTopic> help) : IPluginContext, IPluginData, IPluginSettings
     {
         private readonly CancellationTokenSource lifetime = new();
@@ -725,15 +733,18 @@ public sealed partial class PluginHost(
         public ExtensionValue? Read(string scope, Guid ownerId, string key)
         {
             ObjectDisposedException.ThrowIf(stopped, this);
-            return store.ReadExtension(id, scope, ownerId, key);
+            return Kept.ReadExtension(id, scope, ownerId, key);
         }
 
         public void Write(ExtensionValue value)
         {
             // A callback that outlives its module must not change the project.
             ObjectDisposedException.ThrowIf(stopped, this);
-            store.WriteExtension(id, value);
+            Kept.WriteExtension(id, value);
         }
+
+        private IExtensionStore Kept =>
+            store ?? throw new InvalidOperationException("A module for every project keeps no data in one.");
 
         public void Start(Action<object, Exception?> heard, int capacity)
         {

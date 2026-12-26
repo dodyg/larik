@@ -489,6 +489,11 @@ internal sealed class WorkspaceWindow : Cell
             board?.KeepAll();
             // From the help it comes to the front.
             (managing, helping, helpedAt) = (helping || !managing, false, desk.Selected);
+            if (managing)
+            {
+                _ = Kit.Run(desk, desk.Workspace.ReconcileModulesAsync);
+            }
+
             desk.Workspace.Ui.Post(() => (managing ? modules!.Field : desk.Pane?.Handle)?.Focus());
         }
         else if (command == "emoji")

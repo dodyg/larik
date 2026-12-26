@@ -1,5 +1,6 @@
 using Goo;
 using Goo.Widgets;
+using Larik.Plugin.Abstractions;
 
 namespace Larik.Desktop;
 
@@ -26,6 +27,11 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
         var words = new List<Blob> { Kit.Muted(BundledModule.About(id)) };
         // Said before the module is turned on, so that nobody turns it on to find it empty.
         var missing = desk.Workspace.Connections.Missing(id);
+        if (BundledModule.ScopeOf(id) == ModuleScope.Device)
+        {
+            words.Add(Kit.Muted("Holds for every project on this computer."));
+        }
+
         if (missing is not null)
         {
             words.Add(Kit.Muted(missing));
@@ -85,7 +91,7 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
             {
                 Gap = 12, AlignItems = AlignItems.Center, FlexShrink = 0,
             },
-            Kit.Muted("Features that not everyone needs. A choice holds for this project on this computer."),
+            Kit.Muted("Features that not everyone needs. A choice holds for this project on this computer, unless the module says otherwise."),
         };
         if (desk.Workspace.SafeMode)
         {
