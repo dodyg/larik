@@ -36,6 +36,16 @@ internal sealed class ModuleSettings(string path) : ISettingStore
         }
     }
 
+    /// <summary>As <see cref="Read"/>, from what the file holds now.</summary>
+    public string? ReadNow(string moduleId, string key)
+    {
+        lock (gate)
+        {
+            known = null;
+            return Read(moduleId, key);
+        }
+    }
+
     public void Write(string moduleId, string key, string value) => Update(moduleId, key, _ => value);
 
     /// <summary>Makes the new value from what the file holds now, which another window may have written.</summary>

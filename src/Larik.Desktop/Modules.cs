@@ -9,10 +9,14 @@ namespace Larik.Desktop;
 
 /// <summary>A module that only adds to the host; each bundled one is off until it is turned on.</summary>
 /// <param name="help">What it does and how to use it, in Markdown, for the help under its name.</param>
-internal abstract class BundledModule(string id, string help, bool readsProject = false) : ILarikPlugin
+internal abstract class BundledModule(
+    string id, string help, bool readsProject = false, ModuleScope scope = ModuleScope.Project) : ILarikPlugin
 {
     public PluginDescriptor Descriptor { get; } =
-        new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject) { Help = [new(NameOf(id), help)] };
+        new(id, new Version(1, 0), PluginApi.Current, PluginApi.Current, ReadsProject: readsProject)
+        {
+            Help = [new(NameOf(id), help)], Scope = scope,
+        };
 
     public ValueTask ActivateAsync(IPluginContext context, CancellationToken cancellation)
     {
@@ -36,6 +40,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
         (CharactersModule.Id, "Characters"),
         (ScenePlanModule.Id, "Scene planning"),
         (TypewriterModule.Id, "Typewriter sounds"),
+        (WritingDaysModule.Id, "Writing days"),
         (ReviewModule.Id, "Review suggestions"),
         (TablesModule.Id, "Live tables"),
         (ScriptsModule.Id, "Scripts"),
@@ -58,6 +63,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
         CharactersModule.Id => "Keeps a page for each character and shows which scenes name them.",
         ScenePlanModule.Id => "Adds planning fields to every scene of the manuscript.",
         TypewriterModule.Id => "Plays the sound of a typewriter while you write.",
+        WritingDaysModule.Id => "Shows a calendar of the days you wrote, from all your projects.",
         ReviewModule.Id => "Adds suggestions and reviews to the Revise panel.",
         TablesModule.Id => "Shows lists of your manuscript as tables that keep themselves up to date.",
         ScriptsModule.Id => "Adds a page where you write and run small programs in JavaScript.",
@@ -71,6 +77,8 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
     /// <summary>The help of every bundled module, whether it is on or not.</summary>
     public static IReadOnlyList<(string ModuleId, HelpTopic Topic)> Topics => field ??=
         [.. All.SelectMany(module => Create(module.Id).Descriptor.Help.Select(topic => (module.Id, topic)))];
+
+    public static ModuleScope ScopeOf(string id) => Create(id).Descriptor.Scope;
 
     public static string NameOf(string id) => All.FirstOrDefault(module => module.Id == id).Name ?? id;
 
@@ -86,6 +94,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
         CharactersModule.Id => new CharactersModule(),
         ScenePlanModule.Id => new ScenePlanModule(),
         TypewriterModule.Id => new TypewriterModule(),
+        WritingDaysModule.Id => new WritingDaysModule(),
         ReviewModule.Id => new ReviewModule(),
         TablesModule.Id => new TablesModule(),
         ScriptsModule.Id => new ScriptsModule(),
@@ -100,7 +109,7 @@ internal abstract class BundledModule(string id, string help, bool readsProject 
 }
 
 /// <summary>Reading time of the scene in front, from its word count alone.</summary>
-internal sealed class ReadingTimeModule() : BundledModule(Id, Help)
+internal sealed class ReadingTimeModule() : BundledModule(Id, Help, scope: ModuleScope.Device)
 {
     public const string Id = "dev.larik.reading-time";
 

@@ -3,7 +3,7 @@ using Larik.Plugin.Abstractions;
 namespace Larik.Desktop;
 
 /// <summary>The sound of a typewriter while writing, one of five. It is not told what is written.</summary>
-internal sealed class TypewriterModule() : BundledModule(Id, Help)
+internal sealed class TypewriterModule() : BundledModule(Id, Help, scope: ModuleScope.Device)
 {
     public const string Id = "dev.larik.typewriter-sounds";
 

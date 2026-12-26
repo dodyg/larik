@@ -6,6 +6,16 @@ public static class PluginApi
     public const int Current = 1;
 }
 
+/// <summary>How far the writer's choice to turn a module on reaches.</summary>
+public enum ModuleScope
+{
+    /// <summary>The project it was made in, on this computer.</summary>
+    Project,
+
+    /// <summary>Every project on this computer. Such a module cannot read a whole project or keep data in one.</summary>
+    Device,
+}
+
 /// <param name="Id">A reverse-domain name such as <c>dev.larik.reading-time</c>.</param>
 /// <param name="Optional">Optional modules are left out in safe mode.</param>
 /// <param name="ReadsProject">
@@ -19,6 +29,9 @@ public sealed record PluginDescriptor(
     /// can be read before the module is turned on and without running it.
     /// </summary>
     public IReadOnlyList<HelpTopic> Help { get; init; } = [];
+
+    /// <summary>It stands here so that it can be said before the module is turned on.</summary>
+    public ModuleScope Scope { get; init; } = ModuleScope.Project;
 }
 
 /// <summary>

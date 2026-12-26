@@ -496,6 +496,9 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     /// <summary>Opens the page of the modules. Set by the window.</summary>
     public Action ChooseModules { get; set; } = () => { };
 
+    /// <summary>Opens the calendar of writing days. Set by the window.</summary>
+    public Action ShowWritingDays { get; set; } = () => { };
+
     internal const string SafeModeNote =
         "Safe mode: modules stay off. To use them, close the project, turn safe mode off on the start screen and open it again.";
 
@@ -562,6 +565,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             (SitesModule.Id, "Websites", () => Sites.Items()),
             (SitesModule.Id, "Image libraries", () => Sites.Libraries.Items()),
             (SyncModule.Id, "Synchronization", () => Sync.Items()),
+            (WritingDaysModule.Id, "Writing days", () => [Kit.Press("Show the calendar", ShowWritingDays)]),
         ];
         return all.Where(panel => Workspace.IsOn(panel.Id)).Select(panel => desk.Folds.Show(panel.Title, null, false, panel.Items));
     }

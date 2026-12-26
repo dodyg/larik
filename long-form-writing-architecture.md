@@ -478,6 +478,21 @@ Each ILarikPlugin declares a unique reverse-domain ID, version, supported API ra
 
 On disable or project close, cancel work, detach subscriptions and invalidate outstanding callbacks. Invoke DeactivateAsync and dispose registrations even on failure. Tag results with session, document, generation and activation IDs. Drop stale results. Log module ID and failure category without manuscript content. Repeated failures disable the optional module for the session.
 
+#### Kinds of module and how far a switch reaches
+
+A bundled module is one of two kinds. It either contributes through the host, or it registers nothing and is a switch for a feature that Larik.Desktop owns: review suggestions, live tables, scripts, the research assistant, assignment desks, websites and synchronization. The host cannot take back what it never registered, so for a switch the application hides the feature and stops its running work when the module is turned off. A delivery the writer already approved and that is on its way is not cancelled. Each switch has a test of its off state.
+
+A module's descriptor declares its scope, so that it can be stated before the module is turned on. The scope decides where the writer's choice is kept and nothing else: a module of either scope is activated in the host of each open project.
+
+| Scope | The choice holds for | Kept in | Modules |
+| --- | --- | --- | --- |
+| Project, the default | One copy of a project on this computer | That copy's device preferences | All others |
+| Device | Every project on this computer | modules.json, under the module's ID and the key @on, which no setting can have | Typewriter sounds, Reading time, Writing days |
+
+The host refuses a Device module that reads the project and refuses its access to extension data, since one choice would otherwise reach every project opened later. A missing or unreadable choice means off, and safe mode changes no stored choice. A window takes up a choice made in another window when the project opens or its Modules page does. A module that records anything asks the application before each write (Workspace.MayRecord), which reads a Device choice as stored, and writes nothing and drops what it holds when refused. The check and the write are not one step, so a write made in the same instant as a switch in another window can still land. Writing days is the bundled module that records. A module that moves between scopes starts off, so that a choice for one project is never widened to all.
+
+Module settings are kept per computer whatever the scope.
+
 #### Contribution contracts
 
 | Surface | Contract and example |

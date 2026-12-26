@@ -50,6 +50,7 @@ Run the guide commands after each change once available. Attach a redacted evide
 - [ ] O09 (O08) Search/Index.cs. Consume pending committed work into external LeanCorpus cache with field scope and source offsets. Invalidate stale queries immediately, debounce 200 ms and switch to latest. Test duplicate paragraphs, asset metadata, private notes, diacritics and index rebuild. Route current-document replace through undo.
 - [ ] O10 (O09) Application/Links.cs and Desktop/Compare.cs. Build ID picker and backlink cache. Test duplicate titles through rename, split, Trash and restore. Pin named revisions and auto-snapshot before restore. Diff words, paragraphs and metadata. Apply selected changes as one checked inverse-capable batch.
 - [ ] O11 (O10) Desktop/Modules.cs. Exercise reading-time and custom view modules. Disable and reopen as editable Markdown, preserve unknown state and cancel staged import. Feed sample exporter only authorized projection. Stop on missing privacy-sensitive syntax support.
+- [ ] O12 (O11) Desktop/WritingDays.cs. At the owner's request, a module for every project on this computer that keeps a calendar of daily writing. Count typed and deleted words alone, keep dates and counts in one device file, record nothing while off, in safe mode or in a private session, and erase on request. Verify that no text, name or identifier reaches the file.
 
 ## Window controls
 
@@ -111,59 +112,60 @@ The source contains 131 distinct IDs. Each ID links to the exact test oracle in 
 | D07 | [ORG-01](long-form-writing-requirements.md#L44) · [WRT-01](long-form-writing-requirements.md#L54) · [WRT-02](long-form-writing-requirements.md#L55) · [WRT-04](long-form-writing-requirements.md#L57) |
 | O01 | [ORG-02](long-form-writing-requirements.md#L45) · [ORG-03](long-form-writing-requirements.md#L46) |
 | O06 | [ORG-04](long-form-writing-requirements.md#L47) · [ORG-05](long-form-writing-requirements.md#L48) · [WRT-06](long-form-writing-requirements.md#L59) |
-| O04 | [WRT-03](long-form-writing-requirements.md#L56) · [MET-03](long-form-writing-requirements.md#L184) |
-| R07 | [WRT-05](long-form-writing-requirements.md#L58) · [THM-01](long-form-writing-requirements.md#L201) · [THM-02](long-form-writing-requirements.md#L202) · [THM-03](long-form-writing-requirements.md#L203) · [THM-04](long-form-writing-requirements.md#L204) · [AUT-01](long-form-writing-requirements.md#L253) |
-| O10 | [WRT-07](long-form-writing-requirements.md#L60) · [AUT-04](long-form-writing-requirements.md#L256) · [AUT-05](long-form-writing-requirements.md#L257) |
-| O09 | [RES-01](long-form-writing-requirements.md#L66) · [RES-02](long-form-writing-requirements.md#L67) · [RES-03](long-form-writing-requirements.md#L68) · [MET-04](long-form-writing-requirements.md#L185) |
-| R02 | [RES-04](long-form-writing-requirements.md#L69) · [RES-05](long-form-writing-requirements.md#L70) · [RES-06](long-form-writing-requirements.md#L71) · [FND-06](long-form-writing-requirements.md#L245) |
+| O04 | [WRT-03](long-form-writing-requirements.md#L56) · [MET-03](long-form-writing-requirements.md#L185) |
+| R07 | [WRT-05](long-form-writing-requirements.md#L58) · [THM-01](long-form-writing-requirements.md#L202) · [THM-02](long-form-writing-requirements.md#L203) · [THM-03](long-form-writing-requirements.md#L204) · [THM-04](long-form-writing-requirements.md#L205) · [AUT-01](long-form-writing-requirements.md#L254) |
+| O10 | [WRT-07](long-form-writing-requirements.md#L60) · [AUT-04](long-form-writing-requirements.md#L257) · [AUT-05](long-form-writing-requirements.md#L258) |
+| O09 | [RES-01](long-form-writing-requirements.md#L66) · [RES-02](long-form-writing-requirements.md#L67) · [RES-03](long-form-writing-requirements.md#L68) · [MET-04](long-form-writing-requirements.md#L186) |
+| R02 | [RES-04](long-form-writing-requirements.md#L69) · [RES-05](long-form-writing-requirements.md#L70) · [RES-06](long-form-writing-requirements.md#L71) · [FND-06](long-form-writing-requirements.md#L246) |
 | R01 | [IMP-01](long-form-writing-requirements.md#L77) · [IMP-02](long-form-writing-requirements.md#L78) |
 | R04 | [PUB-01](long-form-writing-requirements.md#L83) · [AST-05](long-form-writing-requirements.md#L107) · [AST-06](long-form-writing-requirements.md#L108) |
 | R05 | [PUB-02](long-form-writing-requirements.md#L84) · [PUB-03](long-form-writing-requirements.md#L85) · [DIA-03](long-form-writing-requirements.md#L118) |
 | D10 | [PUB-04](long-form-writing-requirements.md#L86) |
 | D06 | [DAT-01](long-form-writing-requirements.md#L92) |
 | D14 | [DAT-02](long-form-writing-requirements.md#L93) |
-| D08 | [DAT-03](long-form-writing-requirements.md#L94) · [DAT-04](long-form-writing-requirements.md#L95) · [FND-01](long-form-writing-requirements.md#L240) |
+| D08 | [DAT-03](long-form-writing-requirements.md#L94) · [DAT-04](long-form-writing-requirements.md#L95) · [FND-01](long-form-writing-requirements.md#L241) |
 | O07 | [AST-01](long-form-writing-requirements.md#L103) · [AST-02](long-form-writing-requirements.md#L104) |
 | O08 | [AST-03](long-form-writing-requirements.md#L105) · [AST-04](long-form-writing-requirements.md#L106) · [AST-07](long-form-writing-requirements.md#L109) |
 | R03 | [DIA-01](long-form-writing-requirements.md#L116) · [DIA-02](long-form-writing-requirements.md#L117) |
 | D11 | [EXT-01](long-form-writing-requirements.md#L126) · [EXT-05](long-form-writing-requirements.md#L130) · [EXT-06](long-form-writing-requirements.md#L131) |
 | O11 | [EXT-02](long-form-writing-requirements.md#L127) · [EXT-03](long-form-writing-requirements.md#L128) · [EXT-04](long-form-writing-requirements.md#L129) |
-| D01 | [LOG-01](long-form-writing-requirements.md#L140) |
-| D04 | [LOG-02](long-form-writing-requirements.md#L141) |
-| D05 | [LOG-03](long-form-writing-requirements.md#L142) · [FND-03](long-form-writing-requirements.md#L242) |
-| O05 | [REV-01](long-form-writing-requirements.md#L149) · [REV-02](long-form-writing-requirements.md#L150) · [REV-03](long-form-writing-requirements.md#L151) |
-| D12 | [ASN-01](long-form-writing-requirements.md#L160) · [ASN-02](long-form-writing-requirements.md#L161) · [ASN-03](long-form-writing-requirements.md#L162) |
-| O03 | [MET-01](long-form-writing-requirements.md#L182) · [MET-02](long-form-writing-requirements.md#L183) · [MET-05](long-form-writing-requirements.md#L186) |
-| R09 | [THM-05](long-form-writing-requirements.md#L205) · [AUT-06](long-form-writing-requirements.md#L258) · [AUT-09](long-form-writing-requirements.md#L261) |
-| D13 | [CMS-01](long-form-writing-requirements.md#L214) · [CMS-02](long-form-writing-requirements.md#L215) · [CMS-03](long-form-writing-requirements.md#L216) |
-| S02 | [SEC-01](long-form-writing-requirements.md#L225) · [SEC-03](long-form-writing-requirements.md#L227) |
-| S01 | [SEC-02](long-form-writing-requirements.md#L226) · [SEC-07](long-form-writing-requirements.md#L231) |
-| S03 | [SEC-04](long-form-writing-requirements.md#L228) · [SEC-05](long-form-writing-requirements.md#L229) · [SEC-06](long-form-writing-requirements.md#L230) |
-| D02 | [FND-02](long-form-writing-requirements.md#L241) |
-| O02 | [FND-04](long-form-writing-requirements.md#L243) |
-| R06 | [FND-05](long-form-writing-requirements.md#L244) |
-| R11 | [FND-07](long-form-writing-requirements.md#L246) · [AUT-08](long-form-writing-requirements.md#L260) |
-| P07 | [FND-08](long-form-writing-requirements.md#L247) |
-| R08 | [AUT-02](long-form-writing-requirements.md#L254) · [AUT-03](long-form-writing-requirements.md#L255) |
-| R10 | [AUT-07](long-form-writing-requirements.md#L259) |
-| R12 | [AUT-10](long-form-writing-requirements.md#L262) |
-| L01 | [SCR-01](long-form-writing-requirements.md#L319) · [SCR-02](long-form-writing-requirements.md#L320) · [SCR-03](long-form-writing-requirements.md#L321) · [SCR-04](long-form-writing-requirements.md#L322) · [SCR-05](long-form-writing-requirements.md#L323) |
-| L02 | [SCR-06](long-form-writing-requirements.md#L324) · [SCR-07](long-form-writing-requirements.md#L325) |
-| L03 | [SYN-01](long-form-writing-requirements.md#L343) · [SYN-02](long-form-writing-requirements.md#L344) · [SYN-03](long-form-writing-requirements.md#L345) · [SYN-04](long-form-writing-requirements.md#L346) · [SYN-05](long-form-writing-requirements.md#L347) · [SYN-06](long-form-writing-requirements.md#L348) |
-| L04 | [REV-04](long-form-writing-requirements.md#L361) · [REV-05](long-form-writing-requirements.md#L362) · [REV-06](long-form-writing-requirements.md#L363) |
-| L05 | [REV-07](long-form-writing-requirements.md#L364) · [REV-08](long-form-writing-requirements.md#L365) |
-| L06 | [REV-09](long-form-writing-requirements.md#L366) · [REV-10](long-form-writing-requirements.md#L367) |
-| L07 | [REV-11](long-form-writing-requirements.md#L368) |
-| L08 | [ASN-04](long-form-writing-requirements.md#L379) · [ASN-05](long-form-writing-requirements.md#L380) · [ASN-06](long-form-writing-requirements.md#L381) |
-| L09 | [ASN-07](long-form-writing-requirements.md#L382) · [ASN-08](long-form-writing-requirements.md#L383) |
-| L14 | [ASN-09](long-form-writing-requirements.md#L384) |
-| L16 | [AIR-01](long-form-writing-requirements.md#L393) · [AIR-02](long-form-writing-requirements.md#L394) · [AIR-03](long-form-writing-requirements.md#L395) |
-| L15 | [AIR-04](long-form-writing-requirements.md#L396) · [AIR-05](long-form-writing-requirements.md#L397) |
-| L17 | [AIR-06](long-form-writing-requirements.md#L398) · [AIR-07](long-form-writing-requirements.md#L399) |
-| L10 | [CMS-04](long-form-writing-requirements.md#L408) · [CMS-05](long-form-writing-requirements.md#L409) · [CMS-06](long-form-writing-requirements.md#L410) |
-| L11 | [CMS-07](long-form-writing-requirements.md#L411) |
-| L12 | [CMS-08](long-form-writing-requirements.md#L412) |
-| L13 | [CMS-09](long-form-writing-requirements.md#L413) |
+| O12 | [EXT-07](long-form-writing-requirements.md#L132) |
+| D01 | [LOG-01](long-form-writing-requirements.md#L141) |
+| D04 | [LOG-02](long-form-writing-requirements.md#L142) |
+| D05 | [LOG-03](long-form-writing-requirements.md#L143) · [FND-03](long-form-writing-requirements.md#L243) |
+| O05 | [REV-01](long-form-writing-requirements.md#L150) · [REV-02](long-form-writing-requirements.md#L151) · [REV-03](long-form-writing-requirements.md#L152) |
+| D12 | [ASN-01](long-form-writing-requirements.md#L161) · [ASN-02](long-form-writing-requirements.md#L162) · [ASN-03](long-form-writing-requirements.md#L163) |
+| O03 | [MET-01](long-form-writing-requirements.md#L183) · [MET-02](long-form-writing-requirements.md#L184) · [MET-05](long-form-writing-requirements.md#L187) |
+| R09 | [THM-05](long-form-writing-requirements.md#L206) · [AUT-06](long-form-writing-requirements.md#L259) · [AUT-09](long-form-writing-requirements.md#L262) |
+| D13 | [CMS-01](long-form-writing-requirements.md#L215) · [CMS-02](long-form-writing-requirements.md#L216) · [CMS-03](long-form-writing-requirements.md#L217) |
+| S02 | [SEC-01](long-form-writing-requirements.md#L226) · [SEC-03](long-form-writing-requirements.md#L228) |
+| S01 | [SEC-02](long-form-writing-requirements.md#L227) · [SEC-07](long-form-writing-requirements.md#L232) |
+| S03 | [SEC-04](long-form-writing-requirements.md#L229) · [SEC-05](long-form-writing-requirements.md#L230) · [SEC-06](long-form-writing-requirements.md#L231) |
+| D02 | [FND-02](long-form-writing-requirements.md#L242) |
+| O02 | [FND-04](long-form-writing-requirements.md#L244) |
+| R06 | [FND-05](long-form-writing-requirements.md#L245) |
+| R11 | [FND-07](long-form-writing-requirements.md#L247) · [AUT-08](long-form-writing-requirements.md#L261) |
+| P07 | [FND-08](long-form-writing-requirements.md#L248) |
+| R08 | [AUT-02](long-form-writing-requirements.md#L255) · [AUT-03](long-form-writing-requirements.md#L256) |
+| R10 | [AUT-07](long-form-writing-requirements.md#L260) |
+| R12 | [AUT-10](long-form-writing-requirements.md#L263) |
+| L01 | [SCR-01](long-form-writing-requirements.md#L320) · [SCR-02](long-form-writing-requirements.md#L321) · [SCR-03](long-form-writing-requirements.md#L322) · [SCR-04](long-form-writing-requirements.md#L323) · [SCR-05](long-form-writing-requirements.md#L324) |
+| L02 | [SCR-06](long-form-writing-requirements.md#L325) · [SCR-07](long-form-writing-requirements.md#L326) |
+| L03 | [SYN-01](long-form-writing-requirements.md#L344) · [SYN-02](long-form-writing-requirements.md#L345) · [SYN-03](long-form-writing-requirements.md#L346) · [SYN-04](long-form-writing-requirements.md#L347) · [SYN-05](long-form-writing-requirements.md#L348) · [SYN-06](long-form-writing-requirements.md#L349) |
+| L04 | [REV-04](long-form-writing-requirements.md#L362) · [REV-05](long-form-writing-requirements.md#L363) · [REV-06](long-form-writing-requirements.md#L364) |
+| L05 | [REV-07](long-form-writing-requirements.md#L365) · [REV-08](long-form-writing-requirements.md#L366) |
+| L06 | [REV-09](long-form-writing-requirements.md#L367) · [REV-10](long-form-writing-requirements.md#L368) |
+| L07 | [REV-11](long-form-writing-requirements.md#L369) |
+| L08 | [ASN-04](long-form-writing-requirements.md#L380) · [ASN-05](long-form-writing-requirements.md#L381) · [ASN-06](long-form-writing-requirements.md#L382) |
+| L09 | [ASN-07](long-form-writing-requirements.md#L383) · [ASN-08](long-form-writing-requirements.md#L384) |
+| L14 | [ASN-09](long-form-writing-requirements.md#L385) |
+| L16 | [AIR-01](long-form-writing-requirements.md#L394) · [AIR-02](long-form-writing-requirements.md#L395) · [AIR-03](long-form-writing-requirements.md#L396) |
+| L15 | [AIR-04](long-form-writing-requirements.md#L397) · [AIR-05](long-form-writing-requirements.md#L398) |
+| L17 | [AIR-06](long-form-writing-requirements.md#L399) · [AIR-07](long-form-writing-requirements.md#L400) |
+| L10 | [CMS-04](long-form-writing-requirements.md#L409) · [CMS-05](long-form-writing-requirements.md#L410) · [CMS-06](long-form-writing-requirements.md#L411) |
+| L11 | [CMS-07](long-form-writing-requirements.md#L412) |
+| L12 | [CMS-08](long-form-writing-requirements.md#L413) |
+| L13 | [CMS-09](long-form-writing-requirements.md#L414) |
 
 ## Open tasks, 2026-12-25
 
@@ -287,3 +289,5 @@ Initial state • P01 ready. No implementation tasks attempted. Append dated ent
 - 2026-12-25 • L01–L17 • [evidence](evidence/L01/result.md) and the folders beside it • not signed off. 65 L tests and the related existing tests pass on ARM64, the ARM64 native publish keeps the 50 accepted diagnostics and `probe-all` gives the pinned digest. Outstanding: full checks, CI, x64, SharpFlare staging, windows and real remote services, per task above. Next: the owner chooses what to wire into the app.
 - 2026-12-25 • L01–L17 • [evidence](evidence/L01/result.md) and the folders beside it • not signed off. Every panel that belongs in the desktop app is in the window, each behind a module that is off by default. L, U, O11 and P04 tests 257/257 on ARM64, 30 of them new; the native publish keeps the 50 accepted diagnostics and `probe-all` gives the pinned digest. Found and fixed: a downloaded document could open empty before its text was saved. Outstanding: real services to connect to, a person using the panels, full checks, CI, x64. Next: the owner chooses the first real service.
 - 2026-12-25 • Review • [evidence](evidence/review-2026-12-25/result.md) • not signed off. Typing in a live window went from 50 ms to 5 ms a key; closing no longer hangs for 10 s; lost comments, details and bookmarks, silent failures and dead-end exports are fixed. 54 test namespaces pass on ARM64. Outstanding: full checks, proofs, native publish, x64, CI, a person using it. Next: the full checks.
+- 2026-12-26 • O11 • [evidence](evidence/O11/result.md) • not signed off. Modules declare whether their switch holds for a project or the computer; turning off a switch-only module now stops its work. Full tests 883/883 and gated checks on ARM64. Outstanding: native publish, x64, CI, a person using it.
+- 2026-12-26 • O12 • [evidence](evidence/O12/result.md) • not signed off. Writing days: a calendar of daily writing across projects, from a module that is off by default. O12 17/17 and related tests pass. Outstanding: full checks, native publish, x64, CI, a person using it.

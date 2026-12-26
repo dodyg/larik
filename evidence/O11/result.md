@@ -80,3 +80,13 @@ They are played with the Windows wave output (`winmm`) from a thread of its own,
 Run: O11 44/44 and D11 18/18, three times; U01-U05, O06, R05, D07. Tried in a live window on a disposable project with real key presses and clicks on each control: Windows took one sound for each key, none for an arrow key, and dropped some of 12 keys pressed in the same instant; the longest key took 1.8 ms. Managed Release build on ARM64. Full checks, proofs, native publish, x64, CI: not run.
 
 Not met or not verified: nobody has listened to the sounds yet, they were only measured; the delay to the speaker was not measured; unplugging the speaker while typing was not tried; there is no text setting; a setting cannot depend on another; settings are only shown while the module is on.
+
+## Module scope and switches that stop their work
+
+2026-12-26, at the owner's request. A module declares whether its switch holds for one project or for every project on this computer (EXT-05). Typewriter sounds and Reading time hold for the computer; a choice made earlier for one project is not carried over, so each starts off once. The others stay per project. The Modules page and the help say which.
+
+Tests of the off state of the seven switch-only modules found that turning one off did not tell the app, so a running script, a question on its way to a model and a synchronization went on. Fixed. Opening the Modules page while a switch was being turned on could turn it off again; fixed before commit.
+
+Run: full tests 883 of 883 and the gated checks with 628 registered tests and 3 proofs, managed Release build on ARM64. Commits `ad3cf94` and `c3e520d`. Native publish, x64, CI and a live window: not run.
+
+Not met or not verified: a submission already on its way from a desk or website is not cancelled and this is not tested; another window picks up a change only when its project or Modules page opens; no module yet records anything. The check it has to make before each write was added the same day (`Workspace.MayRecord`), with two tests and no caller.

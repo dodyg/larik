@@ -1,3 +1,5 @@
+using Larik.Plugin.Abstractions;
+
 namespace Larik.Desktop;
 
 /// <summary>What the help says. The app's own topics are here; each module brings its own.</summary>
@@ -8,7 +10,8 @@ internal static class HelpTopics
     public static IReadOnlyList<HelpPage> All(Keymap keys, Workspace? workspace)
     {
         string State(string moduleId) => workspace is null ? ""
-            : workspace.IsOn(moduleId) ? "On in this project."
+            : workspace.IsOn(moduleId) ? BundledModule.Knows(moduleId) && BundledModule.ScopeOf(moduleId) == ModuleScope.Device
+                ? "On for every project on this computer." : "On in this project."
             : workspace.SafeMode ? "Off, because the project was opened in safe mode."
             : "Off. Turn it on under Modules in the Project menu.";
         var others = (workspace?.Modules.Help ?? []).Where(help => !BundledModule.Knows(help.ModuleId));
@@ -337,7 +340,7 @@ internal static class HelpTopics
         yield return new("Setting up", "Modules", $"""
             Modules add features that not everyone needs. All of them are off until you turn them on.
 
-            Press {keys["modules"]}, or choose **Modules…** in the Project menu, and use the switches. The settings of a module are under its switch, and the question mark explains it. What a module adds for the open document is in the side panel, under Library. Your choice holds for this project on this computer.
+            Press {keys["modules"]}, or choose **Modules…** in the Project menu, and use the switches. The settings of a module are under its switch, and the question mark explains it. What a module adds for the open document is in the side panel, under Library. Your choice holds for this project on this computer, unless the module says that it holds for every project.
 
             If a module keeps failing, Larik turns it off and says so. Your text does not depend on any module.
 

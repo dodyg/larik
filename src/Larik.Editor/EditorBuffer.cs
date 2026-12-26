@@ -11,16 +11,86 @@ public sealed class EditorBuffer
 {
     private long savedVersion;
     private (IDisposable Group, string Run, long Version)? typing;
+    private (long Version, int First, int Last, int Lines, string Text)? expected;
+
+    /// <summary>More than this at once in a box outside the editor is taken to have been pasted.</summary>
+    private const int MostTyped = 32;
 
     internal EditorBuffer(string text)
     {
         Document = new TextDocument(text);
         savedVersion = Document.Version;
-        Document.Changed += _ => Changed?.Invoke();
+        Document.Changed += change =>
+        {
+            Measure(change.BeforeVersion);
+            Changed?.Invoke();
+        };
     }
 
     /// <summary>Raised on the UI thread after every committed edit, including undo and redo.</summary>
     public event Action? Changed;
+
+    /// <summary>Whether anybody wants to hear what is typed now.</summary>
+    public Func<bool>? Measuring { get; set; }
+
+    /// <summary>
+    /// The writer typed or deleted: the lines it touched as they were and as they are. Not raised for
+    /// paste, cut, undo or a change the app makes.
+    /// </summary>
+    public event Action<string, string>? Typed;
+
+    /// <summary>Called before each editor command with what is selected.</summary>
+    internal void Expect(TextCommandKind kind, int anchor, int active)
+    {
+        expected = null;
+        if (kind is TextCommandKind.Insert or TextCommandKind.InsertTab or TextCommandKind.CommitComposition
+            or TextCommandKind.DeleteBackward or TextCommandKind.DeleteForward
+            or TextCommandKind.DeleteWordBackward or TextCommandKind.DeleteWordForward)
+        {
+            Expect(Math.Min(anchor, active), Math.Max(anchor, active));
+        }
+    }
+
+    private void Expect(int start, int end)
+    {
+        if (Typed is null || Measuring?.Invoke() == false)
+        {
+            return;
+        }
+
+        // To the nearest line with something on it each way, which is as far as one delete can join.
+        var first = Math.Max(0, Document.GetLineIndex(start) - 1);
+        while (first > 0 && string.IsNullOrWhiteSpace(Document.GetLineText(first)))
+        {
+            first--;
+        }
+
+        var last = Math.Min(Document.LineCount - 1, Document.GetLineIndex(end) + 1);
+        while (last < Document.LineCount - 1 && string.IsNullOrWhiteSpace(Document.GetLineText(last)))
+        {
+            last++;
+        }
+
+        expected = (Document.Version, first, last, Document.LineCount, Lines(first, last));
+    }
+
+    private string Lines(int first, int last)
+    {
+        var from = Document.GetLineRange(first).Start;
+        var end = Document.GetLineRange(last);
+        return Document.GetText(new TextRange(from, end.Start + end.Length - from));
+    }
+
+    private void Measure(long version)
+    {
+        var was = expected;
+        expected = null;
+        if (was is { } before && before.Version == version)
+        {
+            var last = Math.Clamp(before.Last + Document.LineCount - before.Lines, before.First, Document.LineCount - 1);
+            Typed?.Invoke(before.Text, Lines(before.First, last));
+        }
+    }
 
     internal TextDocument Document { get; }
 
@@ -86,6 +156,7 @@ public sealed class EditorBuffer
         // An edit here would be saved later as the writer's own.
         Origin.Demand("edit the open text");
         EndTyping();
+        expected = null;
         Document.BreakUndoGroup();
         Document.Apply(new TextChange(new TextRange(start, length), inserted));
         Document.BreakUndoGroup();
@@ -108,6 +179,12 @@ public sealed class EditorBuffer
 
         var group = typing.Value.Group;
         typing = (group, run, Document.Version + 1);
+        expected = null;
+        if (inserted.Length <= MostTyped)
+        {
+            Expect(start, start + length);
+        }
+
         Document.Apply(new TextChange(new TextRange(start, length), inserted));
         typing = (group, run, Document.Version);
     }

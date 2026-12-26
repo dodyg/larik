@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -261,9 +262,15 @@ internal sealed partial class Workspace : IDisposable
         return Modules.Active.Contains(moduleId) ? what : $"{what} It is off until you turn it on again.";
     }
 
+    /// <summary>The key under which a choice for every project is kept. No setting of a module can have it.</summary>
+    private const string OnKey = "@on";
+
+    /// <summary>The choices for every project as this window last read or wrote them.</summary>
+    private readonly ConcurrentDictionary<string, bool> seen = [];
+
     /// <summary>
-    /// Turns a bundled module on, and remembers that for the next time on this device. One that does
-    /// not start is not tried again by itself.
+    /// Turns a bundled module on, and remembers that for the next time, for this copy of the project or
+    /// for every project as the module says. One that does not start is not tried again by itself.
     /// </summary>
     public async Task<bool> EnableModuleAsync(string moduleId)
     {
@@ -273,7 +280,12 @@ internal sealed partial class Workspace : IDisposable
         }
 
         var on = await Modules.ActivateAsync(BundledModule.Create(moduleId));
-        Remember(moduleId, on);
+        // One that does not start in this project is not thereby turned off for the others.
+        if (on || BundledModule.ScopeOf(moduleId) == ModuleScope.Project)
+        {
+            Remember(moduleId, on);
+        }
+
         PrepareSounds();
         return on;
     }
@@ -281,10 +293,15 @@ internal sealed partial class Workspace : IDisposable
     public async Task DisableModuleAsync(string moduleId)
     {
         await Modules.DisableAsync(moduleId);
-        Remember(moduleId, on: false);
+        // A module that is only a switch has nothing for the host to take back: the app stops its work on this.
+        services.Ui.Post(ShowModules);
+        if (BundledModule.Knows(moduleId))
+        {
+            Remember(moduleId, on: false);
+        }
     }
 
-    /// <summary>Turns on what was on when this copy of the project was last used here.</summary>
+    /// <summary>Turns on what was chosen for every project, and what was on when this copy was last used here.</summary>
     public async Task RestoreModulesAsync()
     {
         if (SafeMode)
@@ -292,13 +309,89 @@ internal sealed partial class Workspace : IDisposable
             return;
         }
 
-        var ids = (preferences.Modules ?? []).Where(BundledModule.Knows).ToList();
+        var ids = BundledModule.All.Select(module => module.Id).Where(Chosen).ToList();
         await Task.WhenAll(ids.Select(id => Modules.ActivateAsync(BundledModule.Create(id)))).ConfigureAwait(false);
         services.Ui.Post(ShowModules);
     }
 
+    /// <summary>
+    /// Whether a module may write something down now. A module that records asks before each write, and
+    /// on false writes nothing and drops what it holds, since another window may have turned it off.
+    /// </summary>
+    public bool MayRecord(string moduleId)
+    {
+        if (SafeMode || !IsOn(moduleId))
+        {
+            return false;
+        }
+
+        if (BundledModule.ScopeOf(moduleId) == ModuleScope.Project)
+        {
+            return Chosen(moduleId);
+        }
+
+        // Read past what was seen, so that reconciling still finds the change and turns the module off here.
+        if (Device.ReadNow(moduleId, OnKey) == "true")
+        {
+            return true;
+        }
+
+        _ = ReconcileModulesAsync();
+        return false;
+    }
+
+    /// <summary>Takes up what another window chose for every project since this one looked.</summary>
+    public async Task ReconcileModulesAsync()
+    {
+        if (SafeMode)
+        {
+            return;
+        }
+
+        var changed = false;
+        foreach (var id in BundledModule.All.Select(module => module.Id)
+            .Where(id => BundledModule.ScopeOf(id) == ModuleScope.Device))
+        {
+            var before = seen.GetValueOrDefault(id);
+            var chosen = Chosen(id);
+            // Only what changed elsewhere: a switch being turned here is on before it is written, and a
+            // module that failed here stays off until the writer turns it on again.
+            if (chosen == before || chosen == IsOn(id))
+            {
+                continue;
+            }
+
+            if (chosen)
+            {
+                await Modules.ActivateAsync(BundledModule.Create(id)).ConfigureAwait(false);
+            }
+            else
+            {
+                await Modules.DisableAsync(id).ConfigureAwait(false);
+            }
+
+            changed = true;
+        }
+
+        if (changed)
+        {
+            services.Ui.Post(ShowModules);
+        }
+    }
+
+    private bool Chosen(string moduleId) => BundledModule.ScopeOf(moduleId) == ModuleScope.Device
+        ? seen[moduleId] = Device.ReadNow(moduleId, OnKey) == "true"
+        : preferences.Modules?.Contains(moduleId) == true;
+
     private void Remember(string moduleId, bool on)
     {
+        if (BundledModule.ScopeOf(moduleId) == ModuleScope.Device)
+        {
+            Device.Write(moduleId, OnKey, SettingValue.Of(on));
+            seen[moduleId] = on;
+            return;
+        }
+
         var rest = (preferences.Modules ?? []).Where(id => id != moduleId);
         preferences = preferences with { Modules = [.. on ? rest.Append(moduleId) : rest] };
         SavePreferences();
@@ -914,6 +1007,12 @@ internal sealed partial class Workspace : IDisposable
     /// <summary>Releases the project without saving. <see cref="CloseAsync"/> is the way to close.</summary>
     public void Dispose()
     {
+        // While the module is still there to say that it may.
+        if (!closed)
+        {
+            CloseWritingDays();
+        }
+
         // Modules end before the project they read and write.
         modules?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(10));
         if (closed)
@@ -966,6 +1065,8 @@ internal sealed partial class Workspace : IDisposable
     {
         if (watched.Add(buffer))
         {
+            buffer.Measuring = () => IsOn(WritingDaysModule.Id);
+            buffer.Typed += (before, after) => Wrote(documentId, before, after);
             buffer.Changed += () =>
             {
                 var generation = Next(documentId);

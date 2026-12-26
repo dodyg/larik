@@ -35,7 +35,7 @@ public sealed class GitHubMarkdownTests
         {
         }
 
-        private void Frame()
+        public void Frame()
         {
             RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
             RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
@@ -131,7 +131,12 @@ public sealed class GitHubMarkdownTests
         host.Press("Alert");
         host.Press("Caution");
 
-        await O11.Eventually.TrueAsync(() => window.Workspace.Current(id).StartsWith("> [!CAUTION]\n> ", StringComparison.Ordinal));
+        // The module answers from another thread and its change is made with the next frame, so the window has to go on.
+        await O11.Eventually.TrueAsync(() =>
+        {
+            host.Frame();
+            return window.Workspace.Current(id).StartsWith("> [!CAUTION]\n> ", StringComparison.Ordinal);
+        });
     }
 
     [Test]

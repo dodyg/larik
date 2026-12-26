@@ -1,5 +1,6 @@
 using Goo;
 using Goo.Widgets;
+using Larik.Plugin.Abstractions;
 
 namespace Larik.Desktop;
 
@@ -7,6 +8,9 @@ namespace Larik.Desktop;
 internal sealed class ModulesView(LibraryView library, Desk desk, Action changed)
 {
     public ElementHandle Field { get; } = new();
+
+    /// <summary>Opens the calendar of writing days. Set by the window.</summary>
+    public Action ShowWritingDays { get; set; } = () => { };
 
     public string Query { get; set; } = "";
 
@@ -36,6 +40,12 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
             words.Add(new Text(problem) { Color = Look.Body, FontSize = Look.Size(12) });
         }
 
+        // It has a page of its own, so it is opened from its switch.
+        if (id == WritingDaysModule.Id && library.IsOn(id))
+        {
+            words.Add(new Row(Kit.Press("Open Writing days", ShowWritingDays)) { FlexShrink = 0 });
+        }
+
         if (ModuleSettingsView.Of(desk, id) is { } settings)
         {
             words.Add(settings);
@@ -51,11 +61,11 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
                 {
                     FlexShrink = 1, MinWidth = 0,
                 },
-                missing is null ? new Column() : new Row(new Text("Not ready yet") { Color = Look.Accent, FontSize = Look.Size(11), FontWeight = 600 })
-                {
-                    Padding = new Edges(2, 8), BorderRadius = 9, FlexShrink = 0,
-                    BorderWidth = new Edges(1), BorderColor = Look.Accent,
-                },
+                // How far the switch reaches, said on every row before it is turned.
+                BundledModule.ScopeOf(id) == ModuleScope.Device
+                    ? Label("Every project", Look.Accent, Look.Accent)
+                    : Label("This project", Look.Body, Look.Border),
+                missing is null ? new Column() : Label("Not ready yet", Look.Accent, Look.Accent),
                 new Column { FlexGrow = 1 },
                 Kit.Picture(Icon.Help, $"Help on {name}", () => library.Explain(id)))
             {
@@ -72,6 +82,13 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
         };
     }
 
+    private static Row Label(string text, Color ink, Color edge) =>
+        new(new Text(text) { Color = ink, FontSize = Look.Size(11), FontWeight = 600 })
+        {
+            Padding = new Edges(2, 8), BorderRadius = 9, FlexShrink = 0,
+            BorderWidth = new Edges(1), BorderColor = edge,
+        };
+
     public Blob View(string locale, Action close)
     {
         var on = BundledModule.All.Count(module => library.IsOn(module.Id));
@@ -85,7 +102,7 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
             {
                 Gap = 12, AlignItems = AlignItems.Center, FlexShrink = 0,
             },
-            Kit.Muted("Features that not everyone needs. A choice holds for this project on this computer."),
+            Kit.Muted("Features that not everyone needs. Each switch says whether it holds for this project on this computer or for every project on it."),
         };
         if (desk.Workspace.SafeMode)
         {

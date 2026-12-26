@@ -228,6 +228,9 @@ internal sealed class Navigator
     /// <summary>What a command not handled here does, such as focus mode.</summary>
     public Func<string, bool> Elsewhere { get; set; } = _ => false;
 
+    /// <summary>Opens the calendar of writing days, offered while its module is on. Set by the window.</summary>
+    public Action WritingDays { get; set; } = () => { };
+
     public ElementHandle Field { get; } = new();
 
     private Workspace Workspace => desk.Workspace;
@@ -508,6 +511,7 @@ internal sealed class Navigator
             _ => Keymap.Commands.Where(c => c != "commandSearch")
                 .Select(c => new Entry(UiText.Get(Locale, c), () => Run(c), "", Keys[c].ToString(), UiText.Get(Locale, Group(c))))
                 .GroupBy(e => e.Group).SelectMany(g => g)
+                .Concat(Workspace.IsOn(WritingDaysModule.Id) ? [new Entry("Writing days", WritingDays)] : Array.Empty<Entry>())
                 .Concat(desk.Actions.Entries()),
         };
         return
