@@ -277,6 +277,9 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
         }
     }
 
+    /// <summary>Opens the page of the modules. Set by the window.</summary>
+    public Action Modules { get; set; } = () => { };
+
     /// <summary>What is done to the project as a whole, beside the export button.</summary>
     public Blob View()
     {
@@ -303,6 +306,7 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
                 Do("backup", "Back up now", BackupAsync),
                 Do("restore", "Restore a backup\u2026", RestoreAsync),
                 Do("copy", "Save a copy of unsaved text\u2026", SaveCopyAsync),
+                new MenuItem("choose", "Modules\u2026", Modules, null!),
                 .. extra.Count > 0 ? extra.Prepend(MenuItem.Divider("modules")) : [],
                 MenuItem.Divider("closing"),
                 new MenuItem("rename", "Rename project\u2026", StartRename, null!),

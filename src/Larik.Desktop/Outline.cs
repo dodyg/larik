@@ -97,7 +97,7 @@ internal static class OutlineView
         var rows = new List<Blob>
         {
             new Row(
-                Kit.Strong("Outline", 20),
+                Kit.Strong("Overview", 20),
                 Kit.Muted(some
                     ? $"{(shown.Count == 1 ? "1 scene" : $"{shown.Count:N0} scenes")}, {(words == 1 ? "1 word" : $"{words:N0} words")}"
                     : $"{outline.Manuscript.Body:N0} words, {outline.Manuscript.Footnotes:N0} in notes"))
@@ -220,7 +220,7 @@ internal static class OutlineView
                         changed();
                     })
                 {
-                    Density = Density.Compact, AccessibilityName = "Order of the outline",
+                    Density = Density.Compact, AccessibilityName = "Order of the overview",
                 })
             {
                 Gap = 6, FlexShrink = 0,

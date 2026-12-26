@@ -1,5 +1,8 @@
+using Goo;
 using Larik.Desktop;
 using Larik.Editor;
+using Larik.Markdown;
+using Larik.Publishing;
 using Window = Larik.Tests.U01.Window;
 
 namespace Larik.Tests.R08;
@@ -82,6 +85,40 @@ public sealed class ReaderAndSpellingTests
         await Assert.That(window.Workspace.PersonalWords()).IsEquivalentTo(new[] { "Basra" });
     }
 
+    private sealed class Page(Blob view) : Cell
+    {
+        protected override Blob Build() => new Column(view) { Width = Length.Percent(100), Height = Length.Percent(100) };
+    }
+
+    internal static byte[] Draw(EditorPane pane)
+    {
+        var view = pane.CreateView(EditorTheme.Light, styled: false);
+        view.Handle = pane.Handle;
+        using var session = OffscreenRenderSession.Create()!;
+        return session.RenderAsync(new Page(view), OffscreenRenderOptions.FromPixels(400, 100, background: Color.Rgb(255, 255, 255)))
+            .GetAwaiter().GetResult()!.Pixels.ToArray();
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task Choosing_an_unknown_word_shows_it_selected_in_the_editor()
+    {
+        using var window = new Window();
+        window.Type("Pedrito came home.");
+        var pane = window.Desk.Left!;
+        var view = new SpellView(window.Desk, _ => new Words("came", "home"));
+        view.Check();
+
+        view.Choose(view.Report!.Unknown.Single());
+        var chosen = Draw(pane);
+        pane.Controller.Selection = new(new(0), new(0));
+        pane.Handle.Focus();
+        var caretOnly = Draw(pane);
+
+        // Goo draws a selection only in the editor that has focus. A highlight covers far more than a caret.
+        await Assert.That(chosen.Zip(caretOnly).Count(p => p.First != p.Second)).IsGreaterThan(1_000);
+    }
+
     [Test]
     public async Task Reading_crosses_scenes_and_returns_to_the_paragraph_without_changing_anything()
     {
@@ -118,6 +155,88 @@ public sealed class ReaderAndSpellingTests
     }
 
     [Test]
+    public async Task Reading_knows_a_library_picture_with_or_without_a_caption()
+    {
+        using var window = new Window();
+        using var bitmap = new SkiaSharp.SKBitmap(600, 400);
+        bitmap.Erase(SkiaSharp.SKColors.SteelBlue);
+        using var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        var asset = (await window.Workspace.AddImageAsync(data.ToArray(), "wall.png")).Asset!;
+        var url = $"asset://{asset.AssetId:N}";
+        var id = window.Workspace.CreateDocument("Pictures");
+        window.Workspace.Replace(id, $"![A wall]({url})\n\n![A wall]({url})\n: At *dawn*.\n\nSee ![A wall]({url}) here.\n\n![Far](https://example.org/a.png)\n");
+        await window.Workspace.FlushAsync();
+
+        var lines = ReaderView.Build(window.Workspace, new HashSet<Guid>()).Where(l => l.NodeId == id && !l.Boundary).ToList();
+
+        await Assert.That(lines.Select(l => (l.Image, l.Caption))).IsEquivalentTo(
+            new (Guid?, string?)[] { (asset.AssetId, null), (asset.AssetId, "At dawn."), (null, null), (null, null) },
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        // Reading has a picture of its own, larger than the one in a list.
+        using var large = SkiaSharp.SKBitmap.Decode(window.Workspace.Thumbnail(asset, 1600));
+        using var small = SkiaSharp.SKBitmap.Decode(window.Workspace.Thumbnail(asset));
+        await Assert.That((large.Width, large.Height, small.Width)).IsEqualTo((600, 400, 256));
+    }
+
+    [Test]
+    public async Task Reading_draws_a_mermaid_block_and_says_what_is_wrong_with_a_broken_one()
+    {
+        using var window = new Window();
+        var id = window.Workspace.CreateDocument("Diagrams");
+        const string source = "Before.\n\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\n\n```mermaid\nflowchart TD\n  A --> \n```\n\n```\nflowchart TD\n```\n";
+        window.Workspace.Replace(id, source);
+        await window.Workspace.FlushAsync();
+        var lines = ReaderView.Build(window.Workspace, new HashSet<Guid>()).Where(l => l.NodeId == id && !l.Boundary).ToList();
+        await Assert.That(lines.Select(l => l.Diagram?.Version))
+            .IsEquivalentTo(new[] { null, Diagrams.Find(source)[0].Version, Diagrams.Find(source)[1].Version, null }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        using var library = new LibraryView(window.Desk);
+        // The diagrams are a module, and without it their code is read and goes to Word as code.
+        await Assert.That(library.Pictures(lines, 600, small: false)(lines[1])).IsNull();
+        await Assert.That(Pictures(window)).IsEqualTo(0);
+        window.Workspace.Replace(id, source[..source.IndexOf("```mermaid\nflowchart TD\n  A -->", StringComparison.Ordinal)]);
+        await window.Workspace.FlushAsync();
+        await Assert.That(Pictures(window)).IsEqualTo(0);
+        await Assert.That(await window.Workspace.EnableModuleAsync(MermaidModule.Id)).IsTrue();
+        await Assert.That(Pictures(window)).IsEqualTo(1);
+        var drawn = library.Pictures(lines, 600, small: false);
+        // Drawing waits for a pause and happens away from the window.
+        for (var i = 0; i < 200 && drawn(lines[1]) is null; i++)
+        {
+            await Task.Delay(50);
+            drawn = library.Pictures(lines, 600, small: false);
+        }
+
+        await Assert.That(drawn(lines[1]) is Goo.Image).IsTrue();
+        await Assert.That(drawn(lines[2]) is Goo.Column).IsTrue();
+        await Assert.That(drawn(lines[3])).IsNull();
+    }
+
+    /// <summary>How many pictures a Word export of the project holds.</summary>
+    private static int Pictures(Window window)
+    {
+        using var data = new MemoryStream(Publisher.Publish(window.Workspace.Publication(new HashSet<Guid>())).Publication!.Docx);
+        using var word = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(data, isEditable: false);
+        return word.MainDocumentPart!.ImageParts.Count();
+    }
+
+    [Test]
+    public async Task Reading_shows_a_web_address_written_as_it_is_as_a_link()
+    {
+        using var window = new Window();
+        var id = window.Workspace.CreateDocument("Addresses");
+        window.Workspace.Replace(id, "See https://example.org/a_b_c/(d). Or (www.example.org/e), **http://example.org**!\n\n`https://code.example` and [words](https://example.org) and nothttps://x and http:// alone.\n");
+        await window.Workspace.FlushAsync();
+
+        var lines = ReaderView.Build(window.Workspace, new HashSet<Guid>()).Where(l => l.NodeId == id && !l.Boundary).ToList();
+
+        await Assert.That(lines[0].Runs.Where(r => r.Style.HasFlag(ReaderStyle.Link)).Select(r => r.Text)).IsEquivalentTo(
+            new[] { "https://example.org/a_b_c/(d)", "www.example.org/e", "http://example.org" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(lines[1].Runs.Where(r => r.Style.HasFlag(ReaderStyle.Link)).Select(r => r.Text)).IsEquivalentTo(new[] { "words" });
+        await Assert.That(lines[0].Text).IsEqualTo("See https://example.org/a_b_c/(d). Or (www.example.org/e), http://example.org!");
+    }
+
+    [Test]
     public async Task Reading_shows_formatted_text_without_the_marks()
     {
         using var window = new Window();
@@ -141,7 +260,7 @@ public sealed class ReaderAndSpellingTests
         await Assert.That(lines[0].Kind == ReaderKind.Heading && lines[0].Level == 1).IsTrue();
         await Assert.That(lines[1].Runs.Where(r => r.Style != ReaderStyle.None)).IsEquivalentTo(new ReaderRun[]
         {
-            new("never", ReaderStyle.Strong), new("it", ReaderStyle.Code), new("the map", ReaderStyle.Link), new("go", ReaderStyle.Strike),
+            new("never", ReaderStyle.Strong), new("it", ReaderStyle.Code), new("the map", ReaderStyle.Link, "https://example.org"), new("go", ReaderStyle.Strike),
             new("[1]", ReaderStyle.Quiet),
         });
         await Assert.That(lines.Select(l => (l.Mark, l.Indent)).Skip(2).Take(4)).IsEquivalentTo(

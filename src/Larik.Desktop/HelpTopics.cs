@@ -10,7 +10,7 @@ internal static class HelpTopics
         string State(string moduleId) => workspace is null ? ""
             : workspace.IsOn(moduleId) ? "On in this project."
             : workspace.SafeMode ? "Off, because the project was opened in safe mode."
-            : "Off. Turn it on in the side panel under Library, Modules.";
+            : "Off. Turn it on under Modules in the Project menu.";
         var others = (workspace?.Modules.Help ?? []).Where(help => !BundledModule.Knows(help.ModuleId));
         return
         [
@@ -34,7 +34,7 @@ internal static class HelpTopics
             ## The parts of the window
 
             - The **binder** on the left holds your documents and folders.
-            - The **pages** at the top show your work in different ways: Write, Board, Outline and Read.
+            - The **pages** at the top show your work in different ways: Write, Board, Overview and Read.
             - The **side panel** on the right has Metadata, Revise, Find, Library and Settings. It shows on the Write page.
             - The **Project** menu holds backups and whatever concerns the whole project.
 
@@ -70,7 +70,7 @@ internal static class HelpTopics
             """);
 
         yield return new("Writing", "The text", $"""
-            You write plain text with Markdown marks, such as `**bold**`. The marks stay visible while you write. **Preview** shows the result beside your text ({keys["preview"]}).
+            You write plain text with Markdown marks, such as `**bold**`. The marks stay visible while you write. The eye button, **Preview**, shows the result beside your text ({keys["preview"]}).
 
             ## Format
 
@@ -86,6 +86,14 @@ internal static class HelpTopics
             | `[words](address)` | A link |
             | `:smile:` | An emoji, by its GitHub name |
             | `text[^1]` and `[^1]: note` | A footnote |
+
+            ## Emoji
+
+            Type a colon and at least two letters, such as `:smi`, and a list of matching emoji opens. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. Any word of a name works: `:heart` also finds `:sparkling_heart:`.
+
+            To look through all of them, type a colon and press {keys["emoji"]}. Page Down and Page Up go faster. The same key brings back a list you closed, and finds names that begin with a digit, such as `:100:`.
+
+            Your text keeps the name. The emoji itself shows in the preview, on the Read page and in Word.
 
             ## Undo
 
@@ -148,16 +156,60 @@ internal static class HelpTopics
 
             Delete moves an item to Trash. From there you can restore it, or delete it for good, which cannot be undone.
             """);
-        yield return new("Organizing", "Board and Outline", """
+        yield return new("Organizing", "Board and Overview", """
             ## Board
 
             Shows the items of a folder as cards with their synopsis and status. Write in a card directly. Drag a card to change the order, and open a folder to see its own cards. **New card** adds a scene.
 
-            ## Outline
+            ## Overview
 
             Shows the whole project as a table with status and word counts. Use the arrows in a row to move it, and the box to say whether it is in the manuscript. Choose a title to open it.
 
-            With the module Scene planning, the outline can also be filtered and put in the order of the story.
+            With the module Scene planning, the overview can also be filtered and put in the order of the story.
+            """);
+        yield return new("Writing", "Outlines", """
+            An outline is a document that you edit as a list in which lines hold other lines, such as acts, scenes and beats. It is for planning a story before you write it.
+
+            ## Make one
+
+            Press the new document button above the binder and choose **New outline**. To turn any document into an outline, or back, use the two buttons above the text on the Write page: **Edit as Markdown** and **Edit as outline**.
+
+            The choice is kept in the document itself, as `view: outline` in the header at its top. An outline made in the Manuscript is left out of exports and word counts until you turn on **In the manuscript**.
+
+            The keys for working in an outline are under **Outline shortcuts**.
+
+            ## The text underneath
+
+            The list is ordinary Markdown: `- ` lines, set further in for each level. Text that stands before the list is kept, and you see it when you edit the document as Markdown.
+            """);
+        yield return new("Writing", "Outline shortcuts", $"""
+            ## Lines
+
+            | Key | What it does |
+            | --- | --- |
+            | Enter | A new line |
+            | Tab, Shift+Tab | Put the line under the one above, or take it out |
+            | Alt+Up, Alt+Down | Move the line with everything under it |
+            | Up, Down | Go to the line above or below |
+            | Shift+Enter | Write a note under the line. Escape goes back |
+            | Ctrl+Enter | Fold or open what is under the line. The triangle does the same |
+            | Backspace | Removes an empty line |
+
+            You can also drag a line by its dot or triangle, with everything under it. Let go near the top of another line to put it before, near the bottom to put it after, and in the middle to put it inside.
+
+            ## Formatting
+
+            These mark the words you have selected in a line or a note. With nothing selected they mark the word at the caret. Press the same key again to take the marks away.
+
+            | Key | What it does |
+            | --- | --- |
+            | {keys["bold"]} | Bold |
+            | {keys["italic"]} | Italic. With bold, gives both |
+            | {keys["strike"]} | Strikethrough |
+            | {keys["link"]} | Link |
+            | {keys["code"]} | Code |
+
+            You can also type the marks: `**bold**`, `*italic*`, `***both***`, `~~struck~~` and `[words](address)`. A line or note shows its marks while you write in it and reads formatted when you leave it.
             """);
         yield return new("Organizing", "Split and merge documents", """
             - **F7** splits the document at the cursor. What follows becomes a new document.
@@ -197,7 +249,7 @@ internal static class HelpTopics
             The text you have now is kept as a draft first, so nothing is lost.
             """);
         yield return new("Revising", "Read", """
-            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. Choose a paragraph to go to its place in the text.
+            The **Read** page shows the whole manuscript in one piece, in the order in which it is exported. It reads like any page, and you can drag across paragraphs to select their text and copy it. To go to a paragraph's place in the text, hold Ctrl and click it, or press Ctrl+Enter while you are in it. A library image on a line of its own is shown as a picture, with its caption. A Mermaid block is shown as its diagram when the module Mermaid diagrams is on, and links are coloured. Press a web or email link to open it in your browser or mail program, or a link to a document to open that document; other kinds of address are not opened. The preview beside the editor does the same.
 
             Change how it looks under Settings, Text, in the side panel.
             """);
@@ -219,25 +271,12 @@ internal static class HelpTopics
             To export citations, choose a citation style once: a `.csl` file. Larik formats the citations and adds the list of references when you export.
             """);
         yield return new("Library", "Links between documents", """
-            Open **Library**, Links, type part of a title and choose the document to link to. The link goes in at the cursor and still works after you rename or move the document.
+            Open **Library**, Links, type part of a title and choose the document to link to. The link goes in at the cursor and still works after you rename or move the document. Press it in the preview or on the Read page to open that document.
 
             Below it you see which documents link to the open one.
 
             If a linked document is not part of an export, only the words of the link remain.
             """);
-        yield return new("Library", "Diagrams", """"
-            Write a diagram in Mermaid, in a block like this:
-
-            ~~~
-            ```mermaid
-            flowchart TD
-              Plan --> Write --> Revise
-            ```
-            ~~~
-
-            Its picture appears in **Library**, Diagrams, together with any mistake and its line. A Word export has the picture; a Markdown export keeps the block.
-            """");
-
         yield return new("In and out", "Export", """
             ## Markdown
 
@@ -295,10 +334,10 @@ internal static class HelpTopics
             - **Language** changes the menus that are translated so far. It does not change the language of your text.
             - **Shortcuts** changes the keys. Type one such as `Ctrl+Shift+E` and press Enter.
             """);
-        yield return new("Setting up", "Modules", """
+        yield return new("Setting up", "Modules", $"""
             Modules add features that not everyone needs. All of them are off until you turn them on.
 
-            Open **Library** in the side panel, then Modules, and use the switches. The question mark beside a switch explains what the module does. Your choice holds for this project on this computer.
+            Press {keys["modules"]}, or choose **Modules…** in the Project menu, and use the switches. The settings of a module are under its switch, and the question mark explains it. What a module adds for the open document is in the side panel, under Library. Your choice holds for this project on this computer.
 
             If a module keeps failing, Larik turns it off and says so. Your text does not depend on any module.
 

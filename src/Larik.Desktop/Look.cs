@@ -25,6 +25,9 @@ internal enum Icon
     Up,
     Down,
     Code,
+    Markdown,
+    Outline,
+    Eye,
     Link,
     Bullets,
     Numbers,
@@ -122,6 +125,21 @@ internal static class Look
         return new Goo.Svg(source) { Width = 16, Height = 16, FlexShrink = 0 };
     }
 
+    /// <summary>A module's own picture, drawn as the app's are.</summary>
+    public static Blob Glyph(string path)
+    {
+        var tint = Muted;
+        return new Goo.Svg(Glyphs.GetOrAdd((path, tint), static key => SvgSource.Parse(
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"{key.Path}\" fill=\"none\" "
+            + $"stroke=\"#{key.Tint.R:X2}{key.Tint.G:X2}{key.Tint.B:X2}\" stroke-width=\"1.8\" "
+            + "stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")))
+        {
+            Width = 16, Height = 16, FlexShrink = 0,
+        };
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Path, Color Tint), SvgSource> Glyphs = new();
+
     private static string Path(Icon icon) => icon switch
     {
         Icon.Undo => "M8 4 L3 9 L8 14 M3 9 H14 A6 6 0 0 1 14 21 H9",
@@ -139,6 +157,10 @@ internal static class Look
         Icon.Search => "M10 4 A6 6 0 1 0 10 16 A6 6 0 1 0 10 4 M15 15 L20 20",
         Icon.Trash => "M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 20 H17 L18 7 M10 11 V16 M14 11 V16",
         Icon.Code => "M8 7 L3 12 L8 17 M16 7 L21 12 L16 17",
+        Icon.Markdown => "M2 6 H22 V18 H2 Z M5 15 V9 L8 12 L11 9 V15 M17 9 V15 M14.5 12.5 L17 15 L19.5 12.5",
+        // Lines set further in each, as in an outline, without the dots of a list.
+        Icon.Outline => "M3 6 H15 M8 12 H20 M13 18 H21",
+        Icon.Eye => "M2 12 C5 7 8.5 5.5 12 5.5 C15.5 5.5 19 7 22 12 C19 17 15.5 18.5 12 18.5 C8.5 18.5 5 17 2 12 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9",
         Icon.Link => "M10 14 A4 4 0 0 0 15.7 14 L19 10.7 A4 4 0 0 0 13.3 5 L12 6.3 M14 10 A4 4 0 0 0 8.3 10 L5 13.3 A4 4 0 0 0 10.7 19 L12 17.7",
         Icon.Bullets => "M9 6 H20 M9 12 H20 M9 18 H20 M4 6 H4.01 M4 12 H4.01 M4 18 H4.01",
         Icon.Numbers => "M10 6 H20 M10 12 H20 M10 18 H20 M3 5 L5 4 V9 M3 15 A1.5 1.5 0 0 1 6 15 C6 16.5 3 18 3 20 H6",

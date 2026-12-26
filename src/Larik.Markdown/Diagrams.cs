@@ -4,10 +4,10 @@ using Markdig.Syntax;
 
 namespace Larik.Markdown;
 
-/// <summary>One mermaid fence. <see cref="Version"/> names exactly this code, so that a picture is never
+/// <summary>One fence that may be drawn, a mermaid one unless it says otherwise. <see cref="Version"/> names exactly this code, so that a picture is never
 /// shown for code it was not drawn from.</summary>
 /// <param name="Line">The line of the opening fence, from one.</param>
-public sealed record DiagramBlock(int Line, string Code, string Version);
+public sealed record DiagramBlock(int Line, string Code, string Version, string Language = "mermaid");
 
 /// <summary>What drawing a block gave. A line in an error counts within the block.</summary>
 public sealed record DiagramDrawing(byte[]? Png, int Width, int Height, string? Error, int? Line = null);
@@ -22,13 +22,34 @@ public sealed record DiagramResult(DiagramBlock Block, DiagramDrawing Drawing)
 /// never changed.</summary>
 public static class Diagrams
 {
-    public static IReadOnlyList<DiagramBlock> Find(string source) =>
+    /// <param name="draws">Which languages are asked for; mermaid alone when it is not given.</param>
+    public static IReadOnlyList<DiagramBlock> Find(string source, Func<string, bool>? draws = null) =>
     [
-        .. LarikMarkdown.Parse(source).Descendants<FencedCodeBlock>().Where(block => block.Info == "mermaid").Select(block =>
+        .. LarikMarkdown.Parse(source).Descendants<FencedCodeBlock>().Select(Of).OfType<DiagramBlock>()
+            .Where(block => draws?.Invoke(block.Language) ?? block.Language == "mermaid"),
+    ];
+
+    /// <summary>A fence that names its language, or null. Whether anything draws it is for the caller.</summary>
+    public static DiagramBlock? Of(FencedCodeBlock block)
+    {
+        if (block.Info is not { Length: > 0 } language)
         {
-            var code = block.Lines.ToString();
-            return new DiagramBlock(
-                block.Line + 1, code, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(code))));
+            return null;
+        }
+
+        var code = block.Lines.ToString();
+        var told = language == "mermaid" ? code : $"{language}\n{code}";
+        return new(block.Line + 1, code, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(told))), language);
+    }
+
+    public static IReadOnlyList<DiagramResult> Draw(
+        IReadOnlyList<DiagramBlock> blocks, Func<DiagramBlock, DiagramDrawing> draw,
+        IReadOnlyDictionary<string, DiagramDrawing> known, CancellationToken cancellation = default) =>
+    [
+        .. blocks.Select(block =>
+        {
+            cancellation.ThrowIfCancellationRequested();
+            return new DiagramResult(block, known.TryGetValue(block.Version, out var drawing) ? drawing : draw(block));
         }),
     ];
 
@@ -36,11 +57,5 @@ public static class Diagrams
     public static IReadOnlyList<DiagramResult> Draw(
         IReadOnlyList<DiagramBlock> blocks, Func<string, DiagramDrawing> draw,
         IReadOnlyDictionary<string, DiagramDrawing> known, CancellationToken cancellation = default) =>
-    [
-        .. blocks.Select(block =>
-        {
-            cancellation.ThrowIfCancellationRequested();
-            return new DiagramResult(block, known.TryGetValue(block.Version, out var drawing) ? drawing : draw(block.Code));
-        }),
-    ];
+        Draw(blocks, block => draw(block.Code), known, cancellation);
 }

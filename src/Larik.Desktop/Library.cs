@@ -26,7 +26,7 @@ internal sealed partial class Workspace
         project, session, new AssetIdentity(services.ActorId, preferences.ReplicaId, Guid.NewGuid, services.Time),
         Guid.NewGuid(), bytes, fileName, around: session.BetweenSaves);
 
-    public string? Thumbnail(AssetRecord asset) => Importer.Preview(project, asset, Path.Combine(CacheDirectory, "previews"));
+    public string? Thumbnail(AssetRecord asset, int longest = 256) => Importer.Preview(project, asset, Path.Combine(CacheDirectory, "previews"), longest);
 
     /// <summary>Deletes an image that nothing can need. The answer says why not.</summary>
     public async Task<string?> RemoveImageAsync(AssetRecord asset)
@@ -66,11 +66,12 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 {
     private static readonly string[] ImageTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 
-    private readonly Dictionary<string, ImageSource?> thumbnails = [];
+    private readonly Dictionary<(string, int), ImageSource?> thumbnails = [];
     private Finding? finding;
     private ImportView? imports;
     private ReferenceView? references;
     private DiagramPreview? diagrams;
+    private DiagramPreview? illustrations;
     private PreviewView? publication;
     private EditableView? editable;
     private SpellView? spelling;
@@ -84,8 +85,10 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     public PreviewView Publication => publication ??= new PreviewView(desk);
 
+    private DiagramDrawing Draw(DiagramBlock block) => Workspace.Drawn(block.Language, block.Code);
+
     public DiagramPreview Preview => diagrams ??= new DiagramPreview(
-        Path.Combine(Workspace.CacheDirectory, "diagrams"), Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message));
+        Path.Combine(Workspace.CacheDirectory, "diagrams"), Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message), Draw);
 
     public ReferenceView References => references ??= new ReferenceView(desk);
 
@@ -243,6 +246,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     public void Seek(string words)
     {
         (Find, Query) = (words, words);
+        desk.Pane?.Unmark();
         if (!InDocument)
         {
             Search();
@@ -258,7 +262,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         var at = desk.Pane?.Controller.Selection is { } now ? Math.Max(now.Anchor.Offset, now.Active.Offset) : 0;
         if (InDocument && (Matches.FirstOrDefault(m => m.Start >= at) ?? Matches.FirstOrDefault()) is { } match)
         {
-            Point(match.Start, match.Length);
+            Point(match.Start, match.Length, keepFocus: true);
         }
     }
 
@@ -387,10 +391,32 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         }
     }
 
-    private void Point(int start, int length)
+    /// <summary>Selects a place and brings it into view.</summary>
+    /// <param name="keepFocus">True while the writer is still in a box, where Enter must not reach the text.</param>
+    private void Point(int start, int length, bool keepFocus = false)
     {
-        desk.Pane!.Controller.Selection = new TextSelection(new TextPosition(start), new TextPosition(start + length));
+        var pane = desk.Pane!;
+        pane.Controller.Selection = new TextSelection(new TextPosition(start), new TextPosition(start + length));
+        // Goo draws a selection only in the editor that has focus, so a place shown without it is painted.
+        if (keepFocus)
+        {
+            pane.Mark(Color.Lerp(desk.Theme.Canvas, desk.Theme.Accent, 0.3));
+        }
+        else
+        {
+            pane.Unmark();
+        }
+
         desk.Say("");
+        Workspace.Ui.Post(() =>
+        {
+            if (!keepFocus)
+            {
+                pane.Handle.Focus();
+            }
+
+            pane.CenterCaret(0.4);
+        });
     }
 
     public void Replace(bool all)
@@ -467,43 +493,11 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     /// <summary>Opens the help on a module. Set by the window.</summary>
     public Action<string> Explain { get; set; } = _ => { };
 
-    private const string SafeModeNote =
+    /// <summary>Opens the page of the modules. Set by the window.</summary>
+    public Action ChooseModules { get; set; } = () => { };
+
+    internal const string SafeModeNote =
         "Safe mode: modules stay off. To use them, close the project, turn safe mode off on the start screen and open it again.";
-
-    private IEnumerable<Blob> ModuleSwitches()
-    {
-        if (Workspace.SafeMode)
-        {
-            yield return Kit.Muted(SafeModeNote);
-            yield break;
-        }
-
-        foreach (var module in Bundled)
-        {
-            yield return new Row(
-                new Column(new ToggleSwitch(
-                    IsOn(module.Id), turned => { _ = Kit.Run(desk, () => ToggleAsync(module.Id)); }, module.Name)
-                {
-                    Density = Density.Compact,
-                })
-                {
-                    FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
-                },
-                Kit.Picture(Icon.Help, $"Help on {module.Name}", () => Explain(module.Id)))
-            {
-                AlignItems = AlignItems.Center, FlexShrink = 0,
-            };
-            if (Workspace.ModuleProblem(module.Id) is { } problem)
-            {
-                yield return Kit.Muted(problem);
-            }
-
-            if (ModuleSettingsView.Of(desk, module.Id) is { } settings)
-            {
-                yield return settings;
-            }
-        }
-    }
 
     /// <summary>Opens what a row of a module's list stands for, with the text it points at selected.</summary>
     public void OpenRow(PanelRow row)
@@ -671,12 +665,13 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     {
         finding?.Dispose();
         diagrams?.Dispose();
+        illustrations?.Dispose();
         foreach (var image in thumbnails.Values)
         {
             image?.Dispose();
         }
 
-        (finding, diagrams) = (null, null);
+        (finding, diagrams, illustrations) = (null, null, null);
         thumbnails.Clear();
     }
 
@@ -708,7 +703,12 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     private IEnumerable<Blob> Diagrams()
     {
-        Preview.Follow(desk.Document is { } open ? Workspace.Current(open) : "");
+        if (Workspace.Modules.Renderers.Count == 0)
+        {
+            return [Kit.Muted("Turn on Mermaid diagrams under Modules to draw the diagrams of a document.")];
+        }
+
+        Preview.Follow(desk.Document is { } open ? Larik.Markdown.Diagrams.Find(Workspace.Current(open), Workspace.Draws) : []);
         var items = new List<Blob>();
         foreach (var (block, result) in Preview.Current)
         {
@@ -745,15 +745,76 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         return new Image(image, ContentFit.Contain) { Width = asset.Width * scale, Height = asset.Height * scale, FlexShrink = 0 };
     }
 
+    /// <summary>A library image as large as the reading column lets it be, or null when there is none.</summary>
+    public Blob? Illustration(Guid assetId, double widest)
+    {
+        if (Workspace.Assets.FirstOrDefault(a => a.AssetId == assetId) is not { Width: > 0, Height: > 0 } asset
+            || Cached(asset, 1600) is not { } image)
+        {
+            return null;
+        }
+
+        // A tall picture is kept short enough to be seen whole.
+        var scale = Math.Min(1.0, Math.Min(widest / asset.Width, 640.0 / asset.Height));
+        return new Image(image, ContentFit.Contain)
+        {
+            Width = asset.Width * scale, Height = asset.Height * scale, MaxWidth = Length.Percent(100), FlexShrink = 0,
+        };
+    }
+
+    /// <summary>
+    /// What stands for a line of the preview or the Read page: a library image or a drawn diagram.
+    /// Diagrams of the lines given are drawn in the background, and the window is built again when they are ready.
+    /// </summary>
+    /// <param name="small">Whether an image is shown as a small picture.</param>
+    public Func<ReaderLine, Blob?> Pictures(IReadOnlyList<ReaderLine> shown, double widest, bool small)
+    {
+        var drawings = illustrations ??= new DiagramPreview(
+            Path.Combine(Workspace.CacheDirectory, "diagrams"), Workspace.Ui, Workspace.Time, () => desk.Say(desk.Message), Draw);
+        drawings.Follow(
+        [
+            .. shown.Select(line => line.Diagram).OfType<DiagramBlock>().Where(block => Workspace.Draws(block.Language))
+                .DistinctBy(block => block.Version),
+        ]);
+        var ready = drawings.Current.Where(c => c.Result is not null).ToDictionary(c => c.Block.Version, c => c.Result!);
+        return line =>
+        {
+            if (line.Diagram is not { } diagram)
+            {
+                return line.Image is not { } id ? null : small ? Picture(id) : Illustration(id, widest);
+            }
+
+            // Until it is drawn, the code is read.
+            if (!ready.TryGetValue(diagram.Version, out var result))
+            {
+                return null;
+            }
+
+            if (result.Drawing.Error is { } error)
+            {
+                return new Column(Kit.Muted($"This diagram cannot be drawn: {error}"), Kit.Muted(diagram.Code)) { Gap = 6 };
+            }
+
+            return new Image(drawings.Image(result), ContentFit.Contain)
+            {
+                Width = Math.Min(result.Drawing.Width / 2.0, widest), MaxWidth = Length.Percent(100),
+                AspectRatio = (double)result.Drawing.Width / result.Drawing.Height, FlexShrink = 0,
+            };
+        };
+    }
+
     private Blob Thumbnail(AssetRecord asset) => Small(asset) is { } image
         ? new Image(image, ContentFit.Contain) { Width = 56, Height = 56, FlexShrink = 0 }
         : Kit.Muted("(missing)");
 
-    private ImageSource? Small(AssetRecord asset)
+    private ImageSource? Small(AssetRecord asset) => Cached(asset, 256);
+
+    private ImageSource? Cached(AssetRecord asset, int longest)
     {
-        if (!thumbnails.TryGetValue(asset.Digest, out var image))
+        if (!thumbnails.TryGetValue((asset.Digest, longest), out var image))
         {
-            thumbnails[asset.Digest] = image = Workspace.Thumbnail(asset) is { } path ? ImageSource.FromFile(path, default, default) : null;
+            thumbnails[(asset.Digest, longest)] = image =
+                Workspace.Thumbnail(asset, longest) is { } path ? ImageSource.FromFile(path, default, default) : null;
         }
 
         return image;
@@ -770,8 +831,10 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         string? Count(int count) => count > 0 ? $"{count}" : null;
 
         var backlinks = new Lazy<IReadOnlyList<InternalLink>>(() => Backlinks);
-        var sections = new List<Blob>([.. Panels(), .. Connected()])
-        {
+        List<Blob> sections =
+        [
+            .. Panels(),
+            .. Connected(),
             folds.Show("Images", Count(Workspace.Assets.Count), true, () => Images(window)),
             folds.Show("Sources", Count(Workspace.Sources.Count), false, References.Items),
             folds.Show("Links", null, false, () =>
@@ -794,14 +857,15 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             folds.Show("Preview and Word export", null, false, Publication.Items),
             folds.Show("Editable copy", null, false, Editable.Items),
             Heading("Project"),
-            folds.Show("Modules", Count(Bundled.Count(m => IsOn(m.Id))) is { } on ? $"{on} on" : null, false, () =>
-            [
-                .. ModuleSwitches(),
-                .. ModuleControls(),
-            ]),
+            new Column(Kit.Line(Kit.Press("Modules\u2026", ChooseModules), Kit.Muted($"{Bundled.Count(m => IsOn(m.Id))} on")))
+            {
+                Padding = new Edges(4, 14, 10, 14), FlexShrink = 0,
+            },
+            .. Workspace.Modules is { Exporters.Count: 0, Importers.Count: 0, Views.Count: 0 } ? Array.Empty<Blob>()
+                : [folds.Show("Module tools", null, true, ModuleControls)],
             folds.Show("Backups", null, false, () => BackupLines.Of(Workspace)),
             folds.Show("Check the project", null, false, Health.Items),
-        };
+        ];
 
         var column = Kit.Scroll(sections);
         column.DropTarget = new DropTarget(

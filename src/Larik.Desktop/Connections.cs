@@ -63,7 +63,9 @@ internal sealed class Connections
     /// <summary>Why a module that is on has nothing to work with, or null.</summary>
     public string? Missing(string moduleId) => moduleId switch
     {
-        AssistantModule.Id when Models.Count == 0 => "No model comes with this version. Research servers can be added by address.",
+        AssistantModule.Id when Models.Count == 0 => Connect is null
+            ? "No model comes with this version, and no research server can be connected."
+            : "No model comes with this version. Research servers can be added by address.",
         DesksModule.Id when Desks.Count == 0 => "No assignment desk can be connected in this version.",
         SitesModule.Id when Sites.Count == 0 => "No website can be connected in this version.",
         SyncModule.Id when Backends.Count == 0 => "No server can be connected in this version. Everything stays on this computer.",

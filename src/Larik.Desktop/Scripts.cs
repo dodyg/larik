@@ -48,7 +48,6 @@ internal sealed class ScriptShelf(ModuleSettings settings, Grants grants, Script
     private const string PathsKey = "paths";
 
     private readonly Dictionary<string, LoadedScript> loaded = [];
-    private List<string>? paths;
 
     public Grants Grants => grants;
 
@@ -56,32 +55,26 @@ internal sealed class ScriptShelf(ModuleSettings settings, Grants grants, Script
 
     public ScriptWorkspace Open => open;
 
-    public IReadOnlyList<string> Paths
+    public IReadOnlyList<string> Paths => Listed(settings.Read(ScriptsModule.Id, PathsKey));
+
+    public void Add(string path) => Keep(paths => [.. paths.Where(p => !p.Equals(path, StringComparison.OrdinalIgnoreCase)), path]);
+
+    public void Remove(string path) => Keep(paths => [.. paths.Where(p => p != path)]);
+
+    private static List<string> Listed(string? json)
     {
-        get
+        try
         {
-            try
-            {
-                return paths ??= settings.Read(ScriptsModule.Id, PathsKey) is { } json
-                    ? JsonSerializer.Deserialize(json, PreferencesJson.Default.ListString) ?? []
-                    : [];
-            }
-            catch (JsonException)
-            {
-                return paths = [];
-            }
+            return json is null ? [] : JsonSerializer.Deserialize(json, PreferencesJson.Default.ListString) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
         }
     }
 
-    public void Add(string path) => Keep([.. Paths.Where(p => !p.Equals(path, StringComparison.OrdinalIgnoreCase)), path]);
-
-    public void Remove(string path) => Keep([.. Paths.Where(p => p != path)]);
-
-    private void Keep(List<string> next)
-    {
-        settings.Write(ScriptsModule.Id, PathsKey, JsonSerializer.Serialize(next, PreferencesJson.Default.ListString));
-        paths = next;
-    }
+    private void Keep(Func<List<string>, List<string>> change) => settings.Update(
+        ScriptsModule.Id, PathsKey, json => JsonSerializer.Serialize(change(Listed(json)), PreferencesJson.Default.ListString));
 
     public LoadedScript Script(string path) => loaded.TryGetValue(path, out var known) ? known : Reload(path);
 

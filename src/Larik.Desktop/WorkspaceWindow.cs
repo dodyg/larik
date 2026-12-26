@@ -45,12 +45,17 @@ internal sealed class WorkspaceWindow : Cell
     private ThemeView? looks;
     private Window? watched;
     private FormatBar? formats;
+    private EmojiList? emoji;
+    private readonly ElementHandle page = new();
     private ScriptsView? scripts;
     private bool scripting;
     private HelpView? help;
     private bool helping;
+    private ModulesView? modules;
+    private bool managing;
+    private OutlinerView? outliner;
 
-    /// <summary>What was chosen in the binder when the help was opened. Another choice is shown instead of it.</summary>
+    /// <summary>What was chosen in the binder when the help or the modules were opened. Another choice is shown instead.</summary>
     private Guid? helpedAt;
 
     internal WorkspaceWindow(Launcher launcher, ThemeService? themes = null)
@@ -266,17 +271,34 @@ internal sealed class WorkspaceWindow : Cell
             desk.Owned.Add(library);
             preview = new TextPreview(desk, library, Rebuild);
             revise.Spelling = library.Spelling;
-            (reader, continuous) = (new ReaderView(desk), false);
+            (reader, continuous) = (new ReaderView(desk) { Pictures = (lines, widest) => library.Pictures(lines, widest, small: false) }, false);
             navigator = new Navigator(desk, desk.Workspace.PreferencesDirectory) { Library = library };
             desk.Actions.Keys = navigator.Keys;
             navigator.Elsewhere = command => Aid(desk, command);
             (help, helping) = (new HelpView(() => HelpTopics.All(navigator.Keys, desk.Workspace), Rebuild), false);
+            outliner = new OutlinerView(desk, Rebuild)
+            {
+                Mode = () => Mode(desk),
+                Text = Writing,
+                Input = () => launcher.Window?.Input,
+                Shortcut = key => navigator!.Keys.Match(key.Key, key.Modifiers.HasCtrl, key.Modifiers.HasShift, key.Modifiers.HasAlt)
+                    is { } command ? Formats.Find(command) : null,
+            };
+            (modules, managing) = (new ModulesView(library, desk, Rebuild), false);
+            commands.Modules = library.ChooseModules = () =>
+            {
+                if (!managing || helping)
+                {
+                    Aid(desk, "modules");
+                }
+            };
             library.Explain = module =>
             {
                 Aid(desk, "help");
                 help.Open(module);
             };
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
+            emoji = new EmojiList(Rebuild);
             formats = new FormatBar(desk, navigator)
             {
                 AddMetadata = paragraph =>
@@ -297,6 +319,7 @@ internal sealed class WorkspaceWindow : Cell
                     revise!.StartComment();
                 },
                 Split = () => { _ = Kit.Run(desk, revise!.SplitAsync); },
+                Mode = () => Mode(desk),
             };
             desk.Workspace.SaveStateChanged += FollowSaving;
             (scripts, scripting) = (null, false);
@@ -307,7 +330,7 @@ internal sealed class WorkspaceWindow : Cell
                     Show = () =>
                     {
                         board?.KeepAll();
-                        (boarding, outlining, continuous, scripting) = (false, false, false, true);
+                        (boarding, outlining, continuous, scripting, helping, managing) = (false, false, false, true, false, false);
                         Rebuild();
                     },
                 };
@@ -317,9 +340,16 @@ internal sealed class WorkspaceWindow : Cell
         // Turned off while its page was open: back to the text.
         scripting &= desk.Workspace.IsOn(ScriptsModule.Id);
 
-        helping &= desk.Selected == helpedAt;
+        (helping, managing) = (helping && desk.Selected == helpedAt, managing && desk.Selected == helpedAt);
+        var outlined = outliner!.Applies;
+        // Elsewhere the text is written in another way, which must not join the step the outliner holds open.
+        if (!outlined || helping || managing || scripting || continuous || boarding || outlining)
+        {
+            outliner.Settle();
+        }
 
         Blob center = helping ? help!.View(navigator!.Locale, () => Aid(desk, "help"))
+            : managing ? modules!.View(navigator!.Locale, () => Aid(desk, "modules"))
             : scripting && OperatingSystem.IsWindows() ? scripts!.View()
             : continuous ? Reading(desk)
             : boarding ? Boarding()
@@ -335,15 +365,18 @@ internal sealed class WorkspaceWindow : Cell
                 FlexGrow = 1,
                 JustifyContent = JustifyContent.Center,
             }
-            : new Row(beside ? [Editors(desk), SidePanel(desk)] : [Editors(desk)]) { FlexGrow = 1, MinHeight = 0 };
+            : new Row([outlined ? outliner.View() : Editors(desk), .. beside ? [SidePanel(desk)] : Array.Empty<Blob>()])
+            {
+                FlexGrow = 1, MinHeight = 0,
+            };
         // Going over the cards is not opening them.
-        if (!boarding && !scripting && !helping)
+        if (!boarding && !scripting && !helping && !managing)
         {
             navigator!.Observe();
         }
 
         // Always the same shape: a mounted editor cannot move to another parent.
-        var tabs = !helping && !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
+        var tabs = !helping && !managing && !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
         center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
@@ -356,6 +389,7 @@ internal sealed class WorkspaceWindow : Cell
             },
             Footer(desk),
             formats!.Menu(launcher.Window),
+            emoji!.View(page),
             binder!.Overlays(launcher.Window),
             desk.Actions.Dialog(),
             Kit.Dialog(desk))
@@ -363,6 +397,7 @@ internal sealed class WorkspaceWindow : Cell
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = desk.Theme.Canvas,
+            Handle = page,
             OnKeyDown = key => formats!.Key(key) || Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key) || desk.Actions.Key(key),
             Direction = UiText.RightToLeft(navigator!.Locale) ? Direction.RightToLeft : Direction.LeftToRight,
         };
@@ -414,7 +449,7 @@ internal sealed class WorkspaceWindow : Cell
         var modifiers = key.Modifiers;
         if (navigator!.Keys.Match(key.Key, modifiers.HasCtrl, modifiers.HasShift, modifiers.HasAlt) is not { } command
             || key.IsComposing && command is not ("focusMode" or "typewriter" or "paragraphFocus")
-            || Formats.Find(command) is not null && desk.Pane?.Controller.IsFocused != true)
+            || (command == "emoji" || Formats.Find(command) is not null) && desk.Pane?.Controller.IsFocused != true)
         {
             return false;
         }
@@ -422,7 +457,7 @@ internal sealed class WorkspaceWindow : Cell
         Kit.Run(desk, () => navigator.Run(command));
         if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent" or "findText")
         {
-            (side, beside, helping) = (Side.Find, true, false);
+            (side, beside, helping, managing) = (Side.Find, true, false, false);
             Rebuild();
             desk.Workspace.Ui.Post(() => navigator.Field.Focus());
         }
@@ -436,7 +471,7 @@ internal sealed class WorkspaceWindow : Cell
         if (command == "focusMode")
         {
             board?.KeepAll();
-            (boarding, scripting, helping) = (false, false, false);
+            (boarding, scripting, helping, managing) = (false, false, false, false);
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header, previewing));
             (splitting, beside, outlining, binding, header, previewing) =
                 (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header, next.Previewing);
@@ -447,7 +482,28 @@ internal sealed class WorkspaceWindow : Cell
         {
             board?.KeepAll();
             (helping, helpedAt) = (!helping, desk.Selected);
-            desk.Workspace.Ui.Post(() => (helping ? help!.Field : desk.Pane?.Handle)?.Focus());
+            desk.Workspace.Ui.Post(() => (helping ? help!.Field : managing ? modules!.Field : desk.Pane?.Handle)?.Focus());
+        }
+        else if (command == "modules")
+        {
+            board?.KeepAll();
+            // From the help it comes to the front.
+            (managing, helping, helpedAt) = (helping || !managing, false, desk.Selected);
+            desk.Workspace.Ui.Post(() => (managing ? modules!.Field : desk.Pane?.Handle)?.Focus());
+        }
+        else if (command == "emoji")
+        {
+            if (desk.Pane is not { } pane)
+            {
+                desk.Say("Open a document first.");
+                return true;
+            }
+
+            pane.Handle.Focus();
+            if (!emoji!.Open(pane))
+            {
+                desk.Say($"Type a colon and the beginning of an emoji name, such as :smi, and then press {navigator!.Keys["emoji"]}.");
+            }
         }
         else if (command == "preview")
         {
@@ -522,6 +578,21 @@ internal sealed class WorkspaceWindow : Cell
         });
     }
 
+    /// <summary>The choice of how the open document is edited.</summary>
+    private Blob Mode(Desk desk)
+    {
+        Blob Choice(Icon icon, string name, bool outlined) => Kit.Picture(icon, name, () =>
+        {
+            Kit.Run(desk, () => outliner!.Choose(outlined));
+            Rebuild();
+        }, outliner!.Applies == outlined);
+
+        return new Row(Choice(Icon.Markdown, "Edit as Markdown", false), Choice(Icon.Outline, "Edit as outline", true))
+        {
+            Gap = 4, AlignItems = AlignItems.Center, FlexShrink = 0,
+        };
+    }
+
     private Blob Header(Desk desk)
     {
         void Flip(ref bool value)
@@ -530,9 +601,10 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !helping && !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
+        var writing = !helping && !managing && !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
         // These act on the text being written, so the other pages do not have them.
-        Blob[] tools = !writing ? [] :
+        // What acts on the Markdown itself is not there for an outline.
+        Blob[] tools = !writing ? [] : outliner!.Applies ? [Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside)] :
         [
             Kit.Picture(Icon.Columns, "Two views of the document", () =>
             {
@@ -549,10 +621,10 @@ internal sealed class WorkspaceWindow : Cell
             new Column(new ToggleGroup(
                 [
                     new ToggleOption("write", "Write", null!, false), new ToggleOption("board", "Board", null!, false),
-                    new ToggleOption("outline", "Outline", null!, false), new ToggleOption("read", "Read", null!, false),
+                    new ToggleOption("outline", "Overview", null!, false), new ToggleOption("read", "Read", null!, false),
                     .. desk.Workspace.IsOn(ScriptsModule.Id) ? [new ToggleOption("scripts", "Scripts", null!, false)] : Array.Empty<ToggleOption>(),
                 ],
-                helping ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
+                helping || managing ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
                 id =>
                 {
                     board!.KeepAll();
@@ -560,7 +632,7 @@ internal sealed class WorkspaceWindow : Cell
                     outlining = id == "outline";
                     continuous = id == "read";
                     scripting = id == "scripts";
-                    helping = false;
+                    (helping, managing) = (false, false);
                     if (continuous)
                     {
                         reader!.Open();
@@ -589,6 +661,10 @@ internal sealed class WorkspaceWindow : Cell
         };
     }
 
+    /// <summary>How the text being written is set.</summary>
+    private Profile Writing() =>
+        themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
+
     private Blob Editors(Desk desk)
     {
         // The text keeps a readable measure in a wide window.
@@ -597,14 +673,21 @@ internal sealed class WorkspaceWindow : Cell
             pane.OnCommand(command =>
             {
                 desk.Workspace.Typed(command);
+                emoji!.Before(pane, command.Kind);
                 desk.Workspace.Ui.Post(() => Follow(desk));
             });
             var view = pane.CreateView(desk.Theme, styled: false);
             view.Handle = pane.Handle;
-            var profile = themes is null ? Appearance.Default.Writing : reading ? themes.Current.Reading : themes.Current.Writing;
+            var profile = Writing();
             view.OnFocus = _ => desk.Use(pane);
+            view.OnChange = change => emoji!.Follow(pane, change);
+            view.OnKeyDown = emoji!.Key;
+            view.OnBlur = _ => emoji.Close();
+            view.OnWheel = _ => emoji.Close();
             view.OnPointerDown = press =>
             {
+                emoji.Close();
+                pane.Unmark();
                 pane.Buffer.Settle();
                 formats!.Press(pane, press);
             };

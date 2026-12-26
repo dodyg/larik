@@ -57,6 +57,34 @@ public sealed record StatusContribution(string Id, Func<int, string> Text);
 /// <summary>Another way to look at a document. The source stays what is edited and saved.</summary>
 public sealed record ViewContribution(string Id, string Title, Func<string, string> Render);
 
+/// <summary>The picture of a fenced block, or why there is none.</summary>
+/// <param name="Line">The line within the block that the error is on, when it is known.</param>
+public sealed record BlockPicture(byte[]? Png, int Width, int Height, string? Error = null, int? Line = null);
+
+/// <summary>
+/// Draws the fenced code blocks of one language, such as <c>mermaid</c>. It is given the code alone.
+/// The host shows the picture while writing, when reading and in a Word export; the text stays code.
+/// </summary>
+public sealed record RendererContribution(string Id, string Language, Func<string, BlockPicture> Draw);
+
+/// <summary>One replacement in UTF-16 units and the selection that belongs after it.</summary>
+public sealed record TextEdit(int Start, int Length, string Inserted, int SelectionStart, int SelectionLength);
+
+/// <summary>
+/// A button above the Markdown editor. It is given the text of the document and what is selected, and
+/// answers with one change, which the host makes as an edit of the writer's own.
+/// </summary>
+/// <param name="Icon">The path of an SVG picture drawn with lines in a square of 24.</param>
+/// <param name="Menu">Tools of a module with the same name here share one button, which lists them.</param>
+public sealed record ToolContribution(
+    string Id, string Title, string Icon, Func<string, int, int, TextEdit> Apply, string Menu = "");
+
+/// <summary>A quote that begins with <c>[!MARKER]</c> and is shown under a title.</summary>
+public sealed record AlertKind(string Marker, string Title);
+
+/// <summary>Markdown that the preview and the Read page draw only while the module is on.</summary>
+public sealed record MarkdownContribution(string Id, IReadOnlyList<AlertKind> Alerts, bool AlignsTables);
+
 /// <summary>Turns an already compiled publication into another format. It sees nothing else.</summary>
 public sealed record ExporterContribution(string Id, string Title, Func<string, byte[]> Export);
 
@@ -264,6 +292,12 @@ public interface IPluginContext
     void AddSetting(SettingContribution setting);
 
     void AddSound(SoundContribution sound);
+
+    void AddRenderer(RendererContribution renderer);
+
+    void AddTool(ToolContribution tool);
+
+    void AddMarkdown(MarkdownContribution markdown);
 
     void Subscribe(Action<PluginEvent> listener);
 }

@@ -151,3 +151,49 @@ Limits: the help is in English only, with its button and search box also in Arab
 Run on ARM64: ten new tests, which did not compile before the change; U05 110/110, D11 19/19, O11, R05, R07, R08, R09, U01, U03, U04 and the suites that use modules or shortcuts (L02, L03, L04, L06, L10, L16, R11) pass. L08 failed once in its first run and in 3 of 71 repeats under load, always `ASN_07_the_open_document_is_submitted_after_a_yes_without_private_lines`. The dispatcher of the test window runs a finished save on a background thread, so it can meet the test inside `SaveCoordinator`, which is for one thread only. The app queues it to its own thread. The code before this change did not fail in 218 runs, but the same overlap was measured there (6 of 34 runs, 4 of 34 with the change). The test is not fixed. Five topics, the module list and the header at 900 pixels were drawn offscreen and looked at. Not run here: the live window, a screen reader, native publish, x64.
 
 CI failed at `ff46316` on both targets: the 12 tests of HeaderTests and HelpTests chose the software renderer after another test had drawn, which Goo refuses. They passed alone and failed the same way here in a full run. The choice is now made once, before any test. After that the full tests and proofs pass here: 746 tests, none skipped.
+
+## Emoji list while writing, 2026-12-25
+
+Asked for by the owner. A colon and two letters open a list of the matching GitHub names with their emoji at the caret. Up and Down choose, Enter and Tab put the name in, a press on a row does too, Escape sends the list away until the next colon. The text gets the name, `:smile:`, as before. Names that begin with what was typed come first, the shortest first, then names with a later word that does. The list does not open after a letter, digit or backslash, in code, or when the first character is a digit, so `9:30` and `:p` stay as they are. While no name is typed, only the last 80 characters are looked at, so typing in a long text does not read all of it.
+
+The list is not a Goo portal: a portal takes the focus from the text when it opens. It is placed over the page, under the line or above it, with fewer rows where there is little room.
+
+Limits: names only, in English, so `happy` finds nothing.
+
+Run on ARM64, Debug build, because the Release files were in use: 28 new cases that type in the whole window without a display; the full tests, 774, none skipped. The list was drawn offscreen by itself and looked at, and its place was measured in the window at 1200 and 900 pixels. In a live window with a disposable project, real key presses opened the list, Down and Enter put in the second name; a press with the mouse was not tried there. Not run here: an input method, a screen reader, proofs, typing speed, native publish, x64.
+
+Ctrl+Space, added the same day at the owner's request, opens the list after a colon alone, after one letter or a digit, and again after Escape. It can be changed under Shortcuts. Opened that way the list stays while the name is typed or deleted back to the colon. With nothing typed it holds every name, eight common ones first and then by the alphabet; Page Up and Page Down go through it. Where no name can be, a line says what to type. Some input methods for Chinese use Ctrl+Space themselves; that was not tried.
+
+Run on ARM64, Debug build: seven new cases, all failing before the change. Real key presses in a live window opened the list with Ctrl+Space at a colon and put in a name. Two full runs of the 781 tests failed on time limits only: `Checking_and_reading_metadata_do_not_slow_down_with_each_directive` in both (5.0 and 5.2 s, limit 4 s; 1.3 to 1.5 s alone) and `A_whole_novel_splits_and_undoes_without_a_long_wait` in one (20.8 s, limit 20 s). Four more full runs passed, two Debug and two Release, and so did two without the change. The same tests took between 17 and 43 seconds in all, so the load of the machine is the likely reason. Not run: proofs, native publish, x64.
+
+## Modules on a page of their own, 2026-12-25
+
+Asked for by the owner, because the list in the side panel keeps growing. The page has a search box and, for each module, its switch, a sentence on what it does, its help and, once it is on, its settings. It opens from a button in Library, the Project menu, the command search and Ctrl+Shift+U, which can be changed. Escape, the same key, another page or another document lead away, and help opened from a switch leads back to the page. In safe mode the page says why there are no switches.
+
+What modules add for the open document stays in Library: their lists as before, and their buttons under Module tools, which is there only when a module has some.
+
+Limits: the sentences are in English only and belong to the bundled modules. A module from elsewhere has no switch, as before. Ctrl+Shift+X was tried first, but does not reach the window while the text has the focus.
+
+Run on ARM64, Debug build: five new cases and a changed one in the whole window without a display, which did not compile before the change; the full tests, 789, none skipped. The page and the Library panel were drawn offscreen and looked at. Not run: a live window, a screen reader, proofs, native publish, x64.
+
+## Outliner page, 2026-12-25
+
+A page that edits a Markdown list in a Research document as rows: add, nest, move, fold and note by keyboard, and drag by the mark of a line (pointer input in an embedded window; not tried with a real mouse). Undo takes back what was typed on one line or note at one go; a new line, a move or a drop is a step of its own. `Larik.Markdown/OutlineText.cs` keeps every line it does not change; `Desktop/Outliner.cs` writes each change into the document's buffer.
+
+Run (Release, not native): OutlineTextTests 11/11, OutlinerTests 4/4, HeaderTests, HelpTests and ModulesPageTests. The page was rendered offscreen once and looked at, which found missing indentation, now fixed. Full checks, proofs, native publish and CI: not run.
+
+Not met: folding is not remembered; a line cannot be split at the caret. Not in the plan or requirements.
+
+## Outlines under Write, 2026-12-25
+
+Asked for by the owner: the Outliner page is gone, and a document with `view: outline` in its header is edited as an outline on the Write page. A Markdown or Outline switch sets and removes the field. The binder offers New Markdown document and New outline; an outline made in the Manuscript starts left out of it. The Outline page is now called Overview.
+
+Not met: in an outline, a jump from Find, headings or comments does not show the place; two views and preview are not there.
+
+Added the same day: outline lines and notes use the writing text settings, the switch and Preview are icons, and a line or note that is not being written in reads with its bold, italic, strikethrough and links. Then the formatting shortcuts, Ctrl+Shift+5 for strikethrough among them (the Markdown editor has it too), and the outline's keys moved from under its title to a Help entry, Outline shortcuts. Not met: a link cannot be followed.
+
+Added on 2026-12-25, asked for by the owner: the bundled module GitHub Markdown, off at first. On, it puts Strikethrough, Task list, Table and Alert, a menu of the five types, above the text, and the preview and the Read page show alerts under their names and set table columns. Modules can now add editor buttons and name alerts. Off, what was read before is still read. Not met: a Word export keeps an alert as a quote with its marker; bare email addresses are not linked.
+
+Added on 2026-12-25, asked for by the owner: the Modules page marks Research assistant, Assignment desks, Websites and Synchronization as not ready yet, with the reason, while nothing can be connected to them. The assistant no longer says that research servers can be added by address when they cannot.
+
+Added on 2026-12-26, asked for by the owner: the bundled module Table of contents, off at first. Its button above the text lists the headings of the open document to 1 to 6 levels, and pressing it again rewrites the list. Not met: the entries are not links, the list does not follow the headings by itself, and it covers one document, not the whole manuscript.

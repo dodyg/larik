@@ -161,9 +161,14 @@ public sealed class ThemeTests
         var families = BundledFonts.Register();
         await Assert.That(families).IsEquivalentTo(
             new[] { "Source Serif 4", "Amiri", "IBM Plex Sans", "IBM Plex Sans Arabic", "IBM Plex Mono" });
-        foreach (var font in new[] { Appearance.Default.Writing.Font, Appearance.Default.Reading.Font, Appearance.Default.CodeFont })
+        await Assert.That(Themes.Family(Appearance.Default.CodeFont, families)).IsEqualTo(Appearance.Default.CodeFont);
+
+        // The text fonts a new device starts with are those that Windows brings.
+        await Assert.That(Appearance.Default.Writing).IsEqualTo(new Profile("Segoe UI", 15, 500, 1.6, 80));
+        await Assert.That(Appearance.Default.Reading).IsEqualTo(new Profile("Tahoma", 15, 400, 1.6, 80));
+        foreach (var font in new[] { Appearance.Default.Writing.Font, Appearance.Default.Reading.Font })
         {
-            await Assert.That(Themes.Family(font, families)).IsEqualTo(font);
+            await Assert.That(Themes.Family(font, FontChoices.Installed)).IsEqualTo(font);
         }
     }
 }

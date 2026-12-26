@@ -1,6 +1,7 @@
 using Goo;
 using Goo.Widgets;
 using Larik.Editor;
+using Larik.Plugin.Abstractions;
 using MenuItem = Goo.Widgets.MenuItem;
 
 namespace Larik.Desktop;
@@ -10,7 +11,7 @@ internal static class Formats
 {
     public static IReadOnlyList<(string Command, FormatKind Kind)> All { get; } =
     [
-        ("bold", FormatKind.Bold), ("italic", FormatKind.Italic), ("code", FormatKind.Code), ("link", FormatKind.Link),
+        ("bold", FormatKind.Bold), ("italic", FormatKind.Italic), ("code", FormatKind.Code), ("link", FormatKind.Link), ("strike", FormatKind.Strike),
         ("heading1", FormatKind.Heading1), ("heading2", FormatKind.Heading2), ("heading3", FormatKind.Heading3),
         ("bullets", FormatKind.Bullets), ("numbers", FormatKind.Numbers), ("quote", FormatKind.Quote),
     ];
@@ -31,6 +32,9 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
     public Action Comment { get; set; } = () => { };
 
     public Action Split { get; set; } = () => { };
+
+    /// <summary>The switch between Markdown and outline, which stands with what acts on the document.</summary>
+    public Func<Blob> Mode { get; set; } = () => new Column();
 
     /// <summary>Where the menu of the text is open, in the window.</summary>
     public Point? MenuAt { get; private set; }
@@ -54,16 +58,41 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
 
         Blob Gap() => new Column { Width = 1, Height = 18, FlexShrink = 0, BackgroundColor = Look.Border };
 
-        return new Row(
+        Blob Tool(ToolContribution tool) => new Tooltip(tool.Title, new IconButton(
+            Look.Glyph(tool.Icon), tool.Title, () => _ = desk.UseAsync(tool)) { Density = Density.Compact });
+
+        // Tools of one menu stand under the icon of the first of them.
+        Blob Menu(IReadOnlyList<ToolContribution> group) => new MenuButton
+        {
+            Trigger = new Row(Look.Glyph(group[0].Icon))
+            {
+                Width = 28, Height = 28, AlignItems = AlignItems.Center, JustifyContent = JustifyContent.Center,
+            },
+            Items = [.. group.Select(tool => new MenuItem(tool.Id, tool.Title, () => _ = desk.UseAsync(tool), null!))],
+            Variant = ButtonVariant.Ghost,
+            Density = Density.Compact,
+            AccessibilityName = group[0].Menu,
+        };
+
+        var tools = desk.Workspace.Modules.Tools
+            .GroupBy(tool => tool.Menu.Length > 0 ? $"menu {tool.Menu}" : $"tool {tool.Id}")
+            .Select(group => group.ToList())
+            .ToList();
+        return new Row([
             Button("heading1", Letter("H1")), Button("heading2", Letter("H2")), Button("heading3", Letter("H3")), Gap(),
             Button("bold", Letter("B", 700)), Button("italic", Letter("I", 500, FontStyle.Italic)),
             Button("code", Look.Draw(Icon.Code)), Button("link", Look.Draw(Icon.Link)), Gap(),
             Button("bullets", Look.Draw(Icon.Bullets)), Button("numbers", Look.Draw(Icon.Numbers)),
             Button("quote", Look.Draw(Icon.Quote)), Gap(),
+            .. tools.Select(group => group[0].Menu.Length > 0 ? Menu(group) : Tool(group[0])),
+            .. tools.Count > 0 ? [Gap()] : Array.Empty<Blob>(),
             Kit.Picture(Icon.Tag, "Add metadata", () => AddMetadata(false)),
             new Column { FlexGrow = 1 },
-            new Tooltip($"Show the text formatted, beside where you write ({navigator.Keys["preview"]})", Kit.Press(
-                Name("preview"), () => Run("preview"), Previewing ? ButtonVariant.Primary : ButtonVariant.Outline)))
+            Mode(),
+            Gap(),
+            Kit.Picture(
+                Icon.Eye, $"{Name("preview")}: the text formatted, beside where you write ({navigator.Keys["preview"]})",
+                () => Run("preview"), Previewing)])
         {
             Gap = 4,
             Padding = new Edges(4, 12),
@@ -138,7 +167,7 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
             Do("paste", "Paste", () => Edit(TextCommand.PasteFromClipboard()), "Ctrl+V"),
             Do("all", "Select all", () => Edit(new(TextCommandKind.SelectAll, false)), "Ctrl+A"),
             MenuItem.Divider("formatting"),
-            Format("bold"), Format("italic"), Format("code"), Format("link"),
+            Format("bold"), Format("italic"), Format("strike"), Format("code"), Format("link"),
             new MenuItem("lines", "Heading, list or quote", null!, null!)
             {
                 Children =

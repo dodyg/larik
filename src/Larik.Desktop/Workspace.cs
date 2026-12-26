@@ -31,6 +31,9 @@ internal sealed record WorkspaceServices(
 {
     /// <summary>What this build can reach outside the device.</summary>
     public Connections Connections { get; init; } = new();
+
+    /// <summary>Hands a link the writer pressed to the browser or mail program.</summary>
+    public Action<Uri> Browse { get; init; } = uri => _ = Goo.Application.OpenUriAsync(uri);
 }
 
 internal sealed record Preferences(
@@ -47,6 +50,8 @@ internal sealed partial class Workspace : IDisposable
 {
     private readonly string directory;
     private readonly WorkspaceServices services;
+
+    public Action<Uri> Browse => services.Browse;
     private readonly Project project;
     private readonly ProjectSession session;
     private readonly SaveCoordinator saves;
@@ -191,7 +196,7 @@ internal sealed partial class Workspace : IDisposable
         host.Refreshed += () => services.Ui.Post(ShowModules);
         host.TurnedOff += id => services.Ui.Post(() =>
         {
-            Notice?.Invoke($"{BundledModule.NameOf(id)} stopped working and was turned off. Library, Modules says why.");
+            Notice?.Invoke($"{BundledModule.NameOf(id)} stopped working and was turned off. The Modules page says why.");
             ModulesChanged?.Invoke();
         });
         outputs = new(host, services.Ui, ShowModules);
@@ -419,7 +424,24 @@ internal sealed partial class Workspace : IDisposable
                 ? new PublicationImage(bytes, asset.Format)
                 : null,
             Titles = Nodes.ToDictionary(n => n.NodeId, n => n.Title),
+            Draw = (language, code) => Draws(language) ? Drawn(language, code) : null,
         };
+    }
+
+    /// <summary>The Markdown beyond the ordinary that the modules that are on have the reader draw.</summary>
+    public Flavor Flavor => Flavor.Of(Modules.Markdown);
+
+    /// <summary>Whether a module that is on draws the fenced blocks of a language.</summary>
+    public bool Draws(string language) => Modules.Renderers.Any(renderer => renderer.Language == language);
+
+    /// <summary>Has the module draw a block. Waits for it, so it is not for the window's thread.</summary>
+    public DiagramDrawing Drawn(string language, string code)
+    {
+        var failed = new BlockPicture(null, 0, 0, "The module could not draw it.");
+        var picture = Modules.Renderers.FirstOrDefault(renderer => renderer.Language == language) is { } renderer
+            ? Modules.RunAsync(renderer, () => renderer.Draw(code), failed).GetAwaiter().GetResult()
+            : failed;
+        return new(picture.Png, picture.Width, picture.Height, picture.Error, picture.Line);
     }
 
     private Dictionary<Guid, string> Typed() => Nodes

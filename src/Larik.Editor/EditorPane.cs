@@ -44,7 +44,11 @@ public sealed class EditorPane : IDisposable
             MinHeight = 0,
             MinWidth = 0,
             // Before the click is taken, so that it lands where it is seen.
-            OnPointerDown = _ => Buffer.Settle(),
+            OnPointerDown = _ =>
+            {
+                Unmark();
+                Buffer.Settle();
+            },
         };
         var layers = new List<TextPresentationLayer>();
         if (styled && Buffer.Layer is { } layer)
@@ -55,6 +59,11 @@ public sealed class EditorPane : IDisposable
         if (Buffer.Dimming is { } dimming)
         {
             layers.Add(dimming);
+        }
+
+        if (Buffer.Marking is { } marking)
+        {
+            layers.Add(marking);
         }
 
         if (Buffer.Places is { } places)
@@ -78,6 +87,7 @@ public sealed class EditorPane : IDisposable
             Buffer.Settle();
         }
 
+        Unmark();
         command(given);
         return false;
     };
@@ -92,6 +102,19 @@ public sealed class EditorPane : IDisposable
             Controller.ScrollTo(Controller.ScrollTargetX, target);
         }
     }
+
+    /// <summary>
+    /// Paints behind the selection, for when focus stays outside the editor, where Goo draws no selection.
+    /// Gone at the next command or click in the editor.
+    /// </summary>
+    public void Mark(Color color)
+    {
+        var (start, end) = Range;
+        Buffer.Marking ??= new TextPresentationLayer(Buffer.Document);
+        Buffer.Marking.ReplaceStyles([new TextStyleRange("mark", start, end - start, new Style { BackgroundColor = color })]);
+    }
+
+    public void Unmark() => Buffer.Marking?.Clear();
 
     /// <summary>Draws the paragraphs away from the caret in <paramref name="faded"/>, or none when null.</summary>
     public void DimOthers(Color? faded)

@@ -17,6 +17,8 @@ public sealed class FormattingTests
 
     [Test]
     [Arguments("a ⟦word⟧ b", FormatKind.Bold, "a **⟦word⟧** b")]
+    [Arguments("a ⟦word⟧ b", FormatKind.Strike, "a ~~⟦word⟧~~ b")]
+    [Arguments("a ~~⟦word⟧~~ b", FormatKind.Strike, "a ⟦word⟧ b")]
     [Arguments("a **⟦word⟧** b", FormatKind.Bold, "a ⟦word⟧ b")]
     [Arguments("a ⟦**word**⟧ b", FormatKind.Bold, "a ⟦word⟧ b")]
     [Arguments("a ⟦ word ⟧ b", FormatKind.Bold, "a  **⟦word⟧**  b")]

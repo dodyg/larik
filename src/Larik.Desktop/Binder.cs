@@ -2,6 +2,7 @@ using Goo;
 using Goo.Widgets;
 using Larik.Contracts;
 using Larik.Core;
+using Larik.Markdown;
 using MenuItem = Goo.Widgets.MenuItem;
 
 namespace Larik.Desktop;
@@ -158,6 +159,32 @@ internal sealed class BinderPanel(Desk desk)
         }
 
         desk.Report(rejection);
+    }
+
+    /// <summary>
+    /// A new document that is edited as an outline. In the manuscript it is left out of what is compiled,
+    /// as a plan is not part of the book.
+    /// </summary>
+    public void AddOutline()
+    {
+        Add(NodeKinds.Document);
+        if (desk.Message.Length > 0 || desk.Document is not { } id)
+        {
+            return;
+        }
+
+        if (Metadata.Change(Workspace.Current(id), 0, "view", ["outline"]).Patch is { } patch)
+        {
+            Workspace.Patch(id, patch);
+        }
+
+        if (Workspace.Outline().Row(id) is { Compiled: true } row)
+        {
+            desk.Report(Workspace.SetDetails(id, row.Details with { Excluded = true }));
+        }
+
+        desk.Refresh();
+        StartRename();
     }
 
     /// <summary>Adds an item and asks for its title at once.</summary>
@@ -498,7 +525,25 @@ internal sealed class BinderPanel(Desk desk)
         return new Column(
             new Row(
                 new Column(Kit.Strong("Binder")) { FlexGrow = 1 },
-                Kit.Picture(Icon.NewDocument, "New document", () => Kit.Run(desk, () => AddAndName(NodeKinds.Document))),
+                new MenuButton
+                {
+                    Trigger = new Row(Look.Draw(Icon.NewDocument))
+                    {
+                        Width = 28,
+                        Height = 28,
+                        AlignItems = AlignItems.Center,
+                        JustifyContent = JustifyContent.Center,
+                    },
+                    Items =
+                    [
+                        new("markdown", "New Markdown document", () => Kit.Run(desk, () => AddAndName(NodeKinds.Document)), null!),
+                        new("outline", "New outline", () => Kit.Run(desk, AddOutline), null!),
+                    ],
+                    Variant = ButtonVariant.Ghost,
+                    Density = Density.Compact,
+                    Placement = PortalPlacement.BottomStart,
+                    AccessibilityName = "New document",
+                },
                 Kit.Picture(Icon.NewFolder, "New folder", () => Kit.Run(desk, () => AddAndName(NodeKinds.Folder))),
                 new MenuButton
                 {
@@ -598,6 +643,7 @@ internal sealed class BinderPanel(Desk desk)
         return
         [
             Do("document", "New document\u2026", () => AddAndName(NodeKinds.Document), open),
+            Do("outline", "New outline\u2026", AddOutline, open),
             Do("folder", "New folder\u2026", () => AddAndName(NodeKinds.Folder), open),
             MenuItem.Divider("naming"),
             Do("rename", "Rename\u2026", StartRename, written, "F2"),

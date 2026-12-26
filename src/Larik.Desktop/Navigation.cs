@@ -39,8 +39,9 @@ internal sealed class Keymap
         ("quickOpen", "Ctrl+P"), ("findText", "Ctrl+F"), ("commandSearch", "Ctrl+Shift+P"), ("gotoLine", "Ctrl+G"), ("headings", "Ctrl+H"),
         ("bookmark", "Ctrl+D"), ("back", "Ctrl+Alt+Left"), ("forward", "Ctrl+Alt+Right"), ("lastEdit", "Ctrl+E"),
         ("recent", "Ctrl+R"), ("pin", "Ctrl+Shift+D"), ("focusMode", "F11"), ("typewriter", "F12"), ("paragraphFocus", "F4"),
-        ("preview", "Ctrl+Shift+M"), ("binder", "Ctrl+Shift+B"), ("help", "F1"),
-        ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"),
+        ("preview", "Ctrl+Shift+M"), ("binder", "Ctrl+Shift+B"), ("help", "F1"), ("emoji", "Ctrl+Space"),
+        ("modules", "Ctrl+Shift+U"),
+        ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"), ("strike", "Ctrl+Shift+5"),
         ("heading1", "Ctrl+1"), ("heading2", "Ctrl+2"), ("heading3", "Ctrl+3"),
         ("bullets", "Ctrl+Shift+8"), ("numbers", "Ctrl+Shift+7"), ("quote", "Ctrl+Shift+9"),
     ];
@@ -515,8 +516,8 @@ internal sealed class Navigator
         ];
     }
 
-    private static string Group(string command) => command is "focusMode" or "typewriter" or "paragraphFocus" or "preview" or "binder" or "help" ? "view"
-        : Formats.Find(command) is null ? "goTo" : "format";
+    private static string Group(string command) => command is "focusMode" or "typewriter" or "paragraphFocus" or "preview" or "binder" or "help" or "modules" ? "view"
+        : Formats.Find(command) is null && command != "emoji" ? "goTo" : "format";
 
     private Entry Document(Guid id, string group) =>
         new(Title(id), () => Open(id), Folders(id), "", UiText.Get(Locale, group));

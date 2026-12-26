@@ -19,7 +19,7 @@ internal sealed class ScenePlanModule() : BundledModule(Id, Help, readsProject: 
         | Plot lines | One or more plot lines the scene belongs to. |
         | Story date | When it happens in the story, such as `1912-04-14` or `Day 3`. |
 
-        On the **Outline** page you can then show only the scenes of one person or plot line, or the ones where nothing is set, and put them in the order of the story.
+        On the **Overview** page you can then show only the scenes of one person or plot line, or the ones where nothing is set, and put them in the order of the story.
 
         The fields are private. They stay at the top of the scene and are never published.
         """;

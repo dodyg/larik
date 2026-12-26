@@ -173,8 +173,7 @@ public sealed class PanelTests
         {
             await library.ToggleAsync(ReadingTimeModule.Id);
             await Assert.That(window.Desk.Message).Contains("start screen");
-            window.Desk.Folds.Set("Modules", true);
-            library.View(null);
+            new ModulesView(library, window.Desk, () => { }).View("en", () => { });
         }
 
         window.Type("Still written.");

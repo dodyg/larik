@@ -3,6 +3,7 @@ using System.Text;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using DocumentFormat.OpenXml.Wordprocessing;
+using Larik.Desktop;
 using Larik.Publishing;
 using SkiaSharp;
 using Window = Larik.Tests.U01.Window;
@@ -99,6 +100,8 @@ public sealed class WordTests
     {
         var (window, path, left) = await Book();
         using var opened = window;
+        // Diagrams are drawn by their module, which is off until it is turned on.
+        await window.Workspace.EnableModuleAsync(MermaidModule.Id);
 
         var result = await window.Workspace.ExportWordAsync(path, left, false);
 
@@ -146,6 +149,7 @@ public sealed class WordTests
     public async Task A_diagram_that_cannot_be_drawn_is_located_and_the_old_document_stays()
     {
         using var window = new Window();
+        await window.Workspace.EnableModuleAsync(MermaidModule.Id);
         var good = "```mermaid\nflowchart TD\n  A --> B\n```\n";
         var scene = await Scene(window, "Plans", good);
         var path = System.IO.Path.Combine(window.Root, "book.docx");
