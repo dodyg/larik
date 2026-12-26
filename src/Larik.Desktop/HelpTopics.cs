@@ -96,7 +96,7 @@ internal static class HelpTopics
 
             ## Emoji
 
-            Type a colon and at least two letters, such as `:smi`, and a list of matching emoji opens. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. Any word of a name works: `:heart` also finds `:sparkling_heart:`. The list opens in the lines of an outline too, but not yet in its notes.
+            Type a colon and at least two letters, such as `:smi`, and a list of matching emoji opens. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. Any word of a name works: `:heart` also finds `:sparkling_heart:`. The list opens in the lines and notes of an outline too.
 
             To look through all of them, type a colon and press {keys["emoji"]}. Page Down and Page Up go faster. The same key brings back a list you closed, and finds names that begin with a digit, such as `:100:`. This key works in the Markdown editor only.
 
@@ -104,7 +104,7 @@ internal static class HelpTopics
 
             ## Links and citations as you type
 
-            Type `[[` and part of a title, and a list of documents opens at the cursor. Type `[@` and part of a key, author or title, and your sources are listed. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. To cite more than one, type `; @` before the closing bracket. Both work in the lines of an outline too, but not yet in its notes.
+            Type `[[` and part of a title, and a list of documents opens at the cursor. Type `[@` and part of a key, author or title, and your sources are listed. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. To cite more than one, type `; @` before the closing bracket. Both work in the lines and notes of an outline too.
 
             ## Undo
 
@@ -282,9 +282,9 @@ internal static class HelpTopics
             To export citations, choose a citation style once: a `.csl` file. Larik formats the citations and adds the list of references when you export.
             """);
         yield return new("Library", "Links between documents", """
-            Open **Library**, Links, type part of a title and choose the document to link to. The link goes in at the cursor and still works after you rename or move the document. Press it in the preview or on the Read page to open that document.
+            Type `[[` and part of a title where you are writing, and choose the document to link to. The link still works after you rename or move the document. Press it in the preview or on the Read page to open that document.
 
-            Below it you see which documents link to the open one.
+            Open **Library**, Links to see which documents link to the open one.
 
             If a linked document is not part of an export, only the words of the link remain.
             """);

@@ -74,10 +74,10 @@ public sealed class CaretListTests
             }
         }
 
-        public void Key(Goo.Key key)
+        public void Key(Goo.Key key, KeyModifiers modifiers = default)
         {
-            Input.KeyPress(key, default);
-            Input.KeyRelease(key, default);
+            Input.KeyPress(key, modifiers);
+            Input.KeyRelease(key, modifiers);
             Frame();
         }
 
@@ -190,4 +190,30 @@ public sealed class CaretListTests
         await Assert.That(host.Text).IsEqualTo("---\nview: outline\n---\n- one :smile:!\n- two\n");
         await Assert.That(host.Shows("Emoji names")).IsFalse();
     }
+    [Test]
+    public async Task A_note_of_an_outline_offers_the_same_and_the_list_takes_its_keys()
+    {
+        var (window, link) = await OpenAsync();
+        using var owned = window;
+        window.Type("---\nview: outline\n---\n- one\n  first\n  last\n");
+        using var host = new Host(window);
+        host.Press("Note of one");
+        // To the end of the note, wherever the press landed.
+        host.Key(Goo.Key.End, KeyModifiers.Ctrl);
+
+        host.Type(" [[ide");
+        await Assert.That(host.Shows("Documents")).IsTrue();
+        host.Key(Goo.Key.Enter);
+        host.Type(" [@");
+        // The arrows choose in the list and leave the caret where it is.
+        host.Key(Goo.Key.Down);
+        host.Key(Goo.Key.Tab);
+        host.Type(" [[i");
+        host.Key(Goo.Key.Escape);
+        host.Type("d");
+
+        await Assert.That(host.Shows("Documents")).IsFalse();
+        await Assert.That(host.Text).IsEqualTo($"---\nview: outline\n---\n- one\n  first\n  last {link} [@tanaka2019] [[id\n");
+    }
+
 }

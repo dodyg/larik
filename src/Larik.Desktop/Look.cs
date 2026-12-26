@@ -286,7 +286,9 @@ internal static class Kit
     }
 
     /// <summary>A box of several lines. Every <see cref="TextArea"/> goes through here.</summary>
-    public static Blob Area(TextArea area) => Cell.Mount<TextArea, AreaBox>(area, area.Key);
+    /// <param name="takes">Asked first about each command of the box. True keeps the box from doing it.</param>
+    public static Blob Area(TextArea area, Func<TextCommand, bool>? takes = null) =>
+        Cell.Mount<(TextArea, Func<TextCommand, bool>?), AreaBox>((area, takes), area.Key);
 
     public static Blob Line(params Blob[] items) =>
         new Row(items) { Gap = 6, FlexWrap = FlexWrap.Wrap, AlignItems = AlignItems.Center, FlexShrink = 0 };

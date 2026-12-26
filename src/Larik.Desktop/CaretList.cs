@@ -265,6 +265,47 @@ internal sealed partial class CaretList(Action changed)
     /// <summary>Whether the list is open in this box.</summary>
     public bool IsIn(ICaretText at) => at.Equals(pane);
 
+    /// <summary>
+    /// The same choosing for a box that hands on its commands and not its keys: the arrows,
+    /// Enter and Tab.
+    /// </summary>
+    public bool Command(TextCommand command)
+    {
+        if (pane is null)
+        {
+            return false;
+        }
+
+        switch (command.Kind)
+        {
+            case TextCommandKind.MoveUp or TextCommandKind.MoveDown:
+                Step(command.Kind == TextCommandKind.MoveDown ? 1 : -1);
+                return true;
+            case TextCommandKind.InsertTab:
+            case TextCommandKind.Insert when command.Text == "\n":
+                Take(marked);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void Step(int by)
+    {
+        marked = (marked + by + found.Count) % found.Count;
+        changed();
+    }
+
+    /// <summary>Sends the list away until another mark is typed.</summary>
+    public void Dismiss()
+    {
+        if (pane is { } at)
+        {
+            (refused, wanted) = ((at, start), null);
+            Close();
+        }
+    }
+
     /// <summary>A key pressed in the text, before the text has it.</summary>
     public bool Key(KeyEvent key)
     {
@@ -276,8 +317,7 @@ internal sealed partial class CaretList(Action changed)
         switch (key.Key)
         {
             case Goo.Key.Down or Goo.Key.Up:
-                marked = (marked + (key.Key == Goo.Key.Down ? 1 : found.Count - 1)) % found.Count;
-                changed();
+                Step(key.Key == Goo.Key.Down ? 1 : -1);
                 return true;
             case Goo.Key.PageDown or Goo.Key.PageUp:
                 marked = Math.Clamp(marked + (key.Key == Goo.Key.PageDown ? Shown : -Shown), 0, found.Count - 1);
@@ -287,8 +327,7 @@ internal sealed partial class CaretList(Action changed)
                 Take(marked);
                 return true;
             case Goo.Key.Escape:
-                (refused, wanted) = ((pane, start), null);
-                Close();
+                Dismiss();
                 return true;
             default:
                 return false;

@@ -287,7 +287,6 @@ internal sealed class WorkspaceWindow : Cell
                 Shortcut = key => navigator!.Keys.Match(key.Key, key.Modifiers.HasCtrl, key.Modifiers.HasShift, key.Modifiers.HasAlt)
                     is { } command ? Formats.Find(command) : null,
             };
-            library.OutlineInsert = text => outliner.Applies ? outliner.Insert(text) : null;
             (modules, managing) = (new ModulesView(library, desk, Rebuild), false);
             (days, counting) = (new WritingDaysView(desk, Rebuild), false);
             desk.Workspace.PrivateSession = () => navigator!.Private;

@@ -338,39 +338,6 @@ public sealed class OutlinerTests
     }
 
     [Test]
-    public async Task A_link_from_the_side_panel_goes_where_the_caret_was_in_a_line_or_a_note()
-    {
-        using var window = new Window();
-        var (scene, _) = window.Workspace.AddItem(window.Workspace.ResearchId, NodeKinds.Document, "Idea");
-        var id = Outline(window, "- one two\n  three four\n- last\n");
-        using var host = new Host(window);
-        host.Press("Library");
-        host.Press("Links");
-        var link = Larik.Application.Links.Markdown(scene, "Idea");
-
-        void LinkIdea()
-        {
-            host.Press("Link to");
-            host.Type("Idea");
-            host.Press("Idea");
-        }
-
-        host.Press("Line: one two");
-        host.Select(3, 3);
-        LinkIdea();
-        await Assert.That(host.Text).IsEqualTo($"{Header}- one{link} two\n  three four\n- last\n");
-
-        // The keyboard is back in the line, after the link.
-        host.Type("!");
-        await Assert.That(host.Text).IsEqualTo($"{Header}- one{link}! two\n  three four\n- last\n");
-
-        host.Press($"Note of one{link}! two");
-        host.Select(5, 5);
-        LinkIdea();
-        await Assert.That(host.Text).IsEqualTo($"{Header}- one{link}! two\n  three{link} four\n- last\n");
-    }
-
-    [Test]
     public async Task Folding_hides_what_is_under_a_line_and_changes_nothing()
     {
         using var window = new Window();

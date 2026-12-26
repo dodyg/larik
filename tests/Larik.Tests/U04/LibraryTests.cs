@@ -101,16 +101,15 @@ public sealed class LibraryTests
     }
 
     [Test]
-    public async Task A_picked_link_shows_in_the_backlinks_and_modules_turn_on_and_off()
+    public async Task A_link_shows_in_the_backlinks_and_modules_turn_on_and_off()
     {
         using var window = new Window();
         using var library = new LibraryView(window.Desk);
         var scene = window.Node("Scene 1");
         var other = window.Workspace.AddItem(window.Node("Chapter 1"), NodeKinds.Document, "Harbour").Node;
 
-        library.LinkText = "Harb";
-        library.Link(library.Targets().Single());
-        await Assert.That(window.Workspace.Current(scene)).Contains($"larik://document/{other:D}");
+        window.Type(Larik.Application.Links.Markdown(other, "Harbour"));
+        await window.Workspace.FlushAsync();
         window.Desk.Select(other);
         var back = library.Backlinks.Single();
         library.Follow(back);

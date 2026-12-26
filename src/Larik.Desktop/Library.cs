@@ -45,17 +45,6 @@ internal sealed partial class Workspace
         });
         return problem;
     }
-
-    public bool InsertLink(Guid documentId, int offset, Guid target, string label)
-    {
-        if (offset < 0 || offset > Current(documentId).Length)
-        {
-            return false;
-        }
-
-        Splice(documentId, offset, 0, Links.Markdown(target, label));
-        return true;
-    }
 }
 
 /// <summary>
@@ -105,14 +94,6 @@ internal sealed class LibraryView(Desk desk) : IDisposable
     public string Find { get; set; } = "";
 
     public string With { get; set; } = "";
-
-    public string LinkText { get; set; } = "";
-
-    /// <summary>
-    /// Set by the window: puts text at the caret of the outline. Null when the document is edited as
-    /// Markdown, false when the outline has no caret yet.
-    /// </summary>
-    public Func<string, bool?>? OutlineInsert { get; set; }
 
     /// <summary>Whether words are looked for in the open document rather than across the project.</summary>
     public bool InDocument { get; set; } = true;
@@ -447,31 +428,6 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
         var count = Workspace.ReplaceText(document, Find, With, occurrence: occurrence);
         desk.Report(Rejection.None, count == 0 ? "Nothing matches." : $"Replaced {count} in this document.");
-    }
-
-    public IReadOnlyList<LinkTarget> Targets() =>
-        LinkText.Trim().Length == 0 ? [] : Workspace.CompleteLink(LinkText.Trim());
-
-    public void Link(LinkTarget target)
-    {
-        if (desk.Document is not { } document)
-        {
-            desk.Say("Open a document first.");
-            return;
-        }
-
-        if (OutlineInsert?.Invoke(Links.Markdown(target.NodeId, target.Title)) is not { } placed)
-        {
-            Workspace.InsertLink(document, desk.Pane!.Controller.Selection.Active.Offset, target.NodeId, target.Title);
-        }
-        else if (!placed)
-        {
-            desk.Say("Click in a line where the link should go.");
-            return;
-        }
-
-        LinkText = "";
-        desk.Report(Rejection.None, $"Linked to {target.Path}.");
     }
 
     public IReadOnlyList<InternalLink> Backlinks =>
@@ -906,16 +862,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             folds.Show("Sources", Count(Workspace.Sources.Count), false, References.Items),
             folds.Show("Links", null, false, () =>
             [
-                Kit.Field(
-                    LinkText,
-                    text =>
-                    {
-                        LinkText = text;
-                        desk.Say(desk.Message);
-                    },
-                    "Link to", "Title of a document"),
-                Kit.List(Targets().Take(20).Select(target => Kit.Pick(target.Path, null, () => Link(target)))),
-                Kit.Muted(backlinks.Value.Count == 0 ? "Nothing links to this document." : "Linked from"),
+                Kit.Muted(backlinks.Value.Count == 0 ? "Nothing links to this document. Type [[ in your text to link to another." : "Linked from"),
                 Kit.List(backlinks.Value.Select(link => Kit.Pick(titles.GetValueOrDefault(link.SourceId, "?"), null, () => Follow(link)))),
             ]),
             Heading("In and out"),
