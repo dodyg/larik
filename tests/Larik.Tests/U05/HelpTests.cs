@@ -45,6 +45,9 @@ public sealed class HelpTests
 
         public bool Shows(string name) => Find(name) is not null;
 
+        /// <summary>How many things are named exactly so.</summary>
+        public int Count(string name) => Under(reader.Tree!.Root!).Count(n => n.Name == name || n.Value == name);
+
         public double WidthOf(string name) => Find(name)!.Bounds.Width;
 
         public void Press(string name)

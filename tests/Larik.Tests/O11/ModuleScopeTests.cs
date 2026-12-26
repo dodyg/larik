@@ -152,7 +152,9 @@ public sealed class ModuleScopeTests
         window.Desk.Pane!.Handle.Focus();
         host.Frame();
         host.Key(Goo.Key.U, Goo.KeyModifiers.Ctrl | Goo.KeyModifiers.Shift);
-        await Assert.That(host.Shows("Holds for every project on this computer.")).IsTrue();
+        // One label on every row, whether the module is on or off.
+        await Assert.That((host.Count("Every project"), host.Count("This project")))
+            .IsEqualTo((2, BundledModule.All.Count - 2));
     }
 
     [Test]

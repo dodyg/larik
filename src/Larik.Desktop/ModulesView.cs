@@ -27,11 +27,6 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
         var words = new List<Blob> { Kit.Muted(BundledModule.About(id)) };
         // Said before the module is turned on, so that nobody turns it on to find it empty.
         var missing = desk.Workspace.Connections.Missing(id);
-        if (BundledModule.ScopeOf(id) == ModuleScope.Device)
-        {
-            words.Add(Kit.Muted("Holds for every project on this computer."));
-        }
-
         if (missing is not null)
         {
             words.Add(Kit.Muted(missing));
@@ -57,11 +52,11 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
                 {
                     FlexShrink = 1, MinWidth = 0,
                 },
-                missing is null ? new Column() : new Row(new Text("Not ready yet") { Color = Look.Accent, FontSize = Look.Size(11), FontWeight = 600 })
-                {
-                    Padding = new Edges(2, 8), BorderRadius = 9, FlexShrink = 0,
-                    BorderWidth = new Edges(1), BorderColor = Look.Accent,
-                },
+                // How far the switch reaches, said on every row before it is turned.
+                BundledModule.ScopeOf(id) == ModuleScope.Device
+                    ? Label("Every project", Look.Accent, Look.Accent)
+                    : Label("This project", Look.Body, Look.Border),
+                missing is null ? new Column() : Label("Not ready yet", Look.Accent, Look.Accent),
                 new Column { FlexGrow = 1 },
                 Kit.Picture(Icon.Help, $"Help on {name}", () => library.Explain(id)))
             {
@@ -78,6 +73,13 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
         };
     }
 
+    private static Row Label(string text, Color ink, Color edge) =>
+        new(new Text(text) { Color = ink, FontSize = Look.Size(11), FontWeight = 600 })
+        {
+            Padding = new Edges(2, 8), BorderRadius = 9, FlexShrink = 0,
+            BorderWidth = new Edges(1), BorderColor = edge,
+        };
+
     public Blob View(string locale, Action close)
     {
         var on = BundledModule.All.Count(module => library.IsOn(module.Id));
@@ -91,7 +93,7 @@ internal sealed class ModulesView(LibraryView library, Desk desk, Action changed
             {
                 Gap = 12, AlignItems = AlignItems.Center, FlexShrink = 0,
             },
-            Kit.Muted("Features that not everyone needs. A choice holds for this project on this computer, unless the module says otherwise."),
+            Kit.Muted("Features that not everyone needs. Each switch says whether it holds for this project on this computer or for every project on it."),
         };
         if (desk.Workspace.SafeMode)
         {
