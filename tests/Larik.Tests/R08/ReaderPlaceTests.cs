@@ -123,7 +123,7 @@ public sealed class ReaderPlaceTests
         using var window = new Window();
         var ids = Chapters(window);
         window.Desk.Select(ids[5]);
-        var host = new Host(window);
+        using var host = new Host(window);
 
         host.Press("Read");
 
@@ -141,7 +141,7 @@ public sealed class ReaderPlaceTests
         window.Workspace.FlushAsync().GetAwaiter().GetResult();
         window.Desk.Select(ids[0]);
         window.Desk.Select(folder);
-        var host = new Host(window);
+        using var host = new Host(window);
 
         host.Press("Read");
 
@@ -154,7 +154,7 @@ public sealed class ReaderPlaceTests
         using var window = new Window();
         var ids = Chapters(window);
         window.Desk.Select(ids[5]);
-        var host = new Host(window);
+        using var host = new Host(window);
         host.Press("Read");
 
         host.Click("Paragraph 2 of scene 6.", KeyModifiers.None);
@@ -170,7 +170,7 @@ public sealed class ReaderPlaceTests
         using var window = new Window();
         var ids = Chapters(window);
         window.Desk.Select(ids[5]);
-        var host = new Host(window);
+        using var host = new Host(window);
         host.Press("Read");
 
         host.Click("Paragraph 3 of scene 6.", KeyModifiers.Ctrl);
@@ -188,7 +188,7 @@ public sealed class ReaderPlaceTests
         window.Workspace.Replace(id, "Plain words here.\n\n[A link that is long enough to reach well past the middle of the page it is on](https://example.org/)\n");
         window.Workspace.FlushAsync().GetAwaiter().GetResult();
         window.Desk.Select(id);
-        var host = new Host(window);
+        using var host = new Host(window);
         host.Press("Read");
 
         host.Click("A link that is long enough to reach well past the middle of the page it is on", KeyModifiers.None);
@@ -206,7 +206,7 @@ public sealed class ReaderPlaceTests
         using var window = new Window();
         var ids = Chapters(window);
         window.Desk.Select(ids[5]);
-        var host = new Host(window);
+        using var host = new Host(window);
         host.Press("Read");
 
         host.Drag("Paragraph 2 of scene 6.", "Paragraph 4 of scene 6.");

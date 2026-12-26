@@ -121,7 +121,7 @@ public sealed class OutlinerTests
     {
         using var window = new Window();
         window.Desk.Select(window.Workspace.ResearchId);
-        var host = new Host(window);
+        using var host = new Host(window);
         host.Press("New document");
         host.Press("New outline");
         var id = window.Desk.Document!.Value;
