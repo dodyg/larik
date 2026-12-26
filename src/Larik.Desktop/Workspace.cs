@@ -293,6 +293,8 @@ internal sealed partial class Workspace : IDisposable
     public async Task DisableModuleAsync(string moduleId)
     {
         await Modules.DisableAsync(moduleId);
+        // A module that is only a switch has nothing for the host to take back: the app stops its work on this.
+        services.Ui.Post(ShowModules);
         if (BundledModule.Knows(moduleId))
         {
             Remember(moduleId, on: false);
