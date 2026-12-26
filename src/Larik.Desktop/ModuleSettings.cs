@@ -12,7 +12,8 @@ internal sealed partial class ModuleSettingsJson : JsonSerializerContext;
 
 /// <summary>
 /// The settings of modules, one file for all projects on this device. They are only convenience: a
-/// damaged file counts as empty, and what does not fit a module any more is not used.
+/// damaged file counts as empty, and what does not fit a module any more is not used. A file that
+/// cannot be read is not written over.
 /// </summary>
 internal sealed class ModuleSettings(string path) : ISettingStore
 {
@@ -23,21 +24,43 @@ internal sealed class ModuleSettings(string path) : ISettingStore
     {
         lock (gate)
         {
-            return (known ??= Load()).GetValueOrDefault(moduleId)?.GetValueOrDefault(key);
+            try
+            {
+                return (known ??= Load()).GetValueOrDefault(moduleId)?.GetValueOrDefault(key);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Not kept, so that it is read again.
+                return null;
+            }
         }
     }
 
-    public void Write(string moduleId, string key, string value)
+    public void Write(string moduleId, string key, string value) => Update(moduleId, key, _ => value);
+
+    /// <summary>Makes the new value from what the file holds now, which another window may have written.</summary>
+    /// <exception cref="IOException">The file cannot be read or replaced; it stays as it is.</exception>
+    /// <exception cref="UnauthorizedAccessException">The same.</exception>
+    public void Update(string moduleId, string key, Func<string?, string> change)
     {
         lock (gate)
         {
-            // Another window may have written since.
             var all = Load();
             var own = all[moduleId] = all.GetValueOrDefault(moduleId) ?? [];
-            own[key] = value;
+            own[key] = change(own.GetValueOrDefault(key));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllBytes(path + ".tmp", JsonSerializer.SerializeToUtf8Bytes(all, ModuleSettingsJson.Default.DictionaryStringDictionaryStringString));
-            File.Move(path + ".tmp", path, overwrite: true);
+            // A name of its own, because another window may be writing too.
+            var staged = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllBytes(staged, JsonSerializer.SerializeToUtf8Bytes(all, ModuleSettingsJson.Default.DictionaryStringDictionaryStringString));
+                File.Move(staged, path, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(staged);
+            }
+
             known = all;
         }
     }
@@ -46,11 +69,9 @@ internal sealed class ModuleSettings(string path) : ISettingStore
     {
         try
         {
-            return File.Exists(path)
-                ? JsonSerializer.Deserialize(File.ReadAllBytes(path), ModuleSettingsJson.Default.DictionaryStringDictionaryStringString) ?? []
-                : [];
+            return JsonSerializer.Deserialize(File.ReadAllBytes(path), ModuleSettingsJson.Default.DictionaryStringDictionaryStringString) ?? [];
         }
-        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is JsonException or FileNotFoundException or DirectoryNotFoundException)
         {
             return [];
         }
