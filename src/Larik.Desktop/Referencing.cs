@@ -304,40 +304,52 @@ internal sealed class ReferenceView(Desk desk)
         return items;
     }
 
-    /// <summary>Set by the window: opens the page that lists every source.</summary>
-    public Action ShowAll { get; set; } = () => { };
+    /// <summary>Set by the window: opens the page that lists every source, with one of them chosen or none.</summary>
+    public Action<Guid?> ShowAll { get; set; } = _ => { };
+
+    private (string Text, IReadOnlyList<string> Keys) cited = ("", []);
+
+    /// <summary>The keys the open document cites, in the order they first appear.</summary>
+    private IReadOnlyList<string> CitedHere()
+    {
+        var text = desk.Document is { } open ? desk.Workspace.Current(open) : "";
+        // The panel is built often, and the text is read only when it has changed.
+        if (!ReferenceEquals(text, cited.Text))
+        {
+            cited = (text, !text.Contains('@') ? [] : [.. Markdig.Syntax.MarkdownObjectExtensions.Descendants(Larik.Markdown.LarikMarkdown.Parse(text))
+                .OfType<Larik.Markdown.CitationInline>().SelectMany(c => c.Items).Select(item => item.Id).Distinct(StringComparer.Ordinal)]);
+        }
+
+        return cited.Keys;
+    }
 
     public IEnumerable<Blob> Items()
     {
         var items = new List<Blob>
         {
             Kit.Line(
-                Kit.Press(desk, "New source", () => Edit(null)), Kit.Press(desk, "Import…", ImportAsync),
-                Kit.Press(desk, "Export…", ExportAsync, Goo.Widgets.ButtonVariant.Ghost)),
-            Kit.Line(Kit.Press(desk, "Paste BibTeX", Paste), Kit.Press(desk, "All sources", ShowAll)),
+                Kit.Press(desk, "All sources", () => ShowAll(null)),
+                Kit.Press(desk, "Paste BibTeX", Paste), Kit.Press(desk, "Import…", ImportAsync)),
         };
         items.AddRange(Form());
 
-        var sources = desk.Workspace.Sources;
-        if (sources.Count > 0)
+        var keys = CitedHere();
+        items.Add(Kit.Muted(keys.Count == 0 ? "This document cites no source." : "Cited in this document"));
+        var known = desk.Workspace.Sources.ToDictionary(s => s.Key, StringComparer.Ordinal);
+        foreach (var key in keys)
         {
-            items.Add(Kit.Field(Locator, value => Locator = value, "Page", "14 or 14-16"));
-        }
+            if (!known.TryGetValue(key, out var source))
+            {
+                items.Add(Kit.Muted($"{key}: there is no source with this key."));
+                continue;
+            }
 
-        foreach (var source in sources.Take(100))
-        {
             var about = References.Describe(source.Csl);
             var authors = about.Authors.Split('\n');
             var by = authors[0].Split(',')[0] + (authors.Length > 1 ? " et al." : "");
-            items.Add(Kit.Setting(
-                $"{by} {about.Year} {about.Title}".Trim() is { Length: > 0 } words ? words : source.Key,
-                Kit.Press(desk, "Cite", () => Cite(source.Key)),
-                Kit.Press(desk, "Edit", () => Edit(source), Goo.Widgets.ButtonVariant.Ghost)));
-        }
-
-        if (sources.Count > 100)
-        {
-            items.Add(Kit.Muted($"{sources.Count - 100} more under All sources."));
+            var row = Kit.Pick($"{by} {about.Year} {about.Title}".Trim() is { Length: > 0 } words ? words : key, key, () => ShowAll(source.SourceId));
+            row.AccessibilityName = $"Open source {key}";
+            items.Add(row);
         }
 
         items.Add(Kit.Setting(

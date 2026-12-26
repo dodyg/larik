@@ -117,7 +117,7 @@ public sealed class SourcesPageTests
         host.Open();
         await Assert.That(host.Listed).IsEqualTo("lee2021 tanaka2019");
 
-        host.Press("Year");
+        host.Press("By year");
         await Assert.That(host.Listed).IsEqualTo("tanaka2019 lee2021");
     }
 
@@ -135,6 +135,24 @@ public sealed class SourcesPageTests
         host.Press("Cited in Idea");
 
         await Assert.That(window.Desk.Document).IsEqualTo(idea);
+    }
+
+    [Test]
+    public async Task The_side_panel_lists_only_what_the_open_document_cites()
+    {
+        using var window = await OpenAsync();
+        window.Type("As [@lee2021] and [@gone] say.");
+        using var host = new Host(window);
+        host.Press("Library");
+        host.Press("Sources");
+
+        await Assert.That(host.Shows("Open source lee2021")).IsTrue();
+        await Assert.That(host.Shows("Open source tanaka2019")).IsFalse();
+        await Assert.That(host.Shows("New source")).IsFalse();
+        host.Press("Open source lee2021");
+
+        await Assert.That(host.Shows("Find a source")).IsTrue();
+        await Assert.That(host.Shows("Edit")).IsTrue();
     }
 
     [Test]

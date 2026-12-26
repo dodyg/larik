@@ -103,12 +103,13 @@ public sealed class ReferenceTests
 
     [Test]
     [NotInParallel]
-    public async Task A_source_is_filled_in_by_hand_in_the_side_panel()
+    public async Task A_source_is_filled_in_by_hand_on_the_sources_page()
     {
         using var window = new Window();
         using var host = new U05.OutlinerTests.Host(window, height: 1600);
         host.Press("Library");
         host.Press("Sources");
+        host.Press("All sources");
         host.Press("New source");
 
         void Fill(string box, string text)

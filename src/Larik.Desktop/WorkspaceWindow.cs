@@ -295,7 +295,15 @@ internal sealed class WorkspaceWindow : Cell
             {
                 Back = () => Aid(desk, "sources"),
             }, false);
-            library.References.ShowAll = () => Aid(desk, "sources");
+            library.References.ShowAll = source =>
+            {
+                if (source is { } one)
+                {
+                    sourcesPage.Choose(one);
+                }
+
+                Aid(desk, "sources");
+            };
             library.References.Outlined = () => outliner!.Applies;
             desk.Workspace.PrivateSession = () => navigator!.Private;
             library.ShowWritingDays = modules.ShowWritingDays = () => Aid(desk, "writingDays");

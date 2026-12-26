@@ -21,6 +21,13 @@ internal sealed class SourcesView(Desk desk, ReferenceView references, Action ch
     /// <summary>Set by the window: leaves the page for the text.</summary>
     public Action Back { get; set; } = () => { };
 
+    /// <summary>Shows all of one source.</summary>
+    public void Choose(Guid source)
+    {
+        (query, chosen) = ("", source);
+        changed();
+    }
+
     private static string Surname(SourceFields about) => about.Authors.Split('\n')[0].Split(',')[0];
 
     private IEnumerable<(BibliographySource Source, SourceFields About)> Found()
@@ -81,8 +88,8 @@ internal sealed class SourcesView(Desk desk, ReferenceView references, Action ch
             }, () => { }, _ => false, Field, "Key, author, year or title", "Find a source"),
             new ToggleGroup(
                 [
-                    new ToggleOption("author", "Author", null!, false), new ToggleOption("year", "Year", null!, false),
-                    new ToggleOption("key", "Key", null!, false),
+                    new ToggleOption("author", "By author", null!, false), new ToggleOption("year", "By year", null!, false),
+                    new ToggleOption("key", "By key", null!, false),
                 ], order,
                 by =>
                 {
