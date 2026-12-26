@@ -108,6 +108,12 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     public string LinkText { get; set; } = "";
 
+    /// <summary>
+    /// Set by the window: puts text at the caret of the outline. Null when the document is edited as
+    /// Markdown, false when the outline has no caret yet.
+    /// </summary>
+    public Func<string, bool?>? OutlineInsert { get; set; }
+
     /// <summary>Whether words are looked for in the open document rather than across the project.</summary>
     public bool InDocument { get; set; } = true;
 
@@ -454,7 +460,16 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             return;
         }
 
-        Workspace.InsertLink(document, desk.Pane!.Controller.Selection.Active.Offset, target.NodeId, target.Title);
+        if (OutlineInsert?.Invoke(Links.Markdown(target.NodeId, target.Title)) is not { } placed)
+        {
+            Workspace.InsertLink(document, desk.Pane!.Controller.Selection.Active.Offset, target.NodeId, target.Title);
+        }
+        else if (!placed)
+        {
+            desk.Say("Click in a line where the link should go.");
+            return;
+        }
+
         LinkText = "";
         desk.Report(Rejection.None, $"Linked to {target.Path}.");
     }

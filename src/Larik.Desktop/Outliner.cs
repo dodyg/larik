@@ -31,6 +31,12 @@ internal sealed class OutlinerView(Desk desk, Action changed)
     private readonly Dictionary<int, ElementHandle> lines = [];
     private (int Line, OutlinePlace Where)? over;
 
+    /// <summary>Where the caret was last, for what is put in from outside the line, such as a link.</summary>
+    private (int Line, bool Note, int Offset)? caret;
+
+    private (int Line, bool Note, int Offset, int Time)? placing;
+    private int placed;
+
     /// <summary>What is dragged: only a line of an outline lands on another.</summary>
     private sealed record Held(int Line);
 
@@ -95,6 +101,7 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
             notes.Clear();
             editing = null;
+            caret = null;
             lines.Clear();
             over = null;
         }
@@ -196,6 +203,69 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         }
 
         changed();
+    }
+
+    /// <summary>
+    /// Puts this where the caret was last in a line or a note, and takes the keyboard back there. False when
+    /// nothing has been written in yet.
+    /// </summary>
+    public bool Insert(string inserted)
+    {
+        Load();
+        if (caret is not var (id, note, offset) || outline.Items.FirstOrDefault(item => item.Id == id) is not { } item)
+        {
+            return false;
+        }
+
+        Settle();
+        var text = note ? outline.Note(id) : item.Title;
+        offset = Math.Min(offset, text.Length);
+        var next = text.Insert(offset, inserted);
+        var after = offset + inserted.Length;
+        if (note)
+        {
+            outline.SetNote(id, next);
+        }
+        else
+        {
+            outline.SetTitle(id, next);
+        }
+
+        Write();
+        caret = (id, note, after);
+        placing = (id, note, after, ++placed);
+        Edit(id, note);
+        return true;
+    }
+
+    /// <summary>Run once the box holds the new text, which it does not before the window is built again.</summary>
+    private void Place()
+    {
+        if (placing is var (id, note, offset, _) && (note ? NoteHandle(id) : Handle(id)).Focus())
+        {
+            Input()?.SetSelection(offset, offset);
+        }
+
+        placing = null;
+    }
+
+    /// <summary>Reading the selection in a build has the window built again when the caret moves.</summary>
+    private void Remember()
+    {
+        if (Input()?.Selection is not { } selection)
+        {
+            return;
+        }
+
+        foreach (var item in outline.Items)
+        {
+            var note = notes.TryGetValue(item.Id, out var box) && box.IsFocused;
+            if (note || (handles.TryGetValue(item.Id, out var handle) && handle.IsFocused))
+            {
+                caret = (item.Id, note, selection.Active.Offset);
+                return;
+            }
+        }
     }
 
     private ElementHandle Handle(int id) =>
@@ -474,6 +544,7 @@ internal sealed class OutlinerView(Desk desk, Action changed)
     public Blob View()
     {
         Load();
+        Remember();
         var title = Workspace.Nodes.FirstOrDefault(n => n.NodeId == loaded)?.Title ?? "";
         var rows = new List<Blob>
         {
@@ -494,6 +565,11 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         foreach (var item in Visible())
         {
             rows.Add(Line(item));
+        }
+
+        if (placing is { } due)
+        {
+            rows.Add(Cell.Mount<(Blob, Action), Arrival>((new Column(), Place), $"placed {due.Time}"));
         }
 
         var page = Kit.Scroll(rows);
