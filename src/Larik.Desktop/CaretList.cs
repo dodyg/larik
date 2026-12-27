@@ -5,16 +5,19 @@ using Larik.Markdown;
 
 namespace Larik.Desktop;
 
-/// <summary>What the list offers: emoji after a colon, documents after <c>[[</c> and sources after <c>[@</c>.</summary>
+/// <summary>What the list offers: emoji after a colon, documents after <c>[[</c>, sources after <c>[@</c> and images after <c>![</c>.</summary>
 internal enum Offer
 {
     Emoji,
     Link,
     Source,
+    Image,
 }
 
 /// <summary>A row of the list: what it says and what it puts in the place of what was typed.</summary>
-internal sealed record Choice(string Label, string Insert, string Icon = "");
+/// <param name="Picture">A small picture that stands where the icon would.</param>
+/// <param name="Run">What is done after the words are put in.</param>
+internal sealed record Choice(string Label, string Insert, string Icon = "", Func<Blob>? Picture = null, Action? Run = null);
 
 /// <summary>A text the list can be opened in. Two of the same box are equal.</summary>
 internal interface ICaretText
@@ -102,7 +105,10 @@ internal sealed partial class CaretList(Action changed)
     [GeneratedRegex(@"(?<!\\)\[(?:@[^\[\]\r\n;]*;[ \t]*)*(?<at>@)(?<name>[^\[\]\r\n;@]{0,40})\z", RegexOptions.CultureInvariant)]
     private static partial Regex Citing();
 
-    /// <summary>Where the mark of a link or a citation is and what follows it up to the caret, if either is being typed.</summary>
+    [GeneratedRegex(@"(?<!\\)!\[(?<name>[^\[\]\r\n]{0,60})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Imaging();
+
+    /// <summary>Where the mark of a link, a citation or an image is and what follows it up to the caret, if either is being typed.</summary>
     public static (Offer Offer, int Start, string Typed)? Referring(string text, int caret)
     {
         var from = Math.Max(0, caret - Longest);
@@ -115,10 +121,15 @@ internal sealed partial class CaretList(Action changed)
 
         if (!match.Success)
         {
+            (match, kind) = (Imaging().Match(before), Offer.Image);
+        }
+
+        if (!match.Success)
+        {
             return null;
         }
 
-        var at = from + (kind == Offer.Link ? match.Index : match.Groups["at"].Index);
+        var at = from + (kind == Offer.Source ? match.Groups["at"].Index : match.Index);
         return InCode(text, at) ? null : (kind, at, match.Groups["name"].Value);
     }
 
@@ -182,7 +193,7 @@ internal sealed partial class CaretList(Action changed)
 
         // Most of what is typed asks for nothing, and the whole text is only read when something does.
         var tail = at.Buffer.Before(to, Longest);
-        var asks = Linking().IsMatch(tail) || Citing().IsMatch(tail) || (wanted is null ? Beginning() : Any()).IsMatch(tail);
+        var asks = Linking().IsMatch(tail) || Citing().IsMatch(tail) || Imaging().IsMatch(tail) || (wanted is null ? Beginning() : Any()).IsMatch(tail);
         Follow(new PaneText(at), asks ? at.Buffer.Text : null, to);
     }
 
@@ -247,7 +258,7 @@ internal sealed partial class CaretList(Action changed)
             return false;
         }
 
-        var before = kind switch { Offer.Link => "[[", Offer.Source => "@", _ => ":" };
+        var before = kind switch { Offer.Link => "[[", Offer.Source => "@", Offer.Image => "![", _ => ":" };
         (pane, offer, start, typed, found, marked) = (at, kind, mark, before + name, choices, 0);
         changed();
         return true;
@@ -337,7 +348,7 @@ internal sealed partial class CaretList(Action changed)
     /// <summary>Puts a row in the place of what was typed. The text keeps names and keys, not what they show.</summary>
     private void Take(int index)
     {
-        var (at, inserted, length) = (pane!, found[index].Insert, typed.Length);
+        var (at, inserted, length, run) = (pane!, found[index].Insert, typed.Length, found[index].Run);
         var text = at.Text;
         // The text may have been changed from elsewhere since.
         if (string.CompareOrdinal(text, start, typed, 0, length) == 0)
@@ -354,6 +365,7 @@ internal sealed partial class CaretList(Action changed)
             refused = (at, start);
             Close();
             at.Replace(start, length, inserted);
+            run?.Invoke();
             return;
         }
 
@@ -403,7 +415,7 @@ internal sealed partial class CaretList(Action changed)
             Accessibility = new Accessibility
             {
                 Role = AccessibilityRole.List, SizeOfSet = found.Count,
-                Name = offer switch { Offer.Link => "Documents", Offer.Source => "Sources", _ => "Emoji names" },
+                Name = offer switch { Offer.Link => "Documents", Offer.Source => "Sources", Offer.Image => "Images", _ => "Emoji names" },
             },
         };
     }
@@ -417,6 +429,7 @@ internal sealed partial class CaretList(Action changed)
     private static double HeightOf(int rows) => (rows * (RowHeight + 1)) + 9;
 
     private Blob Line(Choice item, int index) => new Row([
+        .. item.Picture is { } picture ? new[] { picture() } : [],
         .. item.Icon.Length == 0 ? [] : new Blob[] { new Text(item.Icon) { FontFamily = "Segoe UI Emoji", FontSize = Look.Size(16), Width = Look.Size(26), FlexShrink = 0, Color = Look.Body } },
         new Column(Kit.Label(item.Label)) { FlexGrow = 1, FlexBasis = 0, MinWidth = 0 }])
     {

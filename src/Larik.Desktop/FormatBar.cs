@@ -33,6 +33,9 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
 
     public Action Split { get; set; } = () => { };
 
+    /// <summary>Opens the list of images at the caret.</summary>
+    public Action PlaceImage { get; set; } = () => { };
+
     /// <summary>The switch between Markdown and outline, which stands with what acts on the document.</summary>
     public Func<Blob> Mode { get; set; } = () => new Column();
 
@@ -81,7 +84,8 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
         return new Row([
             Button("heading1", Letter("H1")), Button("heading2", Letter("H2")), Button("heading3", Letter("H3")), Gap(),
             Button("bold", Letter("B", 700)), Button("italic", Letter("I", 500, FontStyle.Italic)),
-            Button("code", Look.Draw(Icon.Code)), Button("link", Look.Draw(Icon.Link)), Gap(),
+            Button("code", Look.Draw(Icon.Code)), Button("link", Look.Draw(Icon.Link)),
+            Kit.Picture(Icon.Picture, "Place an image", () => PlaceImage()), Gap(),
             Button("bullets", Look.Draw(Icon.Bullets)), Button("numbers", Look.Draw(Icon.Numbers)),
             Button("quote", Look.Draw(Icon.Quote)), Gap(),
             .. tools.Select(group => group[0].Menu.Length > 0 ? Menu(group) : Tool(group[0])),
@@ -177,6 +181,7 @@ internal sealed class FormatBar(Desk desk, Navigator navigator)
                 ],
             },
             MenuItem.Divider("more"),
+            Do("image", "Place an image\u2026", PlaceImage),
             Do("metadata", "Add metadata to this paragraph\u2026", () => AddMetadata(true)),
             Do("comment", "Comment on the selection\u2026", Comment, enabled: chosen),
             Do("split", "Split the document here", Split, "F7"),

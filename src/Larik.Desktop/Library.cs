@@ -132,6 +132,32 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         desk.Report(Rejection.None, string.Join(" ", said));
     }
 
+    /// <summary>Adds an image from a file and places it at the cursor, described by its title.</summary>
+    public async Task PlaceFromFileAsync()
+    {
+        if (await desk.Picker.OpenFileAsync("Place an image", "Images", "png;jpg;jpeg;webp;svg") is not { } path)
+        {
+            return;
+        }
+
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length > Importer.MaximumBytes)
+        {
+            desk.Say($"{file.Name}: missing or larger than 20 MB.");
+            return;
+        }
+
+        var result = await Workspace.AddImageAsync(await File.ReadAllBytesAsync(path), file.Name);
+        if (result.Asset is not { } asset)
+        {
+            desk.Say($"{file.Name}: {result.Problem}");
+            return;
+        }
+
+        (Alt, Caption) = ("", "");
+        Insert(asset);
+    }
+
     private async Task<string> AddAsync(byte[] bytes, string name)
     {
         var result = await Workspace.AddImageAsync(bytes, name);
@@ -338,7 +364,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         desk.Say("");
     }
 
-    private Blob DescriptionForm(string confirm, Action done) => Kit.Card(
+    public Blob DescriptionForm(string confirm, Action done) => Kit.Card(
         Kit.Field(Alt, text => Alt = text, "Description, for who cannot see it"),
         Kit.Field(Caption, text => Caption = text, "Caption"),
         Kit.Line(
@@ -828,8 +854,8 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         };
     }
 
-    private Blob Thumbnail(AssetRecord asset) => Small(asset) is { } image
-        ? new Image(image, ContentFit.Contain) { Width = 56, Height = 56, FlexShrink = 0 }
+    public Blob Thumbnail(AssetRecord asset, double width, double height) => Small(asset) is { } image
+        ? new Image(image, ContentFit.Contain) { Width = width, Height = height, FlexShrink = 0 }
         : Kit.Muted("(missing)");
 
     private ImageSource? Small(AssetRecord asset) => Cached(asset, 256);
@@ -845,8 +871,23 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         return image;
     }
 
-    private async Task PasteAsync(Window window) => await TakeAsync(await window.Clipboard.ReadAsync(
+    public async Task PasteAsync(Window window) => await TakeAsync(await window.Clipboard.ReadAsync(
         [.. ImageTypes, "text/uri-list"], default));
+
+    /// <summary>Set by the window: opens the page that shows every image.</summary>
+    public Action ShowImages { get; set; } = () => { };
+
+    /// <summary>Takes image files that are dropped.</summary>
+    public DropTarget Drop() => new(
+        drag => drag.Data.Value is TransferData ? DragEffect.Copy : DragEffect.None,
+        drag =>
+        {
+            if (drag.Kind == DragEventKind.Drop && drag.Data.Value is TransferData data)
+            {
+                _ = Kit.Run(desk, () => TakeAsync(data));
+            }
+        })
+    { AcceptFiles = true };
 
     public Blob View(Window? window)
     {
@@ -875,56 +916,28 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         ];
 
         var column = Kit.Scroll(sections);
-        column.DropTarget = new DropTarget(
-            drag => drag.Data.Value is TransferData ? DragEffect.Copy : DragEffect.None,
-            drag =>
-            {
-                if (drag.Kind == DragEventKind.Drop && drag.Data.Value is TransferData data)
-                {
-                    _ = Kit.Run(desk, () => TakeAsync(data));
-                }
-            })
-        { AcceptFiles = true };
+        column.DropTarget = Drop();
         return column;
     }
 
     private IEnumerable<Blob> Images(Window? window)
     {
         yield return Kit.Line(
+            Kit.Press(desk, "All images", ShowImages),
             Kit.Press(desk, "Add from file\u2026", PickAsync),
-            Kit.Press(desk, "Paste", () => window is null ? Task.CompletedTask : PasteAsync(window)),
-            Kit.Muted("or drop files here"));
-        foreach (var (asset, uses) in Usages())
-        {
-            yield return new Row(
-                Thumbnail(asset),
-                new Column(
-                    Kit.Label(asset.Title),
-                    Kit.Muted(uses.Count == 0 ? "Not used" : "Used in " + string.Join(", ", uses)))
-                {
-                    Gap = 2, FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
-                },
-                Kit.Press("Place", () => Describe(asset.AssetId)),
-                Kit.Picture(Icon.Trash, $"Remove {asset.Title}", () => RequestRemove(asset)))
-            {
-                Gap = 8, AlignItems = AlignItems.Center, FlexShrink = 0,
-            };
-            if (Describing == (asset.AssetId, null))
-            {
-                yield return DescriptionForm("Place at the cursor", () => Insert(asset));
-            }
-        }
-
-        if (Placed.Count == 0)
-        {
-            yield break;
-        }
-
-        yield return Kit.Muted("In this document");
-        foreach (var (occurrence, placement) in Placed)
+            Kit.Press(desk, "Paste", () => window is null ? Task.CompletedTask : PasteAsync(window)));
+        var placed = Placed;
+        yield return Kit.Muted(placed.Count == 0 ? "This document has no image. Type ![ in your text to place one." : "In this document");
+        var assets = Workspace.Assets.ToDictionary(a => a.AssetId);
+        foreach (var (occurrence, placement) in placed)
         {
             var id = placement.AssetId!.Value;
-            yield return Kit.Pick(placement.Alt, placement.Caption, () => Describe(id, occurrence), "Edit");
+            var row = Kit.Pick(placement.Alt, placement.Caption, () => Describe(id, occurrence), "Edit");
+            (row.FlexGrow, row.FlexBasis, row.MinWidth) = (1, 0, 0);
+            yield return new Row(assets.TryGetValue(id, out var asset) ? Thumbnail(asset, 44, 32) : Kit.Muted("(missing)"), row)
+            {
+                Gap = 6, AlignItems = AlignItems.Center, FlexShrink = 0,
+            };
             if (Describing == (id, occurrence))
             {
                 yield return DescriptionForm("Save", () => EditPlacement(occurrence));

@@ -266,11 +266,11 @@ internal static class HelpTopics
             """);
 
         yield return new("Library", "Images", """
-            Open **Library** in the side panel, then Images.
+            To place an image where you write, type `![` and part of its title, or press **Place an image** above the text. Choose it from the list, or choose **Add from file** at its end. Its title becomes the description for readers who cannot see it.
 
-            1. Add an image from a file, paste it, or drop it on the panel. PNG, JPEG, WebP and SVG files up to 20 MB are taken.
-            2. Put the cursor where it should go and press **Place**.
-            3. Describe it for readers who cannot see it. You can add a caption.
+            Open **Library**, Images. The panel lists the images of the open document; choose one to change its description or caption. **All images** opens a page that shows every image as a picture. Search it by title, file name or tag, or show only those in this document or those not used. Choose one and press **Place** to describe it and add a caption before it is put at the cursor.
+
+            Add images from a file, paste them, or drop them on the panel or the page. PNG, JPEG, WebP and SVG files up to 20 MB are taken.
 
             The image is copied into the project. An image that a document or a draft uses cannot be removed.
             """);
