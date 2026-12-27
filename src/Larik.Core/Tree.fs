@@ -38,16 +38,14 @@ let place (shared: Shared) (id: Guid) (parent: Guid) (position: int) =
             if key = id then
                 node
             else
-                let without =
-                    if node.ParentId = item.ParentId && node.Position > item.Position then
-                        node.Position - 1
-                    else
-                        node.Position
-
-                if node.ParentId = parent && without >= position then
-                    { node with Position = without + 1 }
-                else
-                    { node with Position = without })
+                { node with
+                    Position =
+                        Rules.shiftedPosition
+                            node.Position
+                            (node.ParentId = item.ParentId)
+                            item.Position
+                            (node.ParentId = parent)
+                            position })
 
     { shared with
         Nodes = shifted.Add(id, { item with ParentId = parent; Position = position }) }

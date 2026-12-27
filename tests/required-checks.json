@@ -152,6 +152,7 @@
     "Larik.Tests.D09.ParserTests.Unclosed_flow_collections_are_refused_and_do_not_hang",
     "Larik.Tests.D09.ParserTests.Brackets_inside_quoted_and_plain_values_and_flat_lists_are_accepted",
     "Larik.Tests.D10.CompileTests.The_binder_is_read_depth_first_and_exclusion_is_inherited",
+    "Larik.Tests.D10.CompileTests.Generated_binders_compile_exactly_what_no_exclusion_covers",
     "Larik.Tests.D10.CompileTests.Bodies_are_joined_by_one_blank_line_and_private_spans_are_left_out",
     "Larik.Tests.D10.CompileTests.An_uncertain_private_boundary_publishes_nothing",
     "Larik.Tests.D10.CompileTests.An_empty_selection_is_explained",
@@ -706,6 +707,12 @@
   "proofs": {
     "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean": "proved",
     "Larik.Proofs.RevisionSpecs::UnguardedRevisionAdvances(Int64)Boolean": "refuted",
-    "Larik.Proofs.RevisionSpecs::OnlyEditorsAndOwnersMayEdit(Int32)Boolean": "proved"
+    "Larik.Proofs.RevisionSpecs::OnlyEditorsAndOwnersMayEdit(Int32)Boolean": "proved",
+    "Larik.Proofs.BinderSpecs::MoveWithinFolderKeepsSiblingsInOrder(Int32,Int32,Int32,Int32,Int32)Boolean": "proved",
+    "Larik.Proofs.BinderSpecs::LeftFolderClosesTheGap(Int32,Int32,Int32,Int32,Int32)Boolean": "proved",
+    "Larik.Proofs.BinderSpecs::JoinedFolderMakesRoom(Int32,Int32,Int32,Int32,Int32)Boolean": "proved",
+    "Larik.Proofs.PermissionSpecs::OnlyCommentersAndAboveMayComment(Int32)Boolean": "proved",
+    "Larik.Proofs.PermissionSpecs::OnlyReviewersAndAboveMaySuggest(Int32)Boolean": "proved",
+    "Larik.Proofs.PermissionSpecs::GreaterPermissionsIncludeLesser(Int32)Boolean": "proved"
   }
 }
