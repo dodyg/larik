@@ -51,7 +51,7 @@ public static class Importer
     /// </summary>
     public static async Task<ImportResult> ImportAsync(
         Project project, ProjectSession session, AssetIdentity identity, Guid intentId, byte[] bytes, string fileName,
-        Guid folderId = default, Func<Func<Rejection>, Rejection>? around = null)
+        Guid folderId = default, Func<Func<Rejection>, Rejection>? around = null, Func<AssetRecord, AssetRecord>? describe = null)
     {
         var copy = bytes.ToArray();
         var inspection = await Task.Run(() => Inspect(copy));
@@ -71,6 +71,7 @@ public static class Importer
         var asset = new AssetRecord(
             identity.NewId(), folderId, name, Path.GetFileNameWithoutExtension(name), "", [], "", "", "", digest, format,
             copy.Length, inspection.Width, inspection.Height);
+        asset = describe?.Invoke(asset) ?? asset;
         Rejection Add() => session.Execute(new AddAssetCommand(
             ContractVersion.Current, identity.NewId(), session.State.ProjectId, identity.ActorId, identity.ReplicaId,
             identity.Time.GetUtcNow(), session.State.Version, asset));

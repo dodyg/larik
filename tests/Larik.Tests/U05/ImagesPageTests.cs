@@ -57,6 +57,16 @@ public sealed class ImagesPageTests
             Frame();
         }
 
+        /// <summary>Presses, moves and lets go, at places counted from the upper left of what has the name.</summary>
+        public void Drag(string name, (double X, double Y) from, (double X, double Y) to)
+        {
+            var box = All.First(n => n.Name?.StartsWith(name, StringComparison.Ordinal) == true).Bounds;
+            Input.PointerPress(1, PointerDevice.Mouse, box.X + from.X, box.Y + from.Y, PointerButton.Primary, KeyModifiers.None, 1);
+            Input.PointerMove(1, PointerDevice.Mouse, box.X + to.X, box.Y + to.Y, KeyModifiers.None, 1);
+            Input.PointerRelease(1, PointerDevice.Mouse, box.X + to.X, box.Y + to.Y, PointerButton.Primary, KeyModifiers.None, 0);
+            Frame();
+        }
+
         public void Type(string text)
         {
             foreach (var letter in text)
@@ -81,9 +91,41 @@ public sealed class ImagesPageTests
         }
     }
 
-    private static byte[] Png(SKColor color)
+    /// <summary>Runs what comes after a wait on the thread of the window, as the running application does.</summary>
+    private sealed class Pump : SynchronizationContext
     {
-        using var bitmap = new SKBitmap(8, 8);
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Do, object? With)> waiting = [];
+
+        public override void Post(SendOrPostCallback d, object? state) => waiting.Add((d, state));
+
+        /// <summary>Does something that goes on after it returns, and waits on this thread until it has.</summary>
+        public static bool Run(Action action, Func<bool> met)
+        {
+            var (before, pump, clock) = (Current, new Pump(), System.Diagnostics.Stopwatch.StartNew());
+            SetSynchronizationContext(pump);
+            try
+            {
+                action();
+                while (!met() && clock.Elapsed < TimeSpan.FromSeconds(20))
+                {
+                    if (pump.waiting.TryTake(out var next, 20))
+                    {
+                        next.Do(next.With);
+                    }
+                }
+
+                return met();
+            }
+            finally
+            {
+                SetSynchronizationContext(before);
+            }
+        }
+    }
+
+    private static byte[] Png(SKColor color, int width = 8, int height = 8)
+    {
+        using var bitmap = new SKBitmap(width, height);
         bitmap.Erase(color);
         using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
@@ -117,6 +159,46 @@ public sealed class ImagesPageTests
         host.Press("Find an image");
         host.Type("tid");
         await Assert.That(host.Listed).IsEqualTo("tide");
+    }
+
+    [Test]
+    public async Task A_crop_is_saved_as_a_new_image_and_cropped_again_from_the_original()
+    {
+        using var window = new Window();
+        await window.Workspace.AddImageAsync(Png(SKColors.Teal, 40, 20), "wall.png");
+        using var host = new Host(window);
+        host.Open();
+
+        host.Press("Image wall");
+        host.Press("Crop");
+        host.Press("Square");
+        var saved2 = Pump.Run(() => host.Press("Save as a new image"), () =>
+        {
+            host.Frame();
+            return window.Workspace.Assets.Count == 2 && !host.Shows("Save as a new image");
+        });
+        await Assert.That(saved2).IsTrue();
+        var copy = window.Workspace.Assets.Single(a => a.Title == "wall (cropped)");
+        await Assert.That((copy.Width, copy.Height)).IsEqualTo((20, 20));
+
+        host.Press("Crop");
+        await Assert.That(host.Shows("Save as a new image")).IsTrue();
+        // Draws a new part from the upper left corner of the picture, which is shown at its own size.
+        host.Press("Any shape");
+        host.Press("Cancel");
+        host.Press("Crop");
+        host.Drag("Part to keep", (1, 1), (9, 11));
+        host.Drag("Part to keep", (2, 2), (4, 2));
+        var saved3 = Pump.Run(() => host.Press("Save as a new image"), () =>
+        {
+            host.Frame();
+            return window.Workspace.Assets.Count == 3 && !host.Shows("Save as a new image");
+        });
+        await Assert.That(saved3).IsTrue();
+        var again = window.Workspace.Assets.Single(a => a.Title == "wall (cropped 2)");
+        var origin = Larik.Assets.Cropping.Origin(again.Tags)!.Value;
+        await Assert.That(origin.Original).IsEqualTo(window.Workspace.Assets.Single(a => a.Title == "wall").AssetId);
+        await Assert.That((again.Width, again.Height)).IsEqualTo((origin.Area.Width, origin.Area.Height));
     }
 
     [Test]
@@ -164,12 +246,7 @@ public sealed class ImagesPageTests
         host.Frame();
 
         host.Press("Place an image");
-        host.Press("Add from file");
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!window.Desk.Pane.Buffer.Text.Contains("![gate](") && clock.Elapsed < TimeSpan.FromSeconds(20))
-        {
-            await Task.Delay(20);
-        }
+        Pump.Run(() => host.Press("Add from file"), () => window.Desk.Pane.Buffer.Text.Contains("![gate]("));
 
         await Assert.That(window.Desk.Pane.Buffer.Text).StartsWith("![gate](");
     }

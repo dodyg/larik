@@ -26,6 +26,36 @@ internal sealed partial class Workspace
         project, session, new AssetIdentity(services.ActorId, preferences.ReplicaId, Guid.NewGuid, services.Time),
         Guid.NewGuid(), bytes, fileName, around: session.BetweenSaves);
 
+    public byte[]? Original(AssetRecord asset) => project.ReadOriginal(asset.Digest);
+
+    /// <summary>
+    /// Adds the part of an image as an image of its own, which keeps who made the original and under what
+    /// license.
+    /// </summary>
+    public async Task<ImportResult> CropImageAsync(AssetRecord source, CropArea area)
+    {
+        if (Original(source) is not { } bytes || await Task.Run(() => Cropping.Cut(bytes, source.Format, area)) is not { } part)
+        {
+            return new(null, false, "The image could not be cropped.");
+        }
+
+        var taken = Assets.Select(a => a.Title).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        var title = $"{source.Title} (cropped)";
+        for (var n = 2; taken.Contains(title); n++)
+        {
+            title = $"{source.Title} (cropped {n})";
+        }
+
+        return await Importer.ImportAsync(
+            project, session, new AssetIdentity(services.ActorId, preferences.ReplicaId, Guid.NewGuid, services.Time),
+            Guid.NewGuid(), part, $"{title}.{source.Format}", source.FolderId, session.BetweenSaves,
+            cut => cut with
+            {
+                Description = source.Description, Author = source.Author, Source = source.Source, License = source.License,
+                Tags = [Cropping.Tag(source.AssetId, area)],
+            });
+    }
+
     public string? Thumbnail(AssetRecord asset, int longest = 256) => Importer.Preview(project, asset, Path.Combine(CacheDirectory, "previews"), longest);
 
     /// <summary>Deletes an image that nothing can need. The answer says why not.</summary>
