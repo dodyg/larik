@@ -1,4 +1,6 @@
 using System.Text;
+using FsCheck;
+using FsCheck.Fluent;
 using Larik.Contracts;
 using Larik.Core;
 using Larik.Publishing;
@@ -38,6 +40,78 @@ public sealed class CompileTests
         await Assert.That(string.Join(' ', order.Select(item => $"{item.Title[5..]}@{item.Level}")))
             .IsEqualTo("2@1 3@2 4@2 7@1");
     }
+
+    /// <summary>A generated item: its parent among the root, an earlier item or another root, its place among
+    /// siblings and whether it is excluded.</summary>
+    private sealed record Made(int ParentChoice, int Rank, bool Excluded);
+
+    /// <summary>The number of the first generated item, clear of the root.</summary>
+    private const int First = 100;
+
+    private static Arbitrary<Made[]> Binders()
+    {
+        var made =
+            from parent in Gen.Choose(0, 50)
+            from rank in Gen.Choose(0, 9)
+            from excluded in Gen.Frequency((4, Gen.Constant(false)), (1, Gen.Constant(true)))
+            select new Made(parent, rank, excluded);
+
+        return Arb.From(made.ArrayOf(), items =>
+            Enumerable.Range(0, items.Length).Select(i => items.Where((_, j) => j != i).ToArray()));
+    }
+
+    // Publication eligibility (I08), against a definition that walks up from each item.
+    private static bool OnlyUnexcludedBranchesAreCompiled(Made[] made)
+    {
+        var outside = Id(9999);
+        var parents = new Dictionary<Guid, Guid>();
+        for (var i = 0; i < made.Length; i++)
+        {
+            var choice = made[i].ParentChoice % (i + 2);
+            parents[Id(First + i)] = choice == 0 ? Root : choice == i + 1 ? outside : Id(First + choice - 1);
+        }
+
+        var positions = new Dictionary<Guid, int>();
+        foreach (var siblings in parents.Keys.GroupBy(id => parents[id]))
+        {
+            var ranked = siblings.OrderBy(id => made[Index(id)].Rank).ThenBy(Index).ToArray();
+            for (var position = 0; position < ranked.Length; position++)
+            {
+                positions[ranked[position]] = position;
+            }
+        }
+
+        var excluded = parents.Keys.Where(id => made[Index(id)].Excluded).ToHashSet();
+
+        // The path of positions from the root, or null when the item is excluded or not under the root.
+        int[]? Path(Guid id)
+        {
+            if (id == Root) return [];
+            if (!parents.TryGetValue(id, out var parent) || excluded.Contains(id)) return null;
+            return Path(parent) is { } above ? [.. above, positions[id]] : null;
+        }
+
+        var expected = parents.Keys
+            .Select(id => (Id: id, Path: Path(id)))
+            .Where(item => item.Path is not null)
+            .OrderBy(item => string.Concat(item.Path!.Select(step => step.ToString("D6"))), StringComparer.Ordinal)
+            .Select(item => (item.Id, Level: item.Path!.Length));
+
+        // Listed out of order, so that only the positions can give the reading order.
+        var nodes = parents.Keys
+            .OrderByDescending(id => made[Index(id)].Rank)
+            .Select(id => Node(First + Index(id), parents[id], positions[id]))
+            .ToArray();
+
+        return Compiling.Order(nodes, Root, excluded).Select(item => (Id: item.NodeId, item.Level)).SequenceEqual(expected);
+
+        static int Index(Guid id) => int.Parse(id.ToString("D")[24..]) - First;
+    }
+
+    [Test]
+    public void Generated_binders_compile_exactly_what_no_exclusion_covers() =>
+        Prop.ForAll(Binders(), OnlyUnexcludedBranchesAreCompiled)
+            .Check(Config.QuickThrowOnFailure.WithReplay(20261227UL, 1_000_001UL).WithMaxTest(500));
 
     [Test]
     public async Task Bodies_are_joined_by_one_blank_line_and_private_spans_are_left_out()

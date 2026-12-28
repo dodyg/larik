@@ -41,12 +41,14 @@ internal static class HelpTopics
             - The **side panel** on the right has six tabs: Metadata, Revise, Find, Library, Modules and Settings. Rest the pointer on a picture to see its name. It shows on the Write page.
             - The **Project** menu holds backups and whatever concerns the whole project.
 
-            Press {keys["commandSearch"]} to find any command by its name.
+            Press {keys["commandSearch"]} to find a command by its name, such as New document, Back up now or Close project.
             """);
         yield return new("Start here", "Projects", """
             ## Open and close
 
             The start screen lists the projects you opened last. **Open a project folder** opens any other: choose its `.larik` folder. To go back to the start screen, choose **Close project** in the Project menu.
+
+            If you close the window while a project is open, Larik opens that project again the next time it starts. The window also comes back at the size and place where you left it.
 
             ## Rename
 
@@ -96,11 +98,15 @@ internal static class HelpTopics
 
             ## Emoji
 
-            Type a colon and at least two letters, such as `:smi`, and a list of matching emoji opens. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. Any word of a name works: `:heart` also finds `:sparkling_heart:`.
+            Type a colon and at least two letters, such as `:smi`, and a list of matching emoji opens. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. Any word of a name works: `:heart` also finds `:sparkling_heart:`. The list opens in the lines and notes of an outline too.
 
-            To look through all of them, type a colon and press {keys["emoji"]}. Page Down and Page Up go faster. The same key brings back a list you closed, and finds names that begin with a digit, such as `:100:`.
+            To look through all of them, type a colon and press {keys["emoji"]}. Page Down and Page Up go faster. The same key brings back a list you closed, and finds names that begin with a digit, such as `:100:`. This key works in the Markdown editor only.
 
             Your text keeps the name. The emoji itself shows in the preview, on the Read page and in Word.
+
+            ## Links and citations as you type
+
+            Type `[[` and part of a title, and a list of documents opens at the cursor. Type `[@` and part of a key, author or title, and your sources are listed. Choose with the up and down arrows and press Enter or Tab, or press a row with the mouse. Escape closes the list. To cite more than one, type `; @` before the closing bracket. Both work in the lines and notes of an outline too.
 
             ## Undo
 
@@ -155,7 +161,7 @@ internal static class HelpTopics
 
             ## Add, rename and move
 
-            Use the two buttons above the binder for a new document or folder. Right-click an item for everything you can do with it, such as renaming.
+            Use the two buttons above the binder for a new document or folder, or press the shortcut for New document. Type its name and press Enter. Right-click an item for everything you can do with it, such as renaming.
 
             Drag an item to move it, or choose it and use Alt with the arrow keys: up and down change its order, left and right move it out of a folder or into the one above.
 
@@ -228,7 +234,7 @@ internal static class HelpTopics
             """);
         yield return new("Organizing", "Find your way", $"""
             - **Quick open** ({keys["quickOpen"]}): type part of a title to open a document.
-            - **Find in the text** ({keys["findText"]}): looks through this document or all of them. You can replace words in the open document.
+            - **Find in the text** ({keys["findText"]}): looks through this document or all of them. You can replace words in the open document. It starts with the words you selected, or those you looked for last, and typing replaces them.
             - **Headings** ({keys["headings"]}): jumps to a heading of this document.
             - **Go to line** ({keys["gotoLine"]}): type a number.
             - **Back** and **Forward** ({keys["back"]}, {keys["forward"]}): the places where you have been.
@@ -262,36 +268,40 @@ internal static class HelpTopics
             """);
 
         yield return new("Library", "Images", """
-            Open **Library** in the side panel, then Images.
+            To place an image where you write, type `![` and part of its title, or press **Place an image** above the text. Choose it from the list, or choose **Add from file** at its end. Its title becomes the description for readers who cannot see it.
 
-            1. Add an image from a file, paste it, or drop it on the panel. PNG, JPEG, WebP and SVG files up to 20 MB are taken.
-            2. Put the cursor where it should go and press **Place**.
-            3. Describe it for readers who cannot see it. You can add a caption.
+            Open **Library**, Images. The panel lists the images of the open document; choose one to change its description or caption. **All images** opens a page that shows every image as a picture. Search it by title, file name or tag, or show only those in this document or those not used. Choose one and press **Place** to describe it and add a caption before it is put at the cursor.
+
+            To use part of a picture, choose it on that page and press the crop button. Drag over the part to keep, pick a shape, or type its size. Drag a side or a corner of the part to adjust it, or its inside to move it, then press **Save as a new image**. The copy holds only that part, and the original stays. Cropping a copy again starts from the original. Drawings in SVG cannot be cropped.
+
+            Add images from a file, paste them, or drop them on the panel or the page. PNG, JPEG, WebP and SVG files up to 20 MB are taken.
 
             The image is copied into the project. An image that a document or a draft uses cannot be removed.
             """);
         yield return new("Library", "Sources and citations", """
-            Open **Library**, Sources. Add a source by hand, or import a CSL-JSON file, which most reference managers can write. By hand you give the type, the authors one to a line as Family, Given, and where it appeared, with volume, pages and DOI.
+            Open **Library**, Sources. The panel lists what the open document cites; choose one to see all of it. **All sources** opens a page that lists every source. There you add one by hand, import a BibTeX `.bib` or CSL-JSON file, or press **Paste BibTeX** and paste one entry or more. A key you already have is updated. If something cannot be read, nothing is taken and the message says which line. Fields Larik has no place for, such as `file`, are named and left out. By hand you give the type, the authors one to a line as Family, Given, and where it appeared, with volume, pages and DOI.
 
-            Press **Cite** to put a citation at the cursor. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one.
+            Search the page by key, author, year, title or journal, sort it by author, year or key, and choose a source to see all of it and the documents that cite it. **Back to the text** closes the page.
+
+            Press **Cite** on that page to put a citation at the cursor. In an outline, type `[@` instead. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one. You can also type `[@` and part of a key, author or title where you are writing, and choose the source from the list.
 
             To export citations, choose a citation style once: a `.csl` file. Larik formats the citations and adds the list of references when you export.
             """);
         yield return new("Library", "Links between documents", """
-            Open **Library**, Links, type part of a title and choose the document to link to. The link goes in at the cursor and still works after you rename or move the document. Press it in the preview or on the Read page to open that document.
+            Type `[[` and part of a title where you are writing, and choose the document to link to. The link still works after you rename or move the document. Press it in the preview or on the Read page to open that document.
 
-            Below it you see which documents link to the open one.
+            Open **Library**, Links to see which documents link to the open one.
 
             If a linked document is not part of an export, only the words of the link remain.
             """);
         yield return new("In and out", "Export", """
             ## Markdown
 
-            Press **Export** at the top to write the manuscript to one Markdown file.
+            Press **Export** at the top and choose **Markdown…** to write the manuscript to one Markdown file.
 
             ## Word
 
-            Open **Library**, Preview and Word export. Press **Preview** to see the order and the headings, then **Export as Word…**.
+            Press **Export** at the top and choose **Word…**. To see the order and the headings first, open **Library**, Preview and Word export, press **Preview**, then **Export as Word…**.
 
             ## What is left out
 

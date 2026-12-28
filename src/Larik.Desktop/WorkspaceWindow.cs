@@ -46,7 +46,7 @@ internal sealed class WorkspaceWindow : Cell
     private ThemeView? looks;
     private Window? watched;
     private FormatBar? formats;
-    private EmojiList? emoji;
+    private CaretList? emoji;
     private readonly ElementHandle page = new();
     private ScriptsView? scripts;
     private bool scripting;
@@ -56,6 +56,12 @@ internal sealed class WorkspaceWindow : Cell
     private bool managing;
     private WritingDaysView? days;
     private bool counting;
+    private SourcesView? sourcesPage;
+    private ImagesView? imagesPage;
+    private bool listing;
+
+    /// <summary>Whether the page that lists is the one of images, not of sources.</summary>
+    private bool pictures;
     private OutlinerView? outliner;
 
     /// <summary>What was chosen in the binder when the help or the modules were opened. Another choice is shown instead.</summary>
@@ -87,7 +93,11 @@ internal sealed class WorkspaceWindow : Cell
             ui, TimeProvider.System, device, DeviceActor.Read(device), Sounds: new WindowsSounds());
         var picker = new WindowPicker();
         var launcher = new Launcher(services, picker);
-        if (directory is not null)
+        if (directory is null)
+        {
+            launcher.Resume();
+        }
+        else
         {
             if (Directory.Exists(directory))
             {
@@ -120,7 +130,15 @@ internal sealed class WorkspaceWindow : Cell
         picker.Window = window;
         launcher.Window = window;
         // The last saves need the window, so it goes after them.
-        window.OnClosing = () => launcher.MayLeave(window.Close);
+        window.OnClosing = () =>
+        {
+            if (window.CapturePlacement() is { } place)
+            {
+                WindowPlaces.Save(services.PreferencesDirectory, place);
+            }
+
+            return launcher.MayLeave(window.Close);
+        };
         // Some Windows builds take a click on the system's own caption buttons and then do nothing.
         WindowChrome.ReplaceTitlebar(window);
         using var power = new PowerEvents(
@@ -147,7 +165,11 @@ internal sealed class WorkspaceWindow : Cell
                 }
             }));
         window.Open();
-        Place(window);
+        if (WindowPlaces.Load(services.PreferencesDirectory) is not { } kept || !window.RestorePlacement(kept))
+        {
+            Place(window);
+        }
+
         window.Show(true);
         Goo.Application.Run(window);
 
@@ -157,6 +179,7 @@ internal sealed class WorkspaceWindow : Cell
         }
 
         // Windows is shutting down and did not ask, so finish the saves here and say what could not be written.
+        launcher.Remember(workspace.Folder);
         var closing = workspace.CloseAsync();
         if (!ui.Finish(closing, TimeSpan.FromSeconds(10)) || closing is not { IsCompletedSuccessfully: true, Result: true })
         {
@@ -287,13 +310,41 @@ internal sealed class WorkspaceWindow : Cell
                 Shortcut = key => navigator!.Keys.Match(key.Key, key.Modifiers.HasCtrl, key.Modifiers.HasShift, key.Modifiers.HasAlt)
                     is { } command ? Formats.Find(command) : null,
             };
-            library.OutlineInsert = text => outliner.Applies ? outliner.Insert(text) : null;
             (modules, managing) = (new ModulesView(library, desk, Rebuild), false);
             (days, counting) = (new WritingDaysView(desk, Rebuild), false);
+            (sourcesPage, listing) = (new SourcesView(desk, library.References, Rebuild)
+            {
+                Back = () => Aid(desk, "sources"),
+            }, false);
+            imagesPage = new ImagesView(desk, library, Rebuild) { Back = () => Aid(desk, "images") };
+            library.ShowImages = () => Aid(desk, "images");
+            library.References.ShowAll = source =>
+            {
+                if (source is { } one)
+                {
+                    sourcesPage.Choose(one);
+                }
+
+                Aid(desk, "sources");
+            };
+            library.References.Outlined = () => outliner!.Applies;
             desk.Workspace.PrivateSession = () => navigator!.Private;
             library.ShowWritingDays = modules.ShowWritingDays = () => Aid(desk, "writingDays");
             commands.WritingDays = () => Aid(desk, "writingDays");
             navigator.WritingDays = () => Aid(desk, "writingDays");
+            commands.Word = () => library.Publication.ExportWordAsync(fromPreview: false);
+            var bar = commands;
+            navigator.Project = () =>
+            [
+                Named("newFolder", () => Aid(desk, "newFolder")),
+                Named("exportMarkdown", () => _ = Kit.Run(desk, bar.ExportAsync)),
+                Named("exportWord", () => _ = Kit.Run(desk, bar.Word)),
+                Named("backup", () => _ = Kit.Run(desk, bar.BackupAsync)),
+                Named("closeProject", () => _ = Kit.Run(desk, launcher.CloseAsync)),
+            ];
+
+            Entry Named(string key, Action run) =>
+                new(UiText.Get(navigator.Locale, key), run, "", "", UiText.Get(navigator.Locale, "project"));
             commands.Modules = library.ChooseModules = () =>
             {
                 if (!managing || helping)
@@ -307,7 +358,8 @@ internal sealed class WorkspaceWindow : Cell
                 help.Open(module);
             };
             looks = themes is null ? null : new ThemeView(themes, Rebuild);
-            emoji = new EmojiList(Rebuild);
+            emoji = new CaretList(Rebuild) { Offered = (kind, typed) => Offers(desk, kind, typed) };
+            outliner.List = emoji;
             formats = new FormatBar(desk, navigator)
             {
                 AddMetadata = paragraph =>
@@ -328,6 +380,7 @@ internal sealed class WorkspaceWindow : Cell
                     revise!.StartComment();
                 },
                 Split = () => { _ = Kit.Run(desk, revise!.SplitAsync); },
+                PlaceImage = () => PlaceImage(desk),
                 Mode = () => Mode(desk),
             };
             desk.Workspace.SaveStateChanged += FollowSaving;
@@ -339,7 +392,7 @@ internal sealed class WorkspaceWindow : Cell
                     Show = () =>
                     {
                         board?.KeepAll();
-                        (boarding, outlining, continuous, scripting, helping, managing, counting) = (false, false, false, true, false, false, false);
+                        (boarding, outlining, continuous, scripting, helping, managing, counting, listing) = (false, false, false, true, false, false, false, false);
                         Rebuild();
                     },
                 };
@@ -351,9 +404,10 @@ internal sealed class WorkspaceWindow : Cell
 
         (helping, managing) = (helping && desk.Selected == helpedAt, managing && desk.Selected == helpedAt);
         counting &= desk.Selected == helpedAt && desk.Workspace.IsOn(WritingDaysModule.Id);
+        listing &= desk.Selected == helpedAt;
         var outlined = outliner!.Applies;
         // Elsewhere the text is written in another way, which must not join the step the outliner holds open.
-        if (!outlined || helping || managing || counting || scripting || continuous || boarding || outlining)
+        if (!outlined || helping || managing || counting || listing || scripting || continuous || boarding || outlining)
         {
             outliner.Settle();
         }
@@ -361,6 +415,7 @@ internal sealed class WorkspaceWindow : Cell
         Blob center = helping ? help!.View(navigator!.Locale, () => Aid(desk, "help"))
             : managing ? modules!.View(navigator!.Locale, () => Aid(desk, "modules"))
             : counting ? days!.View(() => Aid(desk, "writingDays"))
+            : listing ? pictures ? imagesPage!.View(launcher.Window) : sourcesPage!.View()
             : scripting && OperatingSystem.IsWindows() ? scripts!.View()
             : continuous ? Reading(desk)
             : boarding ? Boarding()
@@ -381,13 +436,13 @@ internal sealed class WorkspaceWindow : Cell
                 FlexGrow = 1, MinHeight = 0,
             };
         // Going over the cards is not opening them.
-        if (!boarding && !scripting && !helping && !managing && !counting)
+        if (!boarding && !scripting && !helping && !managing && !counting && !listing)
         {
             navigator!.Observe();
         }
 
         // Always the same shape: a mounted editor cannot move to another parent.
-        var tabs = !helping && !managing && !counting && !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
+        var tabs = !helping && !managing && !counting && !listing && !continuous && !outlining && !boarding && !scripting && header && navigator!.Tabs.Count > 1;
         center = new Column(tabs ? TabStrip(desk) : new Column(), center) { FlexGrow = 1, MinHeight = 0 };
 
         return new Column(
@@ -412,6 +467,59 @@ internal sealed class WorkspaceWindow : Cell
             OnKeyDown = key => formats!.Key(key) || Shortcut(desk, key) || commands!.Key(key) || revise!.Key(key) || desk.Actions.Key(key),
             Direction = UiText.RightToLeft(navigator!.Locale) ? Direction.RightToLeft : Direction.LeftToRight,
         };
+    }
+
+    /// <summary>Starts an image at the caret, as typing ![ does, so that the list opens.</summary>
+    private static void PlaceImage(Desk desk)
+    {
+        if (desk.Pane is not { } pane)
+        {
+            desk.Say("Open a document first.");
+            return;
+        }
+
+        var end = new TextPosition(pane.Range.End);
+        pane.Controller.Selection = new(end, end);
+        pane.Handle.Focus();
+        pane.Controller.Execute(new TextCommand(TextCommandKind.Insert, false) { Text = "![" });
+    }
+
+    /// <summary>The documents, sources or images the list at the caret shows for what was typed.</summary>
+    private IReadOnlyList<Choice> Offers(Desk desk, Offer kind, string typed)
+    {
+        if (kind == Offer.Image)
+        {
+            var images = desk.Workspace.Assets
+                .Where(a => typed.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .All(w => $"{a.Title} {a.FileName}".Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+                .OrderByDescending(a => a.Title.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase))
+                .ThenBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase)
+                .Take(99)
+                .Select(a => new Choice(a.Title, Larik.Assets.Usage.Markdown(a.AssetId, a.Title), Picture: () => library!.Thumbnail(a, 32, 22)));
+            // Last, so that Enter right after ![ places an image and does not open a file. An outline has no caret for it.
+            return typed.Length > 0 || outliner!.Applies
+                ? [.. images]
+                : [.. images, new Choice("Add from file\u2026", "", Run: () => _ = Kit.Run(desk, library!.PlaceFromFileAsync))];
+        }
+
+        if (kind == Offer.Link)
+        {
+            return [.. desk.Workspace.CompleteLink(typed.Trim()).Take(100)
+                .Select(t => new Choice(t.Path, Larik.Application.Links.Markdown(t.NodeId, t.Title)))];
+        }
+
+        var words = typed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return [.. desk.Workspace.Sources.Select(source =>
+            {
+                var about = Larik.Publishing.References.Describe(source.Csl);
+                var all = $"{source.Key} {about.Authors} {about.Year} {about.Title}";
+                return (source.Key, about, All: all);
+            })
+            .Where(s => words.All(w => s.All.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+            .OrderByDescending(s => s.Key.StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(s => new Choice(
+                $"{s.Key}  \u00b7  {s.about.Authors.Split('\n')[0].Split(',')[0]} {s.about.Year} {s.about.Title}".TrimEnd(), $"@{s.Key}"))];
     }
 
     /// <summary>Long enough that steady typing does not redraw the counts around it.</summary>
@@ -465,15 +573,51 @@ internal sealed class WorkspaceWindow : Cell
             return false;
         }
 
+        // Looked at before the search box takes the focus and the box takes its place.
+        var selected = command == "findText" ? Selected(desk) : "";
         Kit.Run(desk, () => navigator.Run(command));
         if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent" or "findText")
         {
-            (side, beside, helping, managing, counting) = (Side.Find, true, false, false, false);
+            ToText();
+            (side, beside) = (Side.Find, true);
+            if (command == "findText")
+            {
+                navigator.Find(selected);
+            }
+
             Rebuild();
-            desk.Workspace.Ui.Post(() => navigator.Field.Focus());
+            desk.Workspace.Ui.Post(() =>
+            {
+                navigator.Field.Focus();
+                // What is there from before is replaced by what is typed next.
+                if (command == "findText" && navigator.Query.Length > 0)
+                {
+                    navigator.Field.SelectText(0, navigator.Query.Length);
+                }
+            });
         }
 
         return true;
+    }
+
+    /// <summary>The words selected in the text being written, when they are on one line.</summary>
+    private string Selected(Desk desk)
+    {
+        if (desk.Pane is not { Controller.IsFocused: true } pane)
+        {
+            return "";
+        }
+
+        var (from, to) = (pane.Range.Start, pane.Range.End);
+        var text = pane.Buffer.Text;
+        return to > from && to <= text.Length && text.AsSpan(from, to - from).IndexOfAny('\r', '\n') < 0 ? text[from..to] : "";
+    }
+
+    /// <summary>Back from any other page to the one the text is written on.</summary>
+    private void ToText()
+    {
+        board?.KeepAll();
+        (continuous, boarding, outlining, scripting, helping, managing, counting, listing) = (false, false, false, false, false, false, false, false);
     }
 
     /// <summary>Focus mode and the writing aids.</summary>
@@ -482,7 +626,7 @@ internal sealed class WorkspaceWindow : Cell
         if (command == "focusMode")
         {
             board?.KeepAll();
-            (boarding, scripting, helping, managing, counting) = (false, false, false, false, false);
+            (boarding, scripting, helping, managing, counting, listing) = (false, false, false, false, false, false);
             var next = focus.Toggle(new(splitting, beside, outlining, binding, header, previewing));
             (splitting, beside, outlining, binding, header, previewing) =
                 (next.Splitting, next.Beside, next.Outlining, next.Binder, next.Header, next.Previewing);
@@ -492,14 +636,14 @@ internal sealed class WorkspaceWindow : Cell
         else if (command == "help")
         {
             board?.KeepAll();
-            (helping, helpedAt, counting) = (!helping, desk.Selected, false);
+            (helping, helpedAt, counting, listing) = (!helping, desk.Selected, false, false);
             desk.Workspace.Ui.Post(() => (helping ? help!.Field : managing ? modules!.Field : desk.Pane?.Handle)?.Focus());
         }
         else if (command == "modules")
         {
             board?.KeepAll();
             // From the help it comes to the front.
-            (managing, helping, counting, helpedAt) = (helping || counting || !managing, false, false, desk.Selected);
+            (managing, helping, counting, listing, helpedAt) = (helping || counting || listing || !managing, false, false, false, desk.Selected);
             if (managing)
             {
                 _ = Kit.Run(desk, desk.Workspace.ReconcileModulesAsync);
@@ -510,13 +654,28 @@ internal sealed class WorkspaceWindow : Cell
         else if (command == "writingDays")
         {
             board?.KeepAll();
-            (counting, helping, managing, helpedAt) = (!counting, false, false, desk.Selected);
+            (counting, helping, managing, listing, helpedAt) = (!counting, false, false, false, desk.Selected);
             if (counting)
             {
                 days!.Open();
             }
 
             desk.Workspace.Ui.Post(() => (counting ? days!.Field : desk.Pane?.Handle)?.Focus());
+        }
+        else if (command is "sources" or "images")
+        {
+            board?.KeepAll();
+            var images = command == "images";
+            (listing, helping, managing, counting, helpedAt) = (!listing || pictures != images, false, false, false, desk.Selected);
+            pictures = images;
+            desk.Workspace.Ui.Post(() => (listing ? images ? imagesPage!.Field : sourcesPage!.Field : desk.Pane?.Handle)?.Focus());
+        }
+        else if (command is "newDocument" or "newFolder")
+        {
+            ToText();
+            // The title is typed in the binder.
+            binding = true;
+            binder!.AddAndName(command == "newFolder" ? Larik.Contracts.NodeKinds.Folder : Larik.Contracts.NodeKinds.Document);
         }
         else if (command == "emoji")
         {
@@ -628,7 +787,7 @@ internal sealed class WorkspaceWindow : Cell
             Rebuild();
         }
 
-        var writing = !helping && !managing && !counting && !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
+        var writing = !helping && !managing && !counting && !listing && !continuous && !outlining && !boarding && !scripting && desk.Left is not null;
         // These act on the text being written, so the other pages do not have them.
         // What acts on the Markdown itself is not there for an outline.
         Blob[] tools = !writing ? [] : outliner!.Applies ? [Kit.Picture(Icon.Panel, "Side panel", () => Flip(ref beside), beside)] :
@@ -651,7 +810,7 @@ internal sealed class WorkspaceWindow : Cell
                     new ToggleOption("outline", "Overview", null!, false), new ToggleOption("read", "Read", null!, false),
                     .. desk.Workspace.IsOn(ScriptsModule.Id) ? [new ToggleOption("scripts", "Scripts", null!, false)] : Array.Empty<ToggleOption>(),
                 ],
-                helping || managing || counting ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
+                helping || managing || counting || listing ? "" : scripting ? "scripts" : continuous ? "read" : boarding ? "board" : outlining ? "outline" : "write",
                 id =>
                 {
                     board!.KeepAll();
@@ -659,7 +818,7 @@ internal sealed class WorkspaceWindow : Cell
                     outlining = id == "outline";
                     continuous = id == "read";
                     scripting = id == "scripts";
-                    (helping, managing, counting) = (false, false, false);
+                    (helping, managing, counting, listing) = (false, false, false, false);
                     if (continuous)
                     {
                         reader!.Open();

@@ -40,7 +40,7 @@ internal sealed class Keymap
         ("bookmark", "Ctrl+D"), ("back", "Ctrl+Alt+Left"), ("forward", "Ctrl+Alt+Right"), ("lastEdit", "Ctrl+E"),
         ("recent", "Ctrl+R"), ("pin", "Ctrl+Shift+D"), ("focusMode", "F11"), ("typewriter", "F12"), ("paragraphFocus", "F4"),
         ("preview", "Ctrl+Shift+M"), ("binder", "Ctrl+Shift+B"), ("help", "F1"), ("emoji", "Ctrl+Space"),
-        ("modules", "Ctrl+Shift+U"),
+        ("modules", "Ctrl+Shift+U"), ("newDocument", "Ctrl+N"),
         ("bold", "Ctrl+B"), ("italic", "Ctrl+I"), ("code", "Ctrl+Shift+K"), ("link", "Ctrl+K"), ("strike", "Ctrl+Shift+5"),
         ("heading1", "Ctrl+1"), ("heading2", "Ctrl+2"), ("heading3", "Ctrl+3"),
         ("bullets", "Ctrl+Shift+8"), ("numbers", "Ctrl+Shift+7"), ("quote", "Ctrl+Shift+9"),
@@ -231,7 +231,20 @@ internal sealed class Navigator
     /// <summary>Opens the calendar of writing days, offered while its module is on. Set by the window.</summary>
     public Action WritingDays { get; set; } = () => { };
 
+    /// <summary>What is done to the project as a whole, offered by the command search. Set by the window.</summary>
+    public Func<IEnumerable<Entry>> Project { get; set; } = () => [];
+
     public ElementHandle Field { get; } = new();
+
+    /// <summary>Looks for the words given, or for those looked for before.</summary>
+    public void Find(string words)
+    {
+        if (Library is { } library)
+        {
+            Query = words.Length > 0 ? words : library.Find;
+            library.Seek(Query);
+        }
+    }
 
     private Workspace Workspace => desk.Workspace;
 
@@ -511,6 +524,7 @@ internal sealed class Navigator
             _ => Keymap.Commands.Where(c => c != "commandSearch")
                 .Select(c => new Entry(UiText.Get(Locale, c), () => Run(c), "", Keys[c].ToString(), UiText.Get(Locale, Group(c))))
                 .GroupBy(e => e.Group).SelectMany(g => g)
+                .Concat(Project())
                 .Concat(Workspace.IsOn(WritingDaysModule.Id) ? [new Entry("Writing days", WritingDays)] : Array.Empty<Entry>())
                 .Concat(desk.Actions.Entries()),
         };
@@ -520,7 +534,7 @@ internal sealed class Navigator
         ];
     }
 
-    private static string Group(string command) => command is "focusMode" or "typewriter" or "paragraphFocus" or "preview" or "binder" or "help" or "modules" ? "view"
+    private static string Group(string command) => command is "newDocument" ? "project" : command is "focusMode" or "typewriter" or "paragraphFocus" or "preview" or "binder" or "help" or "modules" ? "view"
         : Formats.Find(command) is null && command != "emoji" ? "goTo" : "format";
 
     private Entry Document(Guid id, string group) =>

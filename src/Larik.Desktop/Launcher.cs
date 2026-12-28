@@ -62,6 +62,50 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
         Start(() => Workspace.Create(directory, Template, name, Services));
     }
 
+    private string LastOpen => Path.Combine(services.PreferencesDirectory, "open.txt");
+
+    /// <summary>Notes that the program ended with this project open, so that the next start goes back to it.</summary>
+    public void Remember(string directory)
+    {
+        try
+        {
+            Directory.CreateDirectory(services.PreferencesDirectory);
+            File.WriteAllText(LastOpen, Path.GetFullPath(directory));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Only a convenience: the next start shows the list instead.
+        }
+    }
+
+    /// <summary>
+    /// Opens the project the program was last closed on. The note is taken away first, so that a project
+    /// that ends the program is not opened on every start.
+    /// </summary>
+    public void Resume()
+    {
+        string folder;
+        try
+        {
+            if (!File.Exists(LastOpen))
+            {
+                return;
+            }
+
+            folder = File.ReadAllText(LastOpen).Trim();
+            File.Delete(LastOpen);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        if (Directory.Exists(folder))
+        {
+            Open(folder);
+        }
+    }
+
     public async Task OpenAsync()
     {
         if (await picker.FolderAsync("Choose a .larik project folder") is { } directory)
@@ -208,6 +252,7 @@ internal sealed class Launcher(WorkspaceServices services, IPicker picker)
 
         if (Desk is null)
         {
+            Remember(open.Workspace.Folder);
             close();
             return;
         }

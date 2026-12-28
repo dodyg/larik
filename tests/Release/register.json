@@ -9,7 +9,11 @@
       "Larik.Tests.D01.DecisionTests.Stale_versions_and_revisions_and_reused_identities_change_nothing"
     ],
     "proofs": [
-      "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean"
+      "Larik.Proofs.RevisionSpecs::AcceptedRevisionAdvances(Int64)Boolean",
+      "Larik.Proofs.RevisionSpecs::OnlyEditorsAndOwnersMayEdit(Int32)Boolean",
+      "Larik.Proofs.PermissionSpecs::OnlyCommentersAndAboveMayComment(Int32)Boolean",
+      "Larik.Proofs.PermissionSpecs::OnlyReviewersAndAboveMaySuggest(Int32)Boolean",
+      "Larik.Proofs.PermissionSpecs::GreaterPermissionsIncludeLesser(Int32)Boolean"
     ],
     "domain": "Generated and listed invalid commands, including stale bases, reused identities and exhausted counters.",
     "assumptionsAndBounds": "Not every event kind added after D01 has its own rejected-command case.",
@@ -22,9 +26,13 @@
       "Larik.Tests.O01.TreeTests.Random_changes_with_repeated_titles_keep_the_tree_sound_and_replayable",
       "Larik.Tests.O01.TreeTests.A_move_into_itself_a_descendant_a_document_or_a_root_is_refused"
     ],
-    "proofs": [],
+    "proofs": [
+      "Larik.Proofs.BinderSpecs::MoveWithinFolderKeepsSiblingsInOrder(Int32,Int32,Int32,Int32,Int32)Boolean",
+      "Larik.Proofs.BinderSpecs::LeftFolderClosesTheGap(Int32,Int32,Int32,Int32,Int32)Boolean",
+      "Larik.Proofs.BinderSpecs::JoinedFolderMakesRoom(Int32,Int32,Int32,Int32,Int32)Boolean"
+    ],
     "domain": "FsCheck sequences of moves, renames and Trash on small trees.",
-    "assumptionsAndBounds": "No proof; property and example cases only.",
+    "assumptionsAndBounds": "Proofs cover only the sibling positions after a move (Rules.shiftedPosition, any folder size). One parent per node and no cycle rest on the property and example cases.",
     "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
   },
   {
@@ -96,13 +104,14 @@
     "invariant": "Only eligible bodies and authorized fields enter publication",
     "tests": [
       "Larik.Tests.D09.ParserTests.No_truncation_or_mixture_of_blocks_discloses_private_text",
+      "Larik.Tests.D10.CompileTests.Generated_binders_compile_exactly_what_no_exclusion_covers",
       "Larik.Tests.R05.WordTests.Nothing_private_is_in_any_part_and_a_file_is_replaced_only_when_confirmed",
       "Larik.Tests.R06.EditableTests.A_bundle_is_deterministic_relative_and_holds_only_what_was_chosen",
       "Larik.Tests.P06.PublishingTests.Anything_that_would_be_lost_or_disclosed_stops_the_export"
     ],
     "proofs": [],
-    "domain": "Marked private text in every known private place, scanned in outputs and package parts.",
-    "assumptionsAndBounds": "Markers cover known places only.",
+    "domain": "Marked private text in every known private place, scanned in outputs and package parts. Generated binders for inherited exclusion.",
+    "assumptionsAndBounds": "Markers cover known places only. Proof gap: publication eligibility is unproved. dotnet-prove 0.1.19 skipped a spec on Compiling.Order (an array of NodeSnapshot needs a flat struct or sealed class with scalar fields); the property case stands in.",
     "result": "listed tests passed when their task last ran on Windows 11 ARM64; not rerun together for release"
   },
   {

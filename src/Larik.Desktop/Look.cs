@@ -36,6 +36,10 @@ internal enum Icon
     Help,
     Pencil,
     Shelf,
+    Picture,
+    Plus,
+    Clipboard,
+    Crop,
     Blocks,
     Sliders,
     Switches,
@@ -177,6 +181,10 @@ internal static class Look
         Icon.Help => "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M9.5 9.5 A2.5 2.5 0 1 1 13 11.8 C12.3 12.2 12 12.7 12 13.5 M12 17 H12.01",
         Icon.Pencil => "M4 20 L5 15 L16 4 L20 8 L9 19 Z M13.5 6.5 L17.5 10.5",
         Icon.Shelf => "M4 4 V20 M9 4 V20 M14 4 V20 M17 5 L21 19",
+        Icon.Picture => "M4 5 H20 V19 H4 Z M4 16 L9 11 L14 16 L17 13 L20 16 M15 9 H15.01",
+        Icon.Plus => "M12 5 V19 M5 12 H19",
+        Icon.Clipboard => "M9 3 H15 V7 H9 Z M9 5 H5 V21 H19 V5 H15",
+        Icon.Crop => "M7 2 V17 H22 M2 7 H17 V22",
         Icon.Blocks => "M4 4 H10 V10 H4 Z M4 14 H10 V20 H4 Z M14 14 H20 V20 H14 Z M17 3 L21 7 L17 11 L13 7 Z",
         Icon.Sliders => "M4 8 H12 M16 8 H20 M14 6 A2 2 0 1 0 14 10 A2 2 0 1 0 14 6 M4 16 H8 M12 16 H20 M10 14 A2 2 0 1 0 10 18 A2 2 0 1 0 10 14",
         Icon.Switches => "M8 4 H16 A3.5 3.5 0 0 1 16 11 H8 A3.5 3.5 0 0 1 8 4 M16 7.5 H16.01 M8 13 H16 A3.5 3.5 0 0 1 16 20 H8 A3.5 3.5 0 0 1 8 13 M8 16.5 H8.01",
@@ -286,7 +294,9 @@ internal static class Kit
     }
 
     /// <summary>A box of several lines. Every <see cref="TextArea"/> goes through here.</summary>
-    public static Blob Area(TextArea area) => Cell.Mount<TextArea, AreaBox>(area, area.Key);
+    /// <param name="takes">Asked first about each command of the box. True keeps the box from doing it.</param>
+    public static Blob Area(TextArea area, Func<TextCommand, bool>? takes = null) =>
+        Cell.Mount<(TextArea, Func<TextCommand, bool>?), AreaBox>((area, takes), area.Key);
 
     public static Blob Line(params Blob[] items) =>
         new Row(items) { Gap = 6, FlexWrap = FlexWrap.Wrap, AlignItems = AlignItems.Center, FlexShrink = 0 };

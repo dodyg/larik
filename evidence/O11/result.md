@@ -108,3 +108,11 @@ Data that an earlier build kept in the `extension_state` table is read from ther
 Run: 916 tests in the D, O, L, P, R and U groups and the 3 proofs, managed Release build on ARM64. 14 new tests; of the 6 that also build against the code before, 5 fail there, and the one for a full disk passes there too. The Writing days page test failed whenever the O group ran by itself, on `main` as well: it opens a window and was not marked to run alone. It is now.
 
 Not met or not verified: a stuck listener keeps its thread, as any stuck module does; an earlier build writes `modules.json` without the lock; module data is not synchronized to other computers. Native publish, x64, CI and a live window: not run.
+
+## Typewriter sounds made again
+
+2026-12-26, at the owner's request. The first sounds were a burst of filtered noise over pure tones, which rang on longer than the noise. Each blow is now noise for the crack and the roller, with inharmonic parts set ringing, loose parts, the type falling back and short echoes; the five differ in their mechanism and not only in pitch. Still calculated, with no recordings. Old and new samples were written under `artifacts/typewriter-samples`, which is not committed.
+
+Run: O11 83/83, U05 249/249, R07 8/8, managed Debug build on ARM64. Full checks, proofs, native publish, x64, CI and a live window: not run.
+
+Not verified: nobody has listened to the new sounds; they were compared by spectrogram and level only.

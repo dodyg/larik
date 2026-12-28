@@ -37,9 +37,9 @@ public sealed class PanelTests
         window.Type("word");
         navigator.Run("commandSearch");
         var groups = navigator.Entries().Select(e => e.Group).ToList();
-        await Assert.That(groups.Distinct().Count()).IsEqualTo(3);
+        await Assert.That(groups.Distinct().Count()).IsEqualTo(4);
         // Each group is one run, so that its heading shows once.
-        await Assert.That(groups.Zip(groups.Skip(1)).Count(p => p.First != p.Second)).IsEqualTo(2);
+        await Assert.That(groups.Zip(groups.Skip(1)).Count(p => p.First != p.Second)).IsEqualTo(3);
 
         navigator.Query = "heading";
         var second = navigator.Entries()[1];

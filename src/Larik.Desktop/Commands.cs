@@ -280,6 +280,9 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
     /// <summary>Opens the page of the modules. Set by the window.</summary>
     public Action Modules { get; set; } = () => { };
 
+    /// <summary>Writes the manuscript as a Word file. Set by the window.</summary>
+    public Func<Task> Word { get; set; } = () => Task.CompletedTask;
+
     /// <summary>Opens the calendar of writing days. Set by the window.</summary>
     public Action WritingDays { get; set; } = () => { };
 
@@ -295,7 +298,12 @@ internal sealed class CommandBar(Desk desk, Launcher launcher)
             items.Add(Kit.Press(desk, "Retry saving", Retry, ButtonVariant.Danger));
         }
 
-        items.Add(Kit.Press(desk, "Export", ExportAsync, ButtonVariant.Primary));
+        items.Add(new MenuButton(
+            "Export", [Do("word", "Word\u2026", Word), Do("markdown", "Markdown\u2026", ExportAsync)], null!, ButtonVariant.Primary)
+        {
+            Density = Density.Compact,
+            Placement = PortalPlacement.BottomEnd,
+        });
         var extra = desk.Actions.Menu();
         items.Add(new MenuButton(
             "Project",

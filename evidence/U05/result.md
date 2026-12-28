@@ -199,3 +199,15 @@ Added on 2026-12-25, asked for by the owner: the Modules page marks Research ass
 Added on 2026-12-26, asked for by the owner: the bundled module Table of contents, off at first. Its button above the text lists the headings of the open document to 1 to 6 levels, and pressing it again rewrites the list. Not met: the entries are not links, the list does not follow the headings by itself, and it covers one document, not the whole manuscript.
 
 Added on 2026-12-26, asked for by the owner: a Modules tab in the side panel. It holds a picture that leads to the Modules page and what each module adds, under its own name: lists, panels, diagrams, and the buttons of exporters, importers and views that were under Module tools. A module with only one button, such as Writing days or Checklist view, has a picture at the top and no section; a view opened from it is read below. Library keeps images, sources, links, import and export, backups and the check. The tabs are pictures now, with their name on hover and for a screen reader, and the name of the open one is written beside them. Diagrams shows only while something draws them. The tab was drawn offscreen, with and without modules, and looked at. Not run: a live window, a screen reader, large text sizes, full checks, native publish, x64, CI.
+
+## Everyday use, 2026-12-28
+
+At the owner's request, five points of a review. Windows 11 ARM64, managed Release build, synthetic projects in disposable folders.
+
+- A search key pressed on Read, Board or Overview goes back to the text and shows the search.
+- Find in the text starts with the selection, or the words looked for before, selected.
+- Closing the window on a project opens it again next time, once, and the window comes back at its size and place. Close project does not.
+- Export offers Word and Markdown.
+- The command search has New document, New folder, both exports, Back up now and Close project. Ctrl+N makes a document. The stand-in name of a new item is selected, so typing replaces it.
+
+Run: U01, U02, U04, U05, R04, R05, R09, R11, O11, O12 pass; EverydayTests passed three times. Not run: the full checks, proofs, native publish, x64, CI. Not tried in a real window: reopening at start, the restored window place, and the Export menu by eye. No person has used it.

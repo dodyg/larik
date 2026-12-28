@@ -112,7 +112,7 @@ public sealed class EmojiListTests
     [Arguments("(:+1", 1, "+1")]
     [Arguments(":tada::ro", 6, "ro")]
     public async Task A_colon_and_two_letters_ask_for_a_name(string text, int start, string typed) =>
-        await Assert.That(EmojiList.Asked(text, text.Length)).IsEqualTo((start, typed));
+        await Assert.That(CaretList.Asked(text, text.Length)).IsEqualTo((start, typed));
 
     [Test]
     [Arguments(":s")]
@@ -125,7 +125,7 @@ public sealed class EmojiListTests
     [Arguments(":smile:")]
     [Arguments(": smi")]
     public async Task Other_colons_do_not(string text) =>
-        await Assert.That(EmojiList.Asked(text, text.Length)).IsNull();
+        await Assert.That(CaretList.Asked(text, text.Length)).IsNull();
 
     [Test]
     public async Task Typing_opens_the_list_and_Enter_puts_the_name_in()
@@ -154,8 +154,8 @@ public sealed class EmojiListTests
         using var host = new Host(window);
         host.Type(":heart");
         var names = EmojiNames.Find("heart");
-        await Assert.That(names.Count).IsGreaterThan(EmojiList.Shown);
-        await Assert.That(host.Rows.Count).IsEqualTo(EmojiList.Shown);
+        await Assert.That(names.Count).IsGreaterThan(CaretList.Shown);
+        await Assert.That(host.Rows.Count).IsEqualTo(CaretList.Shown);
 
         host.Key(Goo.Key.Up);
         await Assert.That(host.Marked).IsEqualTo($":{names[^1].Name}:");
@@ -247,7 +247,7 @@ public sealed class EmojiListTests
         await Assert.That(host.Open).IsFalse();
         host.Key(Goo.Key.Space, KeyModifiers.Ctrl);
         await Assert.That(host.Text).IsEqualTo("Go :");
-        await Assert.That(host.Rows.Count).IsEqualTo(EmojiList.Shown);
+        await Assert.That(host.Rows.Count).IsEqualTo(CaretList.Shown);
         await Assert.That(host.Marked).IsEqualTo(":smile:");
 
         host.Type("r");
@@ -307,7 +307,7 @@ public sealed class EmojiListTests
         await Assert.That(all.Select(e => e.Name).Distinct().Count()).IsEqualTo(all.Count);
         await Assert.That(all.Count).IsGreaterThan(1900);
         host.Key(Goo.Key.PageDown);
-        await Assert.That(host.Marked).IsEqualTo($":{all[EmojiList.Shown].Name}:");
+        await Assert.That(host.Marked).IsEqualTo($":{all[CaretList.Shown].Name}:");
         host.Key(Goo.Key.PageUp);
         host.Key(Goo.Key.PageUp);
         await Assert.That(host.Marked).IsEqualTo($":{all[0].Name}:");

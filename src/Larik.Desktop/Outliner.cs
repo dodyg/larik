@@ -31,12 +31,6 @@ internal sealed class OutlinerView(Desk desk, Action changed)
     private readonly Dictionary<int, ElementHandle> lines = [];
     private (int Line, OutlinePlace Where)? over;
 
-    /// <summary>Where the caret was last, for what is put in from outside the line, such as a link.</summary>
-    private (int Line, bool Note, int Offset)? caret;
-
-    private (int Line, bool Note, int Offset, int Time)? placing;
-    private int placed;
-
     /// <summary>What is dragged: only a line of an outline lands on another.</summary>
     private sealed record Held(int Line);
 
@@ -50,6 +44,67 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
     /// <summary>The window's input, which knows what is selected in the box being written in.</summary>
     public Func<WindowInput?> Input { get; set; } = () => null;
+
+    /// <summary>The list at the caret, which a line offers as the editor does.</summary>
+    public CaretList? List { get; set; }
+
+    /// <summary>A line of the outline, or the note of one, as the list at the caret sees it.</summary>
+    private sealed record LineText(OutlinerView View, int Line, bool Note = false) : ICaretText
+    {
+        public string Text => View.Words(Line, Note);
+
+        public ElementHandle Handle => Note ? View.NoteHandle(Line) : View.Handle(Line);
+
+        public bool Holds => false;
+
+        // Typed into the box, which has the keyboard while the list is open, so that the caret follows.
+        public void Replace(int start, int length, string inserted) => View.Put(start, length, inserted);
+    }
+
+    /// <summary>Types words over others in the box being written in, as an undo step of its own.</summary>
+    private void Put(int start, int length, string inserted)
+    {
+        if (Input() is not { } input)
+        {
+            return;
+        }
+
+        Settle();
+        input.SetSelection(start, start + length);
+        input.Execute(new TextCommand(TextCommandKind.Paste, false) { Text = inserted });
+        Settle();
+    }
+
+    private string Words(int id, bool note) =>
+        note ? outline.Note(id) : outline.Items.FirstOrDefault(item => item.Id == id)?.Title ?? "";
+
+    /// <summary>After typing in a line or a note: lets the list at the caret follow.</summary>
+    private void Typed(int id, bool note, string before)
+    {
+        if (List is null)
+        {
+            return;
+        }
+
+        // What was typed ends where the old and the new text are the same again.
+        var now = Words(id, note);
+        var (start, end) = (0, 0);
+        var most = Math.Min(before.Length, now.Length);
+        while (start < most && before[start] == now[start])
+        {
+            start++;
+        }
+
+        while (end < most - start && before[^(end + 1)] == now[^(end + 1)])
+        {
+            end++;
+        }
+
+        List.Follow(new LineText(this, id, note), now, now.Length - end);
+    }
+
+    /// <summary>The list at the caret, when it is open in the note of this line.</summary>
+    private CaretList? Listing(int id) => List?.IsIn(new LineText(this, id, true)) == true ? List : null;
 
     /// <summary>The switch back to Markdown.</summary>
     public Func<Blob> Mode { get; set; } = () => new Column();
@@ -101,7 +156,6 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
             notes.Clear();
             editing = null;
-            caret = null;
             lines.Clear();
             over = null;
         }
@@ -177,14 +231,22 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
     public void Type(int id, string title)
     {
-        Load().SetTitle(id, title);
+        Load();
+        var before = Words(id, false);
+        outline.SetTitle(id, title);
         Write($"line {id}");
+        Typed(id, false, before);
     }
 
     public void Note(int id, string note)
     {
-        Load().SetNote(id, note);
+        Load();
+        var before = Words(id, true);
+        outline.SetNote(id, note);
+        // A note that is typed in stays a box, even once it has marks that would show.
+        editing = (id, true);
         Write($"note {id}");
+        Typed(id, true, before);
     }
 
     public void Add(int after)
@@ -203,69 +265,6 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         }
 
         changed();
-    }
-
-    /// <summary>
-    /// Puts this where the caret was last in a line or a note, and takes the keyboard back there. False when
-    /// nothing has been written in yet.
-    /// </summary>
-    public bool Insert(string inserted)
-    {
-        Load();
-        if (caret is not var (id, note, offset) || outline.Items.FirstOrDefault(item => item.Id == id) is not { } item)
-        {
-            return false;
-        }
-
-        Settle();
-        var text = note ? outline.Note(id) : item.Title;
-        offset = Math.Min(offset, text.Length);
-        var next = text.Insert(offset, inserted);
-        var after = offset + inserted.Length;
-        if (note)
-        {
-            outline.SetNote(id, next);
-        }
-        else
-        {
-            outline.SetTitle(id, next);
-        }
-
-        Write();
-        caret = (id, note, after);
-        placing = (id, note, after, ++placed);
-        Edit(id, note);
-        return true;
-    }
-
-    /// <summary>Run once the box holds the new text, which it does not before the window is built again.</summary>
-    private void Place()
-    {
-        if (placing is var (id, note, offset, _) && (note ? NoteHandle(id) : Handle(id)).Focus())
-        {
-            Input()?.SetSelection(offset, offset);
-        }
-
-        placing = null;
-    }
-
-    /// <summary>Reading the selection in a build has the window built again when the caret moves.</summary>
-    private void Remember()
-    {
-        if (Input()?.Selection is not { } selection)
-        {
-            return;
-        }
-
-        foreach (var item in outline.Items)
-        {
-            var note = notes.TryGetValue(item.Id, out var box) && box.IsFocused;
-            if (note || (handles.TryGetValue(item.Id, out var handle) && handle.IsFocused))
-            {
-                caret = (item.Id, note, selection.Active.Offset);
-                return;
-            }
-        }
     }
 
     private ElementHandle Handle(int id) =>
@@ -401,6 +400,11 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         }
 
         Load();
+        if (List is { } list && list.IsIn(new LineText(this, id)) && list.Key(key))
+        {
+            return true;
+        }
+
         if (Shortcut(key) is { } format)
         {
             return outline.Items.FirstOrDefault(item => item.Id == id) is { } own && Format(own.Title, format);
@@ -496,6 +500,11 @@ internal sealed class OutlinerView(Desk desk, Action changed)
 
     private void Left(int id, bool note)
     {
+        if (!note && List?.IsIn(new LineText(this, id)) == true)
+        {
+            List.Close();
+        }
+
         if (editing == (id, note))
         {
             editing = null;
@@ -544,7 +553,6 @@ internal sealed class OutlinerView(Desk desk, Action changed)
     public Blob View()
     {
         Load();
-        Remember();
         var title = Workspace.Nodes.FirstOrDefault(n => n.NodeId == loaded)?.Title ?? "";
         var rows = new List<Blob>
         {
@@ -565,11 +573,6 @@ internal sealed class OutlinerView(Desk desk, Action changed)
         foreach (var item in Visible())
         {
             rows.Add(Line(item));
-        }
-
-        if (placing is { } due)
-        {
-            rows.Add(Cell.Mount<(Blob, Action), Arrival>((new Column(), Place), $"placed {due.Time}"));
         }
 
         var page = Kit.Scroll(rows);
@@ -674,14 +677,31 @@ internal sealed class OutlinerView(Desk desk, Action changed)
                 var box = Kit.Area(new TextArea(note, text => Note(id, text), "Note")
                 {
                     AccessibilityName = $"Note of {name}", MinimumRows = 1, MaximumRows = 12,
-                    Handle = NoteHandle(id), OnCancel = () => Focus(id),
+                    Handle = NoteHandle(id),
+                    // Otherwise Tab leaves the box before the list hears of it.
+                    AcceptsTab = Listing(id) is not null,
+                    OnCancel = () =>
+                    {
+                        if (Listing(id) is { } list)
+                        {
+                            list.Dismiss();
+                        }
+                        else
+                        {
+                            Focus(id);
+                        }
+                    },
                     EditorStyle = new Style { FontFamily = family, FontSize = size, FontWeight = profile.Weight, LineHeight = profile.LineHeight },
-                });
+                }, command => Listing(id)?.Command(command) == true);
                 parts.Add(new Column(Cell.Mount<(Blob, Action), Arrival>((box, () => FocusNote(id)), $"note {id}"))
                 {
                     PaddingStart = 26,
                     // Keys the box does not take for itself reach here.
                     OnKeyDown = key => Shortcut(key) is { } format && Format(outline.Note(id), format),
+                    OnBlur = _ =>
+                    {
+                        Listing(id)?.Close();
+                    },
                 });
             }
         }

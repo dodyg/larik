@@ -59,24 +59,28 @@ internal sealed class PreviewView(Desk desk)
         (path, replace) => desk.Workspace.ExportMarkdownAsync(path, desk.LeftOut, replace, desk.Retitled, frozen), asked: true);
 
     /// <summary>Asks first when diagrams would be written as code, because their module is off.</summary>
-    public Task ExportWordAsync()
+    public Task ExportWordAsync() => ExportWordAsync(fromPreview: true);
+
+    /// <summary>From the preview, what it holds. From elsewhere, the manuscript as it is now.</summary>
+    public Task ExportWordAsync(bool fromPreview)
     {
-        if (desk.Workspace.UndrawnDiagram(Frozen ?? desk.Workspace.Publication(desk.LeftOut, desk.Retitled)) is not { } undrawn)
+        var frozen = fromPreview ? Frozen : null;
+        if (desk.Workspace.UndrawnDiagram(frozen ?? desk.Workspace.Publication(desk.LeftOut, desk.Retitled)) is not { } undrawn)
         {
-            return WriteWordAsync(diagramsAsCode: false);
+            return WriteWordAsync(diagramsAsCode: false, frozen);
         }
 
         desk.Ask(new(
             "Export diagrams as code?",
             undrawn + (desk.Workspace.SafeMode ? " Modules stay off in safe mode." : " Turn the module on under Modules to have diagrams drawn."),
-            () => WriteWordAsync(diagramsAsCode: true),
+            () => WriteWordAsync(diagramsAsCode: true, frozen),
             Confirm: "Export as code"));
         return Task.CompletedTask;
     }
 
-    private Task WriteWordAsync(bool diagramsAsCode) => Exporting.ToFileAsync(
+    private Task WriteWordAsync(bool diagramsAsCode, PublicationRequest? frozen) => Exporting.ToFileAsync(
         desk, "Export as Word", desk.Workspace.Name + ".docx", ".docx",
-        (path, replace) => desk.Workspace.ExportWordAsync(path, desk.LeftOut, replace, desk.Retitled, Frozen, diagramsAsCode), asked: true);
+        (path, replace) => desk.Workspace.ExportWordAsync(path, desk.LeftOut, replace, desk.Retitled, frozen, diagramsAsCode), asked: true);
 
     public IEnumerable<Blob> Items()
     {

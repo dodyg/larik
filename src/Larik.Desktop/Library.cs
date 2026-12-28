@@ -26,6 +26,36 @@ internal sealed partial class Workspace
         project, session, new AssetIdentity(services.ActorId, preferences.ReplicaId, Guid.NewGuid, services.Time),
         Guid.NewGuid(), bytes, fileName, around: session.BetweenSaves);
 
+    public byte[]? Original(AssetRecord asset) => project.ReadOriginal(asset.Digest);
+
+    /// <summary>
+    /// Adds the part of an image as an image of its own, which keeps who made the original and under what
+    /// license.
+    /// </summary>
+    public async Task<ImportResult> CropImageAsync(AssetRecord source, CropArea area)
+    {
+        if (Original(source) is not { } bytes || await Task.Run(() => Cropping.Cut(bytes, source.Format, area)) is not { } part)
+        {
+            return new(null, false, "The image could not be cropped.");
+        }
+
+        var taken = Assets.Select(a => a.Title).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        var title = $"{source.Title} (cropped)";
+        for (var n = 2; taken.Contains(title); n++)
+        {
+            title = $"{source.Title} (cropped {n})";
+        }
+
+        return await Importer.ImportAsync(
+            project, session, new AssetIdentity(services.ActorId, preferences.ReplicaId, Guid.NewGuid, services.Time),
+            Guid.NewGuid(), part, $"{title}.{source.Format}", source.FolderId, session.BetweenSaves,
+            cut => cut with
+            {
+                Description = source.Description, Author = source.Author, Source = source.Source, License = source.License,
+                Tags = [Cropping.Tag(source.AssetId, area)],
+            });
+    }
+
     public string? Thumbnail(AssetRecord asset, int longest = 256) => Importer.Preview(project, asset, Path.Combine(CacheDirectory, "previews"), longest);
 
     /// <summary>Deletes an image that nothing can need. The answer says why not.</summary>
@@ -44,17 +74,6 @@ internal sealed partial class Workspace
             return Rejection.None;
         });
         return problem;
-    }
-
-    public bool InsertLink(Guid documentId, int offset, Guid target, string label)
-    {
-        if (offset < 0 || offset > Current(documentId).Length)
-        {
-            return false;
-        }
-
-        Splice(documentId, offset, 0, Links.Markdown(target, label));
-        return true;
     }
 }
 
@@ -106,14 +125,6 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
     public string With { get; set; } = "";
 
-    public string LinkText { get; set; } = "";
-
-    /// <summary>
-    /// Set by the window: puts text at the caret of the outline. Null when the document is edited as
-    /// Markdown, false when the outline has no caret yet.
-    /// </summary>
-    public Func<string, bool?>? OutlineInsert { get; set; }
-
     /// <summary>Whether words are looked for in the open document rather than across the project.</summary>
     public bool InDocument { get; set; } = true;
 
@@ -149,6 +160,32 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         }
 
         desk.Report(Rejection.None, string.Join(" ", said));
+    }
+
+    /// <summary>Adds an image from a file and places it at the cursor, described by its title.</summary>
+    public async Task PlaceFromFileAsync()
+    {
+        if (await desk.Picker.OpenFileAsync("Place an image", "Images", "png;jpg;jpeg;webp;svg") is not { } path)
+        {
+            return;
+        }
+
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length > Importer.MaximumBytes)
+        {
+            desk.Say($"{file.Name}: missing or larger than 20 MB.");
+            return;
+        }
+
+        var result = await Workspace.AddImageAsync(await File.ReadAllBytesAsync(path), file.Name);
+        if (result.Asset is not { } asset)
+        {
+            desk.Say($"{file.Name}: {result.Problem}");
+            return;
+        }
+
+        (Alt, Caption) = ("", "");
+        Insert(asset);
     }
 
     private async Task<string> AddAsync(byte[] bytes, string name)
@@ -357,7 +394,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         desk.Say("");
     }
 
-    private Blob DescriptionForm(string confirm, Action done) => Kit.Card(
+    public Blob DescriptionForm(string confirm, Action done) => Kit.Card(
         Kit.Field(Alt, text => Alt = text, "Description, for who cannot see it"),
         Kit.Field(Caption, text => Caption = text, "Caption"),
         Kit.Line(
@@ -447,31 +484,6 @@ internal sealed class LibraryView(Desk desk) : IDisposable
 
         var count = Workspace.ReplaceText(document, Find, With, occurrence: occurrence);
         desk.Report(Rejection.None, count == 0 ? "Nothing matches." : $"Replaced {count} in this document.");
-    }
-
-    public IReadOnlyList<LinkTarget> Targets() =>
-        LinkText.Trim().Length == 0 ? [] : Workspace.CompleteLink(LinkText.Trim());
-
-    public void Link(LinkTarget target)
-    {
-        if (desk.Document is not { } document)
-        {
-            desk.Say("Open a document first.");
-            return;
-        }
-
-        if (OutlineInsert?.Invoke(Links.Markdown(target.NodeId, target.Title)) is not { } placed)
-        {
-            Workspace.InsertLink(document, desk.Pane!.Controller.Selection.Active.Offset, target.NodeId, target.Title);
-        }
-        else if (!placed)
-        {
-            desk.Say("Click in a line where the link should go.");
-            return;
-        }
-
-        LinkText = "";
-        desk.Report(Rejection.None, $"Linked to {target.Path}.");
     }
 
     public IReadOnlyList<InternalLink> Backlinks =>
@@ -872,8 +884,8 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         };
     }
 
-    private Blob Thumbnail(AssetRecord asset) => Small(asset) is { } image
-        ? new Image(image, ContentFit.Contain) { Width = 56, Height = 56, FlexShrink = 0 }
+    public Blob Thumbnail(AssetRecord asset, double width, double height) => Small(asset) is { } image
+        ? new Image(image, ContentFit.Contain) { Width = width, Height = height, FlexShrink = 0 }
         : Kit.Muted("(missing)");
 
     private ImageSource? Small(AssetRecord asset) => Cached(asset, 256);
@@ -889,8 +901,23 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         return image;
     }
 
-    private async Task PasteAsync(Window window) => await TakeAsync(await window.Clipboard.ReadAsync(
+    public async Task PasteAsync(Window window) => await TakeAsync(await window.Clipboard.ReadAsync(
         [.. ImageTypes, "text/uri-list"], default));
+
+    /// <summary>Set by the window: opens the page that shows every image.</summary>
+    public Action ShowImages { get; set; } = () => { };
+
+    /// <summary>Takes image files that are dropped.</summary>
+    public DropTarget Drop() => new(
+        drag => drag.Data.Value is TransferData ? DragEffect.Copy : DragEffect.None,
+        drag =>
+        {
+            if (drag.Kind == DragEventKind.Drop && drag.Data.Value is TransferData data)
+            {
+                _ = Kit.Run(desk, () => TakeAsync(data));
+            }
+        })
+    { AcceptFiles = true };
 
     public Blob View(Window? window)
     {
@@ -906,16 +933,7 @@ internal sealed class LibraryView(Desk desk) : IDisposable
             folds.Show("Sources", Count(Workspace.Sources.Count), false, References.Items),
             folds.Show("Links", null, false, () =>
             [
-                Kit.Field(
-                    LinkText,
-                    text =>
-                    {
-                        LinkText = text;
-                        desk.Say(desk.Message);
-                    },
-                    "Link to", "Title of a document"),
-                Kit.List(Targets().Take(20).Select(target => Kit.Pick(target.Path, null, () => Link(target)))),
-                Kit.Muted(backlinks.Value.Count == 0 ? "Nothing links to this document." : "Linked from"),
+                Kit.Muted(backlinks.Value.Count == 0 ? "Nothing links to this document. Type [[ in your text to link to another." : "Linked from"),
                 Kit.List(backlinks.Value.Select(link => Kit.Pick(titles.GetValueOrDefault(link.SourceId, "?"), null, () => Follow(link)))),
             ]),
             Heading("In and out"),
@@ -928,56 +946,28 @@ internal sealed class LibraryView(Desk desk) : IDisposable
         ];
 
         var column = Kit.Scroll(sections);
-        column.DropTarget = new DropTarget(
-            drag => drag.Data.Value is TransferData ? DragEffect.Copy : DragEffect.None,
-            drag =>
-            {
-                if (drag.Kind == DragEventKind.Drop && drag.Data.Value is TransferData data)
-                {
-                    _ = Kit.Run(desk, () => TakeAsync(data));
-                }
-            })
-        { AcceptFiles = true };
+        column.DropTarget = Drop();
         return column;
     }
 
     private IEnumerable<Blob> Images(Window? window)
     {
         yield return Kit.Line(
+            Kit.Press(desk, "All images", ShowImages),
             Kit.Press(desk, "Add from file\u2026", PickAsync),
-            Kit.Press(desk, "Paste", () => window is null ? Task.CompletedTask : PasteAsync(window)),
-            Kit.Muted("or drop files here"));
-        foreach (var (asset, uses) in Usages())
-        {
-            yield return new Row(
-                Thumbnail(asset),
-                new Column(
-                    Kit.Label(asset.Title),
-                    Kit.Muted(uses.Count == 0 ? "Not used" : "Used in " + string.Join(", ", uses)))
-                {
-                    Gap = 2, FlexGrow = 1, FlexBasis = 0, MinWidth = 0,
-                },
-                Kit.Press("Place", () => Describe(asset.AssetId)),
-                Kit.Picture(Icon.Trash, $"Remove {asset.Title}", () => RequestRemove(asset)))
-            {
-                Gap = 8, AlignItems = AlignItems.Center, FlexShrink = 0,
-            };
-            if (Describing == (asset.AssetId, null))
-            {
-                yield return DescriptionForm("Place at the cursor", () => Insert(asset));
-            }
-        }
-
-        if (Placed.Count == 0)
-        {
-            yield break;
-        }
-
-        yield return Kit.Muted("In this document");
-        foreach (var (occurrence, placement) in Placed)
+            Kit.Press(desk, "Paste", () => window is null ? Task.CompletedTask : PasteAsync(window)));
+        var placed = Placed;
+        yield return Kit.Muted(placed.Count == 0 ? "This document has no image. Type ![ in your text to place one." : "In this document");
+        var assets = Workspace.Assets.ToDictionary(a => a.AssetId);
+        foreach (var (occurrence, placement) in placed)
         {
             var id = placement.AssetId!.Value;
-            yield return Kit.Pick(placement.Alt, placement.Caption, () => Describe(id, occurrence), "Edit");
+            var row = Kit.Pick(placement.Alt, placement.Caption, () => Describe(id, occurrence), "Edit");
+            (row.FlexGrow, row.FlexBasis, row.MinWidth) = (1, 0, 0);
+            yield return new Row(assets.TryGetValue(id, out var asset) ? Thumbnail(asset, 44, 32) : Kit.Muted("(missing)"), row)
+            {
+                Gap = 6, AlignItems = AlignItems.Center, FlexShrink = 0,
+            };
             if (Describing == (id, occurrence))
             {
                 yield return DescriptionForm("Save", () => EditPlacement(occurrence));
