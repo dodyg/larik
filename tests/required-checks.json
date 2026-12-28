@@ -362,6 +362,7 @@
     "Larik.Tests.U05.CroppingTests.Only_the_chosen_part_is_in_the_new_bytes",
     "Larik.Tests.U05.CroppingTests.A_turned_photograph_is_cut_as_it_is_seen_and_loses_what_the_camera_wrote",
     "Larik.Tests.U05.CroppingTests.The_tag_of_a_copy_names_its_original_and_part",
+    "Larik.Tests.U05.ImagesPageTests.A_chosen_part_is_adjusted_by_its_sides_and_corners",
     "Larik.Tests.U05.ImagesPageTests.Every_image_is_shown_and_search_and_use_narrow_the_page",
     "Larik.Tests.U05.ImagesPageTests.Placing_from_the_page_goes_back_to_the_text",
     "Larik.Tests.U05.ImagesPageTests.An_image_is_placed_by_typing_in_the_text_or_with_the_button_above_it",

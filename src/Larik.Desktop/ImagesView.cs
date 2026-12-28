@@ -68,30 +68,36 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
         var list = Kit.Scroll(rows);
         (list.FlexGrow, list.FlexBasis, list.MinWidth, list.Padding, list.Gap) = (1, 0, 0, new Edges(14, 14), 10);
 
+        var search = new Column(Kit.Search(query, value => Narrow(value, which), () => { }, _ => false, Field, "Title, file name or tag", "Find an image"))
+        {
+            FlexGrow = 1, FlexBasis = 0, MinWidth = Look.Size(200),
+        };
         var head = new Column(
             Kit.Line(
                 Kit.Strong("Images", 20),
                 Kit.Muted(found.Count == usages.Count ? $"{usages.Count}" : $"{found.Count} of {usages.Count}"),
                 new Column { FlexGrow = 1 },
-                Kit.Press(desk, "Add from file\u2026", library.PickAsync),
-                Kit.Press(desk, "Paste", () => window is null ? Task.CompletedTask : library.PasteAsync(window)),
-                Kit.Press(desk, "Back to the text", Back, ButtonVariant.Ghost)),
-            Kit.Search(query, value => Narrow(value, which), () => { }, _ => false, Field, "Title, file name or tag", "Find an image"),
-            new ToggleGroup(
-                [
-                    new ToggleOption("all", "All", null!, false), new ToggleOption("here", "In this document", null!, false),
-                    new ToggleOption("unused", "Not used", null!, false),
-                ], which,
-                kind => Narrow(query, kind))
-            {
-                Density = Density.Compact, AccessibilityName = "Which images",
-            })
+                Kit.Picture(Icon.Plus, "Add from file\u2026", () => _ = Kit.Run(desk, library.PickAsync)),
+                Kit.Picture(Icon.Clipboard, "Paste an image", () => _ = Kit.Run(desk, () => window is null ? Task.CompletedTask : library.PasteAsync(window))),
+                Kit.Picture(Icon.Close, "Back to the text", Back)),
+            Kit.Line(
+                search,
+                new ToggleGroup(
+                    [
+                        new ToggleOption("all", "All", null!, false), new ToggleOption("here", "In this document", null!, false),
+                        new ToggleOption("unused", "Not used", null!, false),
+                    ], which,
+                    kind => Narrow(query, kind))
+                {
+                    Density = Density.Compact, AccessibilityName = "Which images",
+                }))
         {
-            Gap = 8, Padding = new Edges(14, 14), FlexShrink = 0,
+            Gap = 8, Padding = new Edges(14, 14, 6, 14), FlexShrink = 0,
         };
 
         var aside = Kit.Scroll(Detail(usages));
-        (aside.Width, aside.FlexShrink, aside.Padding, aside.Gap) = (Look.Size(380), 0, new Edges(14, 14), 6);
+        (aside.Width, aside.FlexShrink, aside.Padding, aside.Gap) = (Look.Size(380), 0, new Edges(14, 16), 10);
+        (aside.BorderWidth, aside.BorderColor) = (new Edges(0, 0, 0, 1), Look.Border);
 
         return new Column(head, new Row(list, aside) { FlexGrow = 1, FlexBasis = 0, MinHeight = 0 })
         {
@@ -100,41 +106,76 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
         };
     }
 
-    private Blob Card(AssetRecord asset, int uses) => new Button(
+    /// <summary>A title cut in the middle, so that what tells a copy from its original stays.</summary>
+    private static string Short(string title, int most)
+    {
+        if (title.Length <= most)
+        {
+            return title;
+        }
+
+        var tail = (most - 1) * 3 / 5;
+        return $"{title[..(most - 1 - tail)]}\u2026{title[^tail..]}";
+    }
+
+    private static string Used(int documents) => documents == 0 ? "Not used" : documents == 1 ? "1 document" : $"{documents} documents";
+
+    private Blob Card(AssetRecord asset, int uses) => new Tooltip(asset.Title, new Button(
         () =>
         {
             chosen = asset.AssetId;
-            library.Describe(asset.AssetId);
+            changed();
         },
         new Column(
-            new Row(library.Thumbnail(asset, 160, 110)) { Height = 110, JustifyContent = JustifyContent.Center, AlignItems = AlignItems.Center },
-            new Column(Kit.Label(asset.Title)) { Height = Look.Size(20), Overflow = Overflow.Hidden },
-            Kit.Muted(uses == 0 ? "Not used" : uses == 1 ? "1 document" : $"{uses} documents"))
+            new Row(library.Thumbnail(asset, 160, 110))
+            {
+                Height = 118, JustifyContent = JustifyContent.Center, AlignItems = AlignItems.Center,
+                BorderRadius = 4, BackgroundColor = Look.Canvas,
+            },
+            new Column(Kit.Label(Short(asset.Title, 20))) { Height = Look.Size(20), Overflow = Overflow.Hidden },
+            Kit.Muted(Used(uses)))
         {
-            Gap = 4, Width = 160,
+            Gap = 4, Width = 168,
         })
     {
         Padding = 8,
         BorderWidth = 1,
         BorderRadius = 8,
-        BorderColor = asset.AssetId == chosen ? Look.Body : Look.Border,
+        BorderColor = asset.AssetId == chosen ? Look.Accent : Look.Border,
         BackgroundColor = asset.AssetId == chosen ? Look.Border : Color.Transparent,
         HoverStyle = new Style { BackgroundColor = Look.Border },
         FlexShrink = 0,
         AccessibilityName = $"Image {asset.Title}",
-    };
+    });
 
     private List<Blob> Detail(IReadOnlyList<(AssetRecord Asset, IReadOnlyList<string> Uses)> usages)
     {
         if (usages.FirstOrDefault(u => u.Asset.AssetId == chosen) is not { Asset: { } asset } usage)
         {
-            return [Kit.Muted("Choose an image to place or remove it.")];
+            return [Kit.Muted("Choose an image to place, crop or remove it.")];
         }
 
-        var rows = new List<Blob> { Kit.Strong(asset.Title) };
-        rows.Add(library.Illustration(asset.AssetId, Look.Size(350)) ?? Kit.Muted("(missing)"));
-        rows.Add(Kit.Muted(asset.Width > 0 ? $"{asset.FileName}, {asset.Width} \u00d7 {asset.Height}" : asset.FileName));
-        if (library.Describing == (asset.AssetId, null))
+        var placing = library.Describing == (asset.AssetId, null);
+        var size = asset.Width > 0 ? $"{asset.Width} \u00d7 {asset.Height} \u00b7 " : "";
+        var rows = new List<Blob>
+        {
+            new Tooltip(asset.FileName, Kit.Strong(Short(asset.Title, 40), 15)),
+            Kit.Muted($"{size}{asset.Format.ToUpperInvariant()} \u00b7 {Math.Max(1, asset.Length / 1024)} KB"),
+            new Row(library.Illustration(asset.AssetId, Look.Size(330)) ?? Kit.Muted("(missing)"))
+            {
+                JustifyContent = JustifyContent.Center, Padding = 8, FlexShrink = 0,
+                BorderRadius = 8, BackgroundColor = Look.Canvas,
+            },
+            new Row(
+                placing ? new Column() : Kit.Press("Place", () => library.Describe(asset.AssetId), ButtonVariant.Primary),
+                Cropping.Takes(asset.Format) ? Kit.Picture(Icon.Crop, "Crop", () => Kit.Run(desk, () => Crop(asset))) : new Column(),
+                new Column { FlexGrow = 1 },
+                Kit.Picture(Icon.Trash, $"Remove {asset.Title}", () => library.RequestRemove(asset)))
+            {
+                Gap = 6, AlignItems = AlignItems.Center, FlexShrink = 0,
+            },
+        };
+        if (placing)
         {
             rows.Add(library.DescriptionForm("Place at the cursor", () =>
             {
@@ -142,17 +183,7 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
                 Back();
             }));
         }
-        else
-        {
-            rows.Add(Kit.Line(Kit.Press("Place", () => library.Describe(asset.AssetId), ButtonVariant.Primary)));
-        }
 
-        if (Cropping.Takes(asset.Format))
-        {
-            rows.Add(Kit.Line(Kit.Press(desk, "Crop", () => Crop(asset))));
-        }
-
-        rows.Add(Kit.Line(Kit.Press(desk, "Remove", () => library.RequestRemove(asset), ButtonVariant.Ghost)));
         rows.Add(Kit.Muted(usage.Uses.Count == 0 ? "Not used" : "Used in " + string.Join(", ", usage.Uses)));
         return rows;
     }
@@ -167,8 +198,19 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
 
     private string shape = "free";
 
-    /// <summary>Where a drag began, in pixels of the image, and the part as it was then when it is moved.</summary>
-    private (double X, double Y, CropArea? Moving)? drag;
+    /// <summary>What a drag does to the part.</summary>
+    /// <param name="X">The corner that stays when one is drawn, or where the part was taken when it is moved.</param>
+    /// <param name="Was">The part as it was, when it is moved or one of its sides is dragged.</param>
+    /// <param name="Across">The side dragged: -1 the left, 1 the right.</param>
+    /// <param name="Down">The side dragged: -1 the top, 1 the bottom.</param>
+    /// <param name="OffX">From the pointer to the corner it holds, so that the corner does not jump to it.</param>
+    private sealed record Dragging(
+        double X, double Y, CropArea? Was = null, int Across = 0, int Down = 0, double OffX = 0, double OffY = 0);
+
+    private Dragging? drag;
+
+    /// <summary>How near, on the screen, a press has to be to a side or a corner to take hold of it.</summary>
+    private const double Reach = 10;
 
     /// <summary>Opens an image to take a part of it. A cropped copy opens what it was cut from, so that it is not saved twice.</summary>
     private void Crop(AssetRecord asset)
@@ -239,6 +281,38 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
         changed();
     }
 
+    /// <summary>
+    /// A corner or a side of the part is taken to adjust it, the inside to move it, and elsewhere a new
+    /// part is drawn.
+    /// </summary>
+    private Dragging Take(Cropped image, double x, double y, double reach)
+    {
+        var now = Area(image);
+        // A small part keeps an inside to move it by.
+        var (nearX, nearY) = (Math.Min(reach, now.Width / 4.0), Math.Min(reach, now.Height / 4.0));
+        var on = x >= now.X - reach && x <= now.X + now.Width + reach && y >= now.Y - reach && y <= now.Y + now.Height + reach;
+        var across = !on ? 0 : x <= now.X + nearX ? -1 : x >= now.X + now.Width - nearX ? 1 : 0;
+        var down = !on ? 0 : y <= now.Y + nearY ? -1 : y >= now.Y + now.Height - nearY ? 1 : 0;
+        if (across != 0 && down != 0)
+        {
+            var (cornerX, cornerY) = (across < 0 ? now.X : now.X + now.Width, down < 0 ? now.Y : now.Y + now.Height);
+            return new(
+                across < 0 ? now.X + now.Width : now.X, down < 0 ? now.Y + now.Height : now.Y,
+                OffX: cornerX - x, OffY: cornerY - y);
+        }
+
+        if (across != 0 || down != 0)
+        {
+            var offX = across == 0 ? 0 : (across < 0 ? now.X : now.X + now.Width) - x;
+            var offY = down == 0 ? 0 : (down < 0 ? now.Y : now.Y + now.Height) - y;
+            return new(x, y, now, across, down, offX, offY);
+        }
+
+        var inside = (now.Width < image.Width || now.Height < image.Height)
+            && x >= now.X && x <= now.X + now.Width && y >= now.Y && y <= now.Y + now.Height;
+        return new(x, y, inside ? now : null);
+    }
+
     private void Drag(Cropped image, double x, double y)
     {
         if (drag is not { } from)
@@ -246,10 +320,10 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
             return;
         }
 
-        (x, y) = (Math.Clamp(x, 0, image.Width), Math.Clamp(y, 0, image.Height));
-        if (from.Moving is { } was)
+        (x, y) = (Math.Clamp(x + from.OffX, 0, image.Width), Math.Clamp(y + from.OffY, 0, image.Height));
+        if (from.Was is { } was)
         {
-            Set(was with
+            Set(from.Across != 0 || from.Down != 0 ? Side(image, was, from, x, y) : was with
             {
                 X = (int)Math.Round(Math.Clamp(was.X + x - from.X, 0, image.Width - was.Width)),
                 Y = (int)Math.Round(Math.Clamp(was.Y + y - from.Y, 0, image.Height - was.Height)),
@@ -275,6 +349,38 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
         }
 
         changed();
+    }
+
+    /// <summary>
+    /// The part with one side moved. With a chosen shape the other measure follows, about the middle of
+    /// the part.
+    /// </summary>
+    private CropArea Side(Cropped image, CropArea was, Dragging from, double x, double y)
+    {
+        var sideways = from.Across != 0;
+        // Along the dragged measure, and across it.
+        var (start, length, other, otherLength) = sideways ? (was.X, was.Width, was.Y, was.Height) : (was.Y, was.Height, was.X, was.Width);
+        var (room, otherRoom) = sideways ? (image.Width, image.Height) : (image.Height, image.Width);
+        var first = (sideways ? from.Across : from.Down) < 0;
+        var fixedAt = first ? start + length : start;
+        var size = Math.Max(1, (int)Math.Round(first ? fixedAt - (sideways ? x : y) : (sideways ? x : y) - fixedAt));
+        size = Math.Min(size, first ? fixedAt : room - fixedAt);
+        if (Ratio(image) is { } ratio)
+        {
+            var follows = sideways ? 1 / ratio : ratio;
+            var wanted = size * follows;
+            if (wanted > otherRoom)
+            {
+                (size, wanted) = (Math.Max(1, (int)Math.Round(otherRoom / follows)), otherRoom);
+            }
+
+            var across = Math.Clamp((int)Math.Round(wanted), 1, otherRoom);
+            other = Math.Clamp((int)Math.Round(other + ((otherLength - across) / 2.0)), 0, otherRoom - across);
+            otherLength = across;
+        }
+
+        var at = first ? fixedAt - size : fixedAt;
+        return sideways ? new(at, other, size, otherLength) : new(other, at, otherLength, size);
     }
 
     private async Task SaveCropAsync(Cropped image)
@@ -313,7 +419,35 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
             Position = PositionType.Absolute, Left = x, Top = y, Width = w, Height = h, BackgroundColor = Color.Rgba(0, 0, 0, 140),
         };
 
-        var canvas = new Column(
+        var whole = area.Width == image.Width && area.Height == image.Height;
+
+        // Shows where the part can be taken hold of, and with which pointer. The canvas hears the press.
+        Blob Hold(double x, double y, double w, double h, Cursor cursor, bool knob) => new Column(
+            knob ? new Column { Width = 10, Height = 10, FlexShrink = 0, BackgroundColor = Color.Rgba(255, 255, 255, 230) } : new Column())
+        {
+            Position = PositionType.Absolute, Left = x, Top = y, Width = w, Height = h, Cursor = cursor,
+            AlignItems = AlignItems.Center, JustifyContent = JustifyContent.Center,
+        };
+
+        const double Grip = Reach * 2;
+        var (middle, centre) = ((left + right) / 2, (top + bottom) / 2);
+        Blob[] holds =
+        [
+            Hold(left, top - Reach, right - left, Grip, Cursor.ResizeVertical, false),
+            Hold(left, bottom - Reach, right - left, Grip, Cursor.ResizeVertical, false),
+            Hold(left - Reach, top, Grip, bottom - top, Cursor.ResizeHorizontal, false),
+            Hold(right - Reach, top, Grip, bottom - top, Cursor.ResizeHorizontal, false),
+            Hold(middle - Reach, top - Reach, Grip, Grip, Cursor.ResizeVertical, true),
+            Hold(middle - Reach, bottom - Reach, Grip, Grip, Cursor.ResizeVertical, true),
+            Hold(left - Reach, centre - Reach, Grip, Grip, Cursor.ResizeHorizontal, true),
+            Hold(right - Reach, centre - Reach, Grip, Grip, Cursor.ResizeHorizontal, true),
+            Hold(left - Reach, top - Reach, Grip, Grip, Cursor.ResizeNorthwestSoutheast, true),
+            Hold(right - Reach, bottom - Reach, Grip, Grip, Cursor.ResizeNorthwestSoutheast, true),
+            Hold(right - Reach, top - Reach, Grip, Grip, Cursor.ResizeNortheastSouthwest, true),
+            Hold(left - Reach, bottom - Reach, Grip, Grip, Cursor.ResizeNortheastSouthwest, true),
+        ];
+
+        var canvas = new Column([
             new Image(image.Picture, ContentFit.Contain) { Width = width, Height = height, FlexShrink = 0 },
             Shade(0, 0, width, top),
             Shade(0, bottom, width, height - bottom),
@@ -323,8 +457,11 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
             {
                 Position = PositionType.Absolute, Left = left, Top = top, Width = right - left, Height = bottom - top,
                 BorderWidth = 2, BorderColor = Color.Rgba(255, 255, 255, 230),
-            })
+                Cursor = whole ? Cursor.Crosshair : Cursor.Move,
+            },
+            .. holds])
         {
+            Cursor = Cursor.Crosshair,
             Width = width,
             Height = height,
             FlexShrink = 0,
@@ -335,12 +472,7 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
                     return;
                 }
 
-                var (x, y) = (press.Position.X / scale, press.Position.Y / scale);
-                var now = Area(image);
-                // Inside a chosen part it is moved; elsewhere a new one is drawn.
-                var inside = (now.Width < image.Width || now.Height < image.Height)
-                    && x >= now.X && x <= now.X + now.Width && y >= now.Y && y <= now.Y + now.Height;
-                drag = (x, y, inside ? now : null);
+                drag = Take(image, press.Position.X / scale, press.Position.Y / scale, Reach / scale);
                 press.Capture();
                 press.PreventDefault();
             },
@@ -353,7 +485,7 @@ internal sealed class ImagesView(Desk desk, LibraryView library, Action changed)
             OnPointerCancel = _ => drag = null,
             Accessibility = new Accessibility
             {
-                Role = AccessibilityRole.Image, Name = "Part to keep. Drag to choose it, or type its size below.",
+                Role = AccessibilityRole.Image, Name = "Part to keep. Drag to choose it, drag its sides and corners to adjust it, or type its size below.",
             },
         };
 

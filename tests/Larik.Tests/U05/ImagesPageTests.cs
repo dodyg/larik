@@ -202,6 +202,43 @@ public sealed class ImagesPageTests
     }
 
     [Test]
+    public async Task A_chosen_part_is_adjusted_by_its_sides_and_corners()
+    {
+        using var window = new Window();
+        await window.Workspace.AddImageAsync(Png(SKColors.Teal, 400, 200), "wall.png");
+        using var host = new Host(window);
+        host.Open();
+        host.Press("Image wall");
+        host.Press("Crop");
+        host.Drag("Part to keep", (100, 50), (300, 150));
+
+        async Task<int[]> Saved(string title)
+        {
+            var saved = Pump.Run(() => host.Press("Save as a new image"), () =>
+            {
+                host.Frame();
+                return window.Workspace.Assets.Any(a => a.Title == title) && !host.Shows("Save as a new image");
+            });
+            await Assert.That(saved).IsTrue();
+            var area = Larik.Assets.Cropping.Origin(window.Workspace.Assets.Single(a => a.Title == title).Tags)!.Value.Area;
+            return [area.X, area.Y, area.Width, area.Height];
+        }
+
+        // The right side, taken a little off it; then the upper left corner; then the inside.
+        host.Drag("Part to keep", (297, 100), (347, 120));
+        host.Drag("Part to keep", (100, 50), (80, 30));
+        host.Drag("Part to keep", (200, 100), (210, 110));
+        await Assert.That(await Saved("wall (cropped)")).IsEquivalentTo(new[] { 90, 40, 270, 120 });
+
+        // With a shape chosen it is kept.
+        host.Press("Image wall");
+        host.Press("Crop");
+        host.Press("Square");
+        host.Drag("Part to keep", (300, 100), (250, 100));
+        await Assert.That(await Saved("wall (cropped 2)")).IsEquivalentTo(new[] { 100, 25, 150, 150 });
+    }
+
+    [Test]
     public async Task Placing_from_the_page_goes_back_to_the_text()
     {
         using var window = await OpenAsync();
@@ -209,6 +246,8 @@ public sealed class ImagesPageTests
         host.Open();
 
         host.Press("Image tide");
+        await Assert.That(host.Shows("Place at the cursor")).IsFalse();
+        host.Press("Place");
         host.Press("Place at the cursor");
 
         await Assert.That(window.Desk.Pane!.Buffer.Text).Contains("![tide](");

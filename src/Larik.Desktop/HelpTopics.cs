@@ -270,7 +270,7 @@ internal static class HelpTopics
 
             Open **Library**, Images. The panel lists the images of the open document; choose one to change its description or caption. **All images** opens a page that shows every image as a picture. Search it by title, file name or tag, or show only those in this document or those not used. Choose one and press **Place** to describe it and add a caption before it is put at the cursor.
 
-            To use part of a picture, choose it on that page and press **Crop**. Drag over the part to keep, pick a shape, or type its size, then press **Save as a new image**. The copy holds only that part, and the original stays. Cropping a copy again starts from the original. Drawings in SVG cannot be cropped.
+            To use part of a picture, choose it on that page and press the crop button. Drag over the part to keep, pick a shape, or type its size. Drag a side or a corner of the part to adjust it, or its inside to move it, then press **Save as a new image**. The copy holds only that part, and the original stays. Cropping a copy again starts from the original. Drawings in SVG cannot be cropped.
 
             Add images from a file, paste them, or drop them on the panel or the page. PNG, JPEG, WebP and SVG files up to 20 MB are taken.
 
