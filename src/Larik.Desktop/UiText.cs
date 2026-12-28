@@ -61,6 +61,13 @@ internal static class UiText
         ["numbers"] = ("Numbered list", "قائمة مرقمة", "Daftar bernomor"),
         ["quote"] = ("Quote", "اقتباس", "Kutipan"),
         ["bookmarks"] = ("Bookmarks", "العلامات", "Penanda"),
+        ["project"] = ("Project", "المشروع", "Proyek"),
+        ["newDocument"] = ("New document", "مستند جديد", "Dokumen baru"),
+        ["newFolder"] = ("New folder", "مجلد جديد", "Folder baru"),
+        ["exportMarkdown"] = ("Export as Markdown", "تصدير بصيغة Markdown", "Ekspor sebagai Markdown"),
+        ["exportWord"] = ("Export as Word", "تصدير بصيغة Word", "Ekspor sebagai Word"),
+        ["backup"] = ("Back up now", "نسخ احتياطي الآن", "Cadangkan sekarang"),
+        ["closeProject"] = ("Close project", "إغلاق المشروع", "Tutup proyek"),
     };
 
     public static string Get(string locale, string key) => !Table.TryGetValue(key, out var row)

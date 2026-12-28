@@ -41,12 +41,14 @@ internal static class HelpTopics
             - The **side panel** on the right has six tabs: Metadata, Revise, Find, Library, Modules and Settings. Rest the pointer on a picture to see its name. It shows on the Write page.
             - The **Project** menu holds backups and whatever concerns the whole project.
 
-            Press {keys["commandSearch"]} to find any command by its name.
+            Press {keys["commandSearch"]} to find a command by its name, such as New document, Back up now or Close project.
             """);
         yield return new("Start here", "Projects", """
             ## Open and close
 
             The start screen lists the projects you opened last. **Open a project folder** opens any other: choose its `.larik` folder. To go back to the start screen, choose **Close project** in the Project menu.
+
+            If you close the window while a project is open, Larik opens that project again the next time it starts. The window also comes back at the size and place where you left it.
 
             ## Rename
 
@@ -159,7 +161,7 @@ internal static class HelpTopics
 
             ## Add, rename and move
 
-            Use the two buttons above the binder for a new document or folder. Right-click an item for everything you can do with it, such as renaming.
+            Use the two buttons above the binder for a new document or folder, or press the shortcut for New document. Type its name and press Enter. Right-click an item for everything you can do with it, such as renaming.
 
             Drag an item to move it, or choose it and use Alt with the arrow keys: up and down change its order, left and right move it out of a folder or into the one above.
 
@@ -232,7 +234,7 @@ internal static class HelpTopics
             """);
         yield return new("Organizing", "Find your way", $"""
             - **Quick open** ({keys["quickOpen"]}): type part of a title to open a document.
-            - **Find in the text** ({keys["findText"]}): looks through this document or all of them. You can replace words in the open document.
+            - **Find in the text** ({keys["findText"]}): looks through this document or all of them. You can replace words in the open document. It starts with the words you selected, or those you looked for last, and typing replaces them.
             - **Headings** ({keys["headings"]}): jumps to a heading of this document.
             - **Go to line** ({keys["gotoLine"]}): type a number.
             - **Back** and **Forward** ({keys["back"]}, {keys["forward"]}): the places where you have been.
@@ -295,11 +297,11 @@ internal static class HelpTopics
         yield return new("In and out", "Export", """
             ## Markdown
 
-            Press **Export** at the top to write the manuscript to one Markdown file.
+            Press **Export** at the top and choose **Markdown…** to write the manuscript to one Markdown file.
 
             ## Word
 
-            Open **Library**, Preview and Word export. Press **Preview** to see the order and the headings, then **Export as Word…**.
+            Press **Export** at the top and choose **Word…**. To see the order and the headings first, open **Library**, Preview and Word export, press **Preview**, then **Export as Word…**.
 
             ## What is left out
 

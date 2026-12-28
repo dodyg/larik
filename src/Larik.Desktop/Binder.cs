@@ -194,6 +194,8 @@ internal sealed class BinderPanel(Desk desk)
         if (desk.Message.Length == 0)
         {
             StartRename();
+            // The name it was given is only a stand-in, so what is typed replaces it.
+            titleBox.SelectText(0, Title.Length);
         }
     }
 

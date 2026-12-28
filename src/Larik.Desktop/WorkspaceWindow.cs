@@ -93,7 +93,11 @@ internal sealed class WorkspaceWindow : Cell
             ui, TimeProvider.System, device, DeviceActor.Read(device), Sounds: new WindowsSounds());
         var picker = new WindowPicker();
         var launcher = new Launcher(services, picker);
-        if (directory is not null)
+        if (directory is null)
+        {
+            launcher.Resume();
+        }
+        else
         {
             if (Directory.Exists(directory))
             {
@@ -126,7 +130,15 @@ internal sealed class WorkspaceWindow : Cell
         picker.Window = window;
         launcher.Window = window;
         // The last saves need the window, so it goes after them.
-        window.OnClosing = () => launcher.MayLeave(window.Close);
+        window.OnClosing = () =>
+        {
+            if (window.CapturePlacement() is { } place)
+            {
+                WindowPlaces.Save(services.PreferencesDirectory, place);
+            }
+
+            return launcher.MayLeave(window.Close);
+        };
         // Some Windows builds take a click on the system's own caption buttons and then do nothing.
         WindowChrome.ReplaceTitlebar(window);
         using var power = new PowerEvents(
@@ -153,7 +165,11 @@ internal sealed class WorkspaceWindow : Cell
                 }
             }));
         window.Open();
-        Place(window);
+        if (WindowPlaces.Load(services.PreferencesDirectory) is not { } kept || !window.RestorePlacement(kept))
+        {
+            Place(window);
+        }
+
         window.Show(true);
         Goo.Application.Run(window);
 
@@ -163,6 +179,7 @@ internal sealed class WorkspaceWindow : Cell
         }
 
         // Windows is shutting down and did not ask, so finish the saves here and say what could not be written.
+        launcher.Remember(workspace.Folder);
         var closing = workspace.CloseAsync();
         if (!ui.Finish(closing, TimeSpan.FromSeconds(10)) || closing is not { IsCompletedSuccessfully: true, Result: true })
         {
@@ -315,6 +332,19 @@ internal sealed class WorkspaceWindow : Cell
             library.ShowWritingDays = modules.ShowWritingDays = () => Aid(desk, "writingDays");
             commands.WritingDays = () => Aid(desk, "writingDays");
             navigator.WritingDays = () => Aid(desk, "writingDays");
+            commands.Word = () => library.Publication.ExportWordAsync(fromPreview: false);
+            var bar = commands;
+            navigator.Project = () =>
+            [
+                Named("newFolder", () => Aid(desk, "newFolder")),
+                Named("exportMarkdown", () => _ = Kit.Run(desk, bar.ExportAsync)),
+                Named("exportWord", () => _ = Kit.Run(desk, bar.Word)),
+                Named("backup", () => _ = Kit.Run(desk, bar.BackupAsync)),
+                Named("closeProject", () => _ = Kit.Run(desk, launcher.CloseAsync)),
+            ];
+
+            Entry Named(string key, Action run) =>
+                new(UiText.Get(navigator.Locale, key), run, "", "", UiText.Get(navigator.Locale, "project"));
             commands.Modules = library.ChooseModules = () =>
             {
                 if (!managing || helping)
@@ -543,15 +573,51 @@ internal sealed class WorkspaceWindow : Cell
             return false;
         }
 
+        // Looked at before the search box takes the focus and the box takes its place.
+        var selected = command == "findText" ? Selected(desk) : "";
         Kit.Run(desk, () => navigator.Run(command));
         if (command is "quickOpen" or "commandSearch" or "gotoLine" or "headings" or "recent" or "findText")
         {
-            (side, beside, helping, managing, counting, listing) = (Side.Find, true, false, false, false, false);
+            ToText();
+            (side, beside) = (Side.Find, true);
+            if (command == "findText")
+            {
+                navigator.Find(selected);
+            }
+
             Rebuild();
-            desk.Workspace.Ui.Post(() => navigator.Field.Focus());
+            desk.Workspace.Ui.Post(() =>
+            {
+                navigator.Field.Focus();
+                // What is there from before is replaced by what is typed next.
+                if (command == "findText" && navigator.Query.Length > 0)
+                {
+                    navigator.Field.SelectText(0, navigator.Query.Length);
+                }
+            });
         }
 
         return true;
+    }
+
+    /// <summary>The words selected in the text being written, when they are on one line.</summary>
+    private string Selected(Desk desk)
+    {
+        if (desk.Pane is not { Controller.IsFocused: true } pane)
+        {
+            return "";
+        }
+
+        var (from, to) = (pane.Range.Start, pane.Range.End);
+        var text = pane.Buffer.Text;
+        return to > from && to <= text.Length && text.AsSpan(from, to - from).IndexOfAny('\r', '\n') < 0 ? text[from..to] : "";
+    }
+
+    /// <summary>Back from any other page to the one the text is written on.</summary>
+    private void ToText()
+    {
+        board?.KeepAll();
+        (continuous, boarding, outlining, scripting, helping, managing, counting, listing) = (false, false, false, false, false, false, false, false);
     }
 
     /// <summary>Focus mode and the writing aids.</summary>
@@ -603,6 +669,13 @@ internal sealed class WorkspaceWindow : Cell
             (listing, helping, managing, counting, helpedAt) = (!listing || pictures != images, false, false, false, desk.Selected);
             pictures = images;
             desk.Workspace.Ui.Post(() => (listing ? images ? imagesPage!.Field : sourcesPage!.Field : desk.Pane?.Handle)?.Focus());
+        }
+        else if (command is "newDocument" or "newFolder")
+        {
+            ToText();
+            // The title is typed in the binder.
+            binding = true;
+            binder!.AddAndName(command == "newFolder" ? Larik.Contracts.NodeKinds.Folder : Larik.Contracts.NodeKinds.Document);
         }
         else if (command == "emoji")
         {
