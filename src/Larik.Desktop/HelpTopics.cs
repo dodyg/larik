@@ -281,6 +281,8 @@ internal static class HelpTopics
         yield return new("Library", "Sources and citations", """
             Open **Library**, Sources. The panel lists what the open document cites; choose one to see all of it. **All sources** opens a page that lists every source. There you add one by hand, import a BibTeX `.bib` or CSL-JSON file, or press **Paste BibTeX** and paste one entry or more. A key you already have is updated. If something cannot be read, nothing is taken and the message says which line. Fields Larik has no place for, such as `file`, are named and left out. By hand you give the type, the authors one to a line as Family, Given, and where it appeared, with volume, pages and DOI.
 
+            For a paper on arXiv, press **New source**, paste its link or identifier in **arXiv link or ID** and press **Fill from arXiv**. Larik fills in the title, authors, year, DOI, address and abstract, and suggests a key. Check them, then press **Save source**. This goes to arxiv.org with the paper's identifier and nothing else, and happens only when you press.
+
             Search the page by key, author, year, title or journal, sort it by author, year or key, and choose a source to see all of it and the documents that cite it. **Back to the text** closes the page.
 
             Press **Cite** on that page to put a citation at the cursor. In an outline, type `[@` instead. It looks like `[@hassan2025, p. 14]`. Add a page in the box first if you need one. You can also type `[@` and part of a key, author or title where you are writing, and choose the source from the list.

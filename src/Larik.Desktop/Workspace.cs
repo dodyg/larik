@@ -35,6 +35,9 @@ internal sealed record WorkspaceServices(
 
     /// <summary>Hands a link the writer pressed to the browser or mail program.</summary>
     public Action<Uri> Browse { get; init; } = uri => _ = Goo.Application.OpenUriAsync(uri);
+
+    /// <summary>Asks arXiv about one paper. Only a press by the writer calls it.</summary>
+    public Func<string, Task<string>> Arxiv { get; init; } = Larik.RemoteContent.ArxivClient.FetchAsync;
 }
 
 internal sealed record Preferences(

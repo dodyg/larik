@@ -13,7 +13,7 @@ public sealed record SourceFields(
     string Key, string Type, string Title, string Authors, string Year,
     string Journal, string Volume, string Pages, string Doi);
 
-/// <summary>Offline CSL-JSON: reading, writing, changing and citing. Nothing is looked up.</summary>
+/// <summary>Offline CSL-JSON: reading, writing, changing and citing. Nothing is looked up here.</summary>
 public static class References
 {
     /// <summary>The entries of a CSL-JSON array, or why none of it is taken.</summary>
