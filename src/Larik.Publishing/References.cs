@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Larik.Markdown;
@@ -11,7 +12,7 @@ public sealed record SourceEntry(string Key, string Csl);
 /// <remarks>Authors are one to a line, as "Family, Given". A line without a comma is a name kept as it is.</remarks>
 public sealed record SourceFields(
     string Key, string Type, string Title, string Authors, string Year,
-    string Journal, string Volume, string Pages, string Doi);
+    string Journal, string Volume, string Pages, string Doi, string Url = "", string Accessed = "");
 
 /// <summary>Offline CSL-JSON: reading, writing, changing and citing. Nothing is looked up here.</summary>
 public static class References
@@ -70,14 +71,26 @@ public static class References
         string Text(JsonNode? node) => node?.ToString() ?? "";
         return new(
             Text(item["id"]), Text(item["type"]), Text(item["title"]), string.Join('\n', authors), year ?? "",
-            Text(item["container-title"]), Text(item["volume"]), Text(item["page"]), Text(item["DOI"]));
+            Text(item["container-title"]), Text(item["volume"]), Text(item["page"]), Text(item["DOI"]),
+            Text(item["URL"]), Day(item["accessed"]));
     }
+
+    private static readonly string[] DateForms = ["yyyy", "yyyy-MM", "yyyy-MM-dd"];
+
+    /// <summary>Whether a box for a date holds nothing, a year, a month or a day, as 2026-03-05.</summary>
+    public static bool IsDate(string date) => date.Length == 0
+        || DateOnly.TryParseExact(date, DateForms, CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+
+    private static string Day(JsonNode? date) =>
+        date?["date-parts"] is JsonArray { Count: > 0 } dates && dates[0] is JsonArray parts
+            ? string.Join('-', parts.Select((part, at) => (part?.ToString() ?? "").PadLeft(at == 0 ? 4 : 2, '0')))
+            : "";
 
     private static readonly (string Name, string Label)[] Labels =
     [
         ("type", "Type"), ("title", "Title"), ("author", "Authors"), ("editor", "Editors"), ("translator", "Translators"),
         ("issued", "Date"), ("container-title", "Journal or book title"), ("volume", "Volume"), ("issue", "Issue"),
-        ("page", "Pages"), ("publisher", "Publisher"), ("publisher-place", "Place"), ("DOI", "DOI"), ("URL", "Address"),
+        ("page", "Pages"), ("publisher", "Publisher"), ("publisher-place", "Place"), ("DOI", "DOI"), ("URL", "Address"), ("accessed", "Accessed"),
     ];
 
     /// <summary>Everything a source holds, to be read: the usual fields first, then whatever else came with it.</summary>
@@ -197,6 +210,19 @@ public static class References
         Change("volume", fields.Volume, before.Volume);
         Change("page", fields.Pages, before.Pages);
         Change("DOI", Bare(fields.Doi), before.Doi);
+        Change("URL", fields.Url.Trim(), before.Url);
+        if (fields.Accessed.Trim() is var accessed && accessed != before.Accessed)
+        {
+            if (accessed.Length > 0 && IsDate(accessed))
+            {
+                var parts = accessed.Split('-').Select(part => (JsonNode)JsonValue.Create(int.Parse(part, CultureInfo.InvariantCulture)));
+                item["accessed"] = new JsonObject { ["date-parts"] = new JsonArray((JsonNode)new JsonArray([.. parts])) };
+            }
+            else
+            {
+                item.Remove("accessed");
+            }
+        }
         var names = Lines(fields.Authors);
         if (!names.SequenceEqual(Lines(before.Authors)))
         {

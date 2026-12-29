@@ -519,6 +519,7 @@
     "Larik.Tests.R02.ArxivTests.An_answer_from_arxiv_becomes_a_source",
     "Larik.Tests.R02.ArxivTests.An_answer_without_a_paper_says_so",
     "Larik.Tests.R02.ArxivTests.A_pasted_arxiv_link_fills_the_form_and_nothing_is_asked_before_the_press",
+    "Larik.Tests.R02.ReferenceTests.A_web_page_keeps_its_address_and_the_day_it_was_accessed",
     "Larik.Tests.R02.ReferenceTests.A_journal_article_holds_several_authors_where_it_appeared_and_its_doi",
     "Larik.Tests.R02.ReferenceTests.Changing_one_author_keeps_what_the_others_held_and_what_the_form_does_not_show",
     "Larik.Tests.R02.ReferenceTests.A_source_is_filled_in_by_hand_on_the_sources_page",

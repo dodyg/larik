@@ -182,6 +182,12 @@ internal sealed class ReferenceView(Desk desk)
     public async Task SaveAsync(SourceFields changed)
     {
         var known = desk.Workspace.Sources.FirstOrDefault(s => s.SourceId == editing);
+        if (!References.IsDate(changed.Accessed.Trim()))
+        {
+            desk.Say("Write the day accessed as 2026-03-05, or only a month or a year.");
+            return;
+        }
+
         if (References.With(found ?? known?.Csl, changed) is not { } csl)
         {
             desk.Say("A key holds letters, digits and _ : . - / only.");
@@ -354,6 +360,8 @@ internal sealed class ReferenceView(Desk desk)
         items.Add(Kit.Field(fields.Volume, value => fields = fields with { Volume = value }, "Volume", ""));
         items.Add(Kit.Field(fields.Pages, value => fields = fields with { Pages = value }, "Pages", "101-118"));
         items.Add(Kit.Field(fields.Doi, value => fields = fields with { Doi = value }, "DOI", "10.1000/xyz"));
+        items.Add(Kit.Field(fields.Url, value => fields = fields with { Url = value }, "Address", "https://example.org/post"));
+        items.Add(Kit.Field(fields.Accessed, value => fields = fields with { Accessed = value }, "Accessed", "2026-03-05"));
         var buttons = new List<Blob>
         {
             Kit.Press(desk, "Save source", () => SaveAsync(fields), Goo.Widgets.ButtonVariant.Primary),

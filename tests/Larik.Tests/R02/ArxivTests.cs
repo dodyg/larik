@@ -64,7 +64,7 @@ public sealed class ArxivTests
         await Assert.That(fields).IsEqualTo(new SourceFields(
             "lee2020", "article", "Tides in Made-up Seas",
             "Lee, Ana Maria\nvan der Berg, Jan\nDiaz, Sam\nImaginary Collaboration", "2020", "", "", "",
-            "10.48550/arXiv.2001.00001"));
+            "10.48550/arXiv.2001.00001", "https://arxiv.org/abs/2001.00001"));
         await Assert.That(csl).Contains("\"URL\":\"https://arxiv.org/abs/2001.00001\"").And.Contains("\"publisher\":\"arXiv\"")
             .And.Contains("\"abstract\":\"A synthetic abstract.\"").And.Contains("[[2020,1,3]]").And.Contains("\"suffix\":\"Jr.\"");
     }

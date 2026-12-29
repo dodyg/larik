@@ -128,12 +128,45 @@ public sealed class ReferenceTests
         Fill("Volume", "12");
         Fill("Pages", "101-118");
         Fill("DOI", "10.1000/tide");
+        Fill("Address", "https://example.org/tides");
+        Fill("Accessed", "2026-12-29");
         host.Press("Save source");
         await O11.Eventually.IsAsync(() => $"{window.Workspace.Sources.Count}", "1");
 
         var saved = References.Describe(window.Workspace.Sources.Single().Csl);
         await Assert.That(saved).IsEqualTo(new SourceFields(
-            "lee2021", "article-journal", "Tides", "Lee, Sam\nDiaz, Mar", "2021", "Sea Studies", "12", "101-118", "10.1000/tide"));
+            "lee2021", "article-journal", "Tides", "Lee, Sam\nDiaz, Mar", "2021", "Sea Studies", "12", "101-118", "10.1000/tide",
+            "https://example.org/tides", "2026-12-29"));
+    }
+
+    [Test]
+    public async Task A_web_page_keeps_its_address_and_the_day_it_was_accessed()
+    {
+        using var window = await WithSources();
+        await window.Workspace.AddBibTexAsync("@online{post, author={Lee, Sam}, title={Post}, year={2026}, url={https://example.org/post}, urldate={2026-03-05}}");
+        await Chapter(window, "one", "Claim [@post].\n");
+        var text = await Export(window);
+        await Assert.That(text).Contains("https://example.org/post");
+        var read = BibTex.Read("@online{lee2026, author={Lee, Sam}, title={Post}, year={2026}, url={https://example.org/post}, urldate={2026-03-05}}");
+
+        await Assert.That(read.Notes).IsEmpty();
+        var csl = read.Entries.Single().Csl;
+        await Assert.That(csl).Contains("\"accessed\":{\"date-parts\":[[2026,3,5]]}");
+        var fields = References.Describe(csl);
+        await Assert.That(fields.Url).IsEqualTo("https://example.org/post");
+        await Assert.That(fields.Accessed).IsEqualTo("2026-03-05");
+        await Assert.That(References.With(csl, fields with { Accessed = "2026-04" })!).Contains("[[2026,4]]");
+        await Assert.That(References.With(csl, fields with { Url = "", Accessed = "" })!)
+            .DoesNotContain("URL").And.DoesNotContain("accessed");
+        foreach (var good in new[] { "", "2026", "2026-03", "2026-03-05" })
+        {
+            await Assert.That(References.IsDate(good)).IsTrue();
+        }
+
+        foreach (var bad in new[] { "yesterday", "05/03/2026", "2026-13-01", "2026-02-30" })
+        {
+            await Assert.That(References.IsDate(bad)).IsFalse();
+        }
     }
 
     [Test]
