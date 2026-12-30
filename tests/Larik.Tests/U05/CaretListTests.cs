@@ -1,5 +1,4 @@
 using Goo;
-using Goo.Embedding;
 using Larik.Contracts;
 using Larik.Desktop;
 using Window = Larik.Tests.U01.Window;
@@ -10,41 +9,19 @@ namespace Larik.Tests.U05;
 [NotInParallel]
 public sealed class CaretListTests
 {
-    private sealed class Reader : AccessibilityAdapter
+    private sealed class Host : HeadlessScreen
     {
-        public AccessibilityTree? Tree { get; private set; }
-
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
-    private sealed class Host : EmbeddedWindowHost
-    {
-        private readonly Reader reader = new();
         private readonly Window window;
 
-        public Host(Window window)
+        public Host(Window window) : base(new WorkspaceWindow(window.Launcher))
         {
             this.window = window;
-            AccessibilityAdapter = reader;
-            var shell = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) };
-            _ = shell.Attach(this);
-            window.Launcher.Window = shell;
-            Resize(1200, 800, 1200, 800);
-            SetFocused(true);
-            Frame();
+            window.Launcher.Window = Window;
         }
 
         public string Text => window.Workspace.Current(window.Desk.Document!.Value);
 
-        public void Frame()
-        {
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-        }
-
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
-
-        public bool Shows(string name) => Under(reader.Tree!.Root!).Any(n => n.Name == name);
+        public bool Shows(string name) => All.Any(n => n.Name == name);
 
         public void Write()
         {
@@ -54,35 +31,8 @@ public sealed class CaretListTests
 
         public void Press(string name)
         {
-            var node = Under(reader.Tree!.Root!).First(n => n.Name == name);
-            var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
-            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
-            Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
-            Frame();
-        }
-
-        public void Type(string text)
-        {
-            foreach (var letter in text)
-            {
-                if (!Input.CommitText(letter.ToString()))
-                {
-                    throw new InvalidOperationException("No text is focused.");
-                }
-
-                Frame();
-            }
-        }
-
-        public void Key(Goo.Key key, KeyModifiers modifiers = default)
-        {
-            Input.KeyPress(key, modifiers);
-            Input.KeyRelease(key, modifiers);
-            Frame();
-        }
-
-        protected override void RequestFrame()
-        {
+            var node = All.First(n => n.Name == name);
+            Press(node);
         }
     }
 
@@ -215,5 +165,4 @@ public sealed class CaretListTests
         await Assert.That(host.Shows("Documents")).IsFalse();
         await Assert.That(host.Text).IsEqualTo($"---\nview: outline\n---\n- one\n  first\n  last {link} [@tanaka2019] [[id\n");
     }
-
 }

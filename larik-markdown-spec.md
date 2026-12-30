@@ -32,7 +32,7 @@ Use stable project-local document IDs with optional fragment identifiers for nam
 
 ## Citation and export profiles
 
-Use the illustrated citation-key syntax with an optional locator. Resolve document-local footnote labels before concatenation. Reject ambiguous source keys. Prototype an offline author–date style using CSL-JSON interchange, with the exact style file, license and processor recorded before acceptance. Test duplicate authors, missing dates, multiple scripts, locators and repeated references. Never access the network to complete missing data.
+Use the illustrated citation-key syntax with an optional locator. Resolve document-local footnote labels before concatenation. Reject ambiguous source keys. Prototype an offline author–date style using CSL-JSON interchange, with the exact style file, license and processor recorded before acceptance. Test duplicate authors, missing dates, multiple scripts, locators and repeated references. Never access the network to complete missing data on its own. One exception: when the writer presses Fill from arXiv, send that paper's identifier, and nothing else, to arxiv.org.
 
 | Output | Rules |
 | --- | --- |

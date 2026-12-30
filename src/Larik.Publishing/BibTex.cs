@@ -28,7 +28,7 @@ public static class BibTex
     [
         .. Plain.Select(p => p.Bib), "subtitle", "author", "editor", "translator", "year", "month", "date",
         "journal", "journaltitle", "booktitle", "number", "issue", "pages", "publisher", "institution", "school",
-        "organization", "address", "location", "doi", "url", "crossref", "type",
+        "organization", "address", "location", "doi", "url", "urldate", "crossref", "type",
     ];
 
     public static BibRead Read(string bib)
@@ -207,6 +207,11 @@ public static class BibTex
         var bare = doi.IndexOf("10.", StringComparison.Ordinal);
         Set("DOI", bare >= 0 ? doi[bare..] : doi);
         Set("URL", Verbatim("url"));
+        if (Date(Words("urldate"), "", "") is { } accessed)
+        {
+            item["accessed"] = accessed;
+        }
+
         return item.ToJsonString();
     }
 

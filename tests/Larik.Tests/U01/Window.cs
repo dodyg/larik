@@ -34,7 +34,8 @@ internal sealed class Window : IDisposable
     /// <summary>Makes every write take this long, as a slow disk would.</summary>
     public TimeSpan DiskDelay { get; set; }
 
-    public Window(TimeProvider? time = null, ISoundPlayer? sounds = null, Connections? connections = null)
+    public Window(TimeProvider? time = null, ISoundPlayer? sounds = null, Connections? connections = null,
+        Func<string, Task<string>>? arxiv = null)
     {
         Services = new(
             new O06.OutlineTests.Immediate(), time ?? TimeProvider.System, Path.Combine(Root, "device"), Guid.NewGuid(),
@@ -53,6 +54,8 @@ internal sealed class Window : IDisposable
         {
             Connections = connections ?? new(),
             Browse = Opened.Add,
+            // No test reaches the network.
+            Arxiv = arxiv ?? (_ => throw new InvalidOperationException("No test asks arXiv.")),
         };
         Launcher = new(Services, Choices);
         Choices.Answers.Enqueue(Root);

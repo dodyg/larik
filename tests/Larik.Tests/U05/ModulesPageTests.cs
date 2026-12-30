@@ -36,7 +36,7 @@ public sealed class ModulesPageTests
         host.Frame();
         host.Key(Goo.Key.U, KeyModifiers.Ctrl | KeyModifiers.Shift);
         host.Press(Search);
-        host.Type("typewriter");
+        host.Insert("typewriter");
         await Assert.That(host.Shows("Reading time")).IsFalse();
         await Assert.That(host.Shows("Bell at")).IsFalse();
         host.Press("Typewriter sounds");
@@ -98,7 +98,7 @@ public sealed class ModulesPageTests
         host.Frame();
         host.Key(Goo.Key.U, KeyModifiers.Ctrl | KeyModifiers.Shift);
         host.Press(Search);
-        host.Type("synchron");
+        host.Insert("synchron");
 
         // Said before the module is turned on, with the reason.
         await Assert.That(host.Shows("Not ready yet")).IsTrue();

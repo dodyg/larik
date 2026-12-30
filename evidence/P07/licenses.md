@@ -10,7 +10,7 @@ Generated on 2026-12-24 from the restored win-x64 and win-arm64 package graph of
 | Fsharp.Citeproc | 1.1.0 | MIT |  |
 | FSharp.Core | 11.0.102 | MIT |  |
 | Goo.Widgets | 0.25.0 | MIT |  |
-| Goo | 0.34.2 | MIT | THIRD-PARTY-NOTICES.md |
+| Goo | 0.34.3 | MIT | THIRD-PARTY-NOTICES.md |
 | HarfBuzzSharp.NativeAssets.Win32 | 14.4.0 | MIT | THIRD-PARTY-NOTICES.txt |
 | HarfBuzzSharp | 14.4.0 | MIT |  |
 | LeanCorpus | 4.2.2 | Apache-2.0 (license file) | THIRD-PARTY-NOTICES.md |
@@ -41,7 +41,7 @@ Generated on 2026-12-24 from the restored win-x64 and win-arm64 package graph of
 
 | File | From |
 | --- | --- |
-| `SDL3.dll`, `goo-harfbuzz.dll`, `goo-harfbuzz-gpu.dll` | Goo 0.34.2 (`THIRD-PARTY-NOTICES.md`, HarfBuzz `COPYING`) |
+| `SDL3.dll`, `goo-harfbuzz.dll`, `goo-harfbuzz-gpu.dll` | Goo 0.34.3 (`THIRD-PARTY-NOTICES.md`, HarfBuzz `COPYING`) |
 | `libSkiaSharp.dll` | SkiaSharp.NativeAssets.Win32 4.151.1 |
 | `libHarfBuzzSharp.dll` | HarfBuzzSharp.NativeAssets.Win32 14.4.0 |
 | `e_sqlite3.dll` | SQLite 3.53.4 |

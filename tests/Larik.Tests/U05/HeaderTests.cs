@@ -9,36 +9,14 @@ namespace Larik.Tests.U05;
 [NotInParallel]
 public sealed class HeaderTests
 {
-    private sealed class Reader : AccessibilityAdapter
+    private sealed class Host : HeadlessScreen
     {
-        public AccessibilityTree? Tree { get; private set; }
-
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
-    private sealed class Host : EmbeddedWindowHost
-    {
-        private readonly Reader reader = new();
-
-        public Host(Window window)
+        public Host(Window window) : base(new WorkspaceWindow(window.Launcher))
         {
-            AccessibilityAdapter = reader;
-            _ = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) }.Attach(this);
-            Resize(1200, 800, 1200, 800);
-            SetFocused(true);
-            Frame();
         }
-
-        public void Frame()
-        {
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-        }
-
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
 
         private AccessibilityNode? Find(string name) =>
-            Under(reader.Tree!.Root!).FirstOrDefault(n => n.Name?.StartsWith(name, StringComparison.Ordinal) == true);
+            All.FirstOrDefault(n => n.Name?.StartsWith(name, StringComparison.Ordinal) == true);
 
         public bool Shows(string name) => Find(name) is not null;
 
@@ -49,17 +27,6 @@ public sealed class HeaderTests
             Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
             Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
             Frame();
-        }
-
-        public void Key(Goo.Key key, KeyModifiers modifiers)
-        {
-            Input.KeyPress(key, modifiers);
-            Input.KeyRelease(key, modifiers);
-            Frame();
-        }
-
-        protected override void RequestFrame()
-        {
         }
     }
 

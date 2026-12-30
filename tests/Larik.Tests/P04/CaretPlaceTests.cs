@@ -50,30 +50,14 @@ public sealed class CaretPlaceTests
         };
     }
 
-    private sealed class Host : EmbeddedWindowHost
+    private sealed class Host : HeadlessScreen
     {
         private readonly ElementHandle handle;
 
-        public Host(Cell root, ElementHandle handle)
+        public Host(Cell root, ElementHandle handle) : base(root, 800, 600, frames: 1)
         {
             this.handle = handle;
-            _ = new Goo.Window { Root = root }.Attach(this);
-            Resize(800, 600, 800, 600);
-            SetFocused(true);
-            Frame();
             handle.Focus();
-            Frame();
-        }
-
-        public void Frame() => RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-
-        public void Type(string text)
-        {
-            if (!Input.CommitText(text))
-            {
-                throw new InvalidOperationException("The box is not focused.");
-            }
-
             Frame();
         }
 
@@ -90,10 +74,6 @@ public sealed class CaretPlaceTests
             Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
             Frame();
         }
-
-        protected override void RequestFrame()
-        {
-        }
     }
 
     /// <summary>Types in the first line, then where a word further down was before that.</summary>
@@ -101,9 +81,9 @@ public sealed class CaretPlaceTests
     {
         var (first, below) = (host.Caret(3), host.Caret(Before.IndexOf("harbour", StringComparison.Ordinal)));
         host.Click(first);
-        host.Type(" old");
+        host.Insert(" old");
         host.Click(below);
-        host.Type("#");
+        host.Insert("#");
     }
 
     [Test]
@@ -118,8 +98,8 @@ public sealed class CaretPlaceTests
         var end = "The boat left early.".Length;
         var before = host.Caret(end);
         host.Click(before);
-        host.Type(" ");
-        host.Type("f");
+        host.Insert(" ");
+        host.Insert("f");
 
         var after = host.Caret(pane.Range.End);
 
@@ -151,20 +131,20 @@ public sealed class CaretPlaceTests
         // Far more letters than the rest of the paragraph has, one at a time.
         for (var i = 0; i < 40; i++)
         {
-            host.Type("a");
+            host.Insert("a");
             await Assert.That(host.Caret(pane.Range.End).Y).IsEqualTo(line);
         }
 
         // A letter in the middle of a line waits; one at its end cannot.
         host.Click(host.Caret(3));
-        host.Type("b");
+        host.Insert("b");
         await Assert.That(pane.Buffer.NeedsSettling).IsTrue();
         pane.Buffer.Settle();
         host.Frame();
         await Assert.That(pane.Buffer.NeedsSettling).IsFalse();
         var end = pane.Buffer.Text.IndexOf('\n');
         host.Click(host.Caret(end));
-        host.Type("c");
+        host.Insert("c");
         await Assert.That(pane.Buffer.NeedsSettling).IsFalse();
     }
 
@@ -175,13 +155,13 @@ public sealed class CaretPlaceTests
         var pane = workspace.OpenPane("scene", "One two three\nfour five six\nseven\n");
         using var host = new Host(new Page(pane), pane.Handle);
         host.Click(host.Caret(0));
-        host.Type("a");
-        host.Type("b");
+        host.Insert("a");
+        host.Insert("b");
         await Assert.That(pane.Buffer.NeedsSettling).IsTrue();
 
         pane.Controller.Execute(new TextCommand(TextCommandKind.MoveDown, false));
         host.Frame();
-        host.Type("#");
+        host.Insert("#");
         var second = pane.Buffer.Text.Split('\n')[1];
         await Assert.That(second.Replace("#", "", StringComparison.Ordinal)).IsEqualTo("four five six");
         await Assert.That(second.IndexOf('#')).IsBetween(1, 3);
@@ -206,8 +186,8 @@ public sealed class CaretPlaceTests
         var end = "The boat left early.".Length;
         var before = host.Caret(end);
         host.Click(before);
-        host.Type(" ");
-        host.Type("f");
+        host.Insert(" ");
+        host.Insert("f");
 
         await Assert.That(form.Value).IsEqualTo(Before.Replace("early.", "early. f", StringComparison.Ordinal));
         await Assert.That(host.Caret(end + 2).Y).IsEqualTo(before.Y);

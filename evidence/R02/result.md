@@ -14,3 +14,5 @@ Choices to review:
 - Removing a source that text still cites is allowed; the export then stops and names the key.
 
 Not verified: the output against a reviewed "approved" rendering of the style (the tests check order, notes and counts, not every punctuation mark); no person has used the controls.
+
+Later change, 2026-12-29: at the owner's request, **Fill from arXiv** fills a source from a pasted link or identifier. It runs only on a press and sends only the identifier. The four `ArxivTests` use a made-up answer; one live lookup of a public paper through the same client and parser succeeded on the ARM64 development machine. Not verified: the native AOT build with this HTTPS client.

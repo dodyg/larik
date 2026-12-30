@@ -86,6 +86,10 @@ internal sealed partial class Workspace
             : $"Imported {sources.Count} {(sources.Count == 1 ? "source" : "sources")}.";
     }
 
+    /// <summary>What arXiv holds on one paper, as a source, or why there is none.</summary>
+    public async Task<(string? Csl, string? Problem)> LookUpArxivAsync(string id) =>
+        Arxiv.Read(await AwayAsync(() => services.Arxiv(id)), id);
+
     public string SourcesJson() => References.Array(Sources.Select(s => s.Csl));
 
     public bool InsertCitation(Guid documentId, int offset, string key, string? locator)
@@ -118,12 +122,18 @@ internal sealed class ReferenceView(Desk desk)
     /// <summary>Each form opened has boxes of its own, so that none shows what another held.</summary>
     private int forms;
 
+    /// <summary>What is in the box for an arXiv link, and what arXiv said about it until the form is closed.</summary>
+    private string link = "";
+    private string? found;
+    private bool looking;
+
     private static SourceFields Empty => new("", "article-journal", "", "", "", "", "", "", "");
 
     private static readonly (string Value, string Title)[] Types =
     [
         ("article-journal", "Journal article"), ("book", "Book"), ("chapter", "Book chapter"),
         ("paper-conference", "Conference paper"), ("thesis", "Thesis"), ("report", "Report"), ("webpage", "Web page"),
+        ("article", "Preprint"),
     ];
 
     public string Locator { get; set; } = "";
@@ -164,6 +174,7 @@ internal sealed class ReferenceView(Desk desk)
     {
         (editing, pasted) = (source?.SourceId ?? Guid.Empty, null);
         fields = source is null ? Empty : References.Describe(source.Csl);
+        (link, found) = ("", null);
         forms++;
         desk.Say(desk.Message);
     }
@@ -171,7 +182,13 @@ internal sealed class ReferenceView(Desk desk)
     public async Task SaveAsync(SourceFields changed)
     {
         var known = desk.Workspace.Sources.FirstOrDefault(s => s.SourceId == editing);
-        if (References.With(known?.Csl, changed) is not { } csl)
+        if (!References.IsDate(changed.Accessed.Trim()))
+        {
+            desk.Say("Write the day accessed as 2026-03-05, or only a month or a year.");
+            return;
+        }
+
+        if (References.With(found ?? known?.Csl, changed) is not { } csl)
         {
             desk.Say("A key holds letters, digits and _ : . - / only.");
             return;
@@ -185,6 +202,66 @@ internal sealed class ReferenceView(Desk desk)
         }
 
         desk.Report(rejection, $"Saved {changed.Key}.");
+    }
+
+    /// <summary>Fills the form from arXiv. Nothing is saved until the writer saves it.</summary>
+    public async Task FillFromArxivAsync()
+    {
+        if (looking)
+        {
+            return;
+        }
+
+        if (Arxiv.Id(link) is not { } id)
+        {
+            desk.Say("Give an arXiv link, such as https://arxiv.org/abs/2101.00001, or its identifier.");
+            return;
+        }
+
+        var (form, source) = (forms, editing);
+        looking = true;
+        desk.Say("Asking arXiv\u2026");
+        try
+        {
+            var (csl, problem) = await desk.Workspace.LookUpArxivAsync(id);
+            // An answer for a form that has been closed or replaced is dropped.
+            if (form != forms || source != editing)
+            {
+                return;
+            }
+
+            if (csl is null)
+            {
+                desk.Say(problem!);
+                return;
+            }
+
+            var known = desk.Workspace.Sources.FirstOrDefault(s => s.SourceId == editing);
+            var about = References.Describe(csl);
+            var key = fields.Key.Length > 0 ? fields.Key : Free(about.Key);
+            // What a source already holds stays, unless arXiv says otherwise.
+            found = Arxiv.Over(known?.Csl, csl);
+            fields = References.Describe(found) with { Key = key };
+            forms++;
+            desk.Say("Filled in from arXiv. Check it, then save the source.");
+        }
+        finally
+        {
+            looking = false;
+        }
+    }
+
+    /// <summary>A key no other source has: a letter is added until it is free.</summary>
+    private string Free(string key)
+    {
+        var taken = desk.Workspace.Sources.Select(s => s.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var free = key;
+        for (var letter = 'a'; taken.Contains(free); letter++)
+        {
+            free = letter <= 'z' ? $"{key}{letter}" : $"{key}-{taken.Count}{letter}";
+        }
+
+        return free;
     }
 
     /// <summary>Set by the window: whether the open document is edited as an outline.</summary>
@@ -261,6 +338,9 @@ internal sealed class ReferenceView(Desk desk)
             return items;
         }
 
+        items.Add(Kit.Field(link, value => link = value, "arXiv link or ID", "https://arxiv.org/abs/2101.00001"));
+        items.Add(Kit.Line(Kit.Press(desk, "Fill from arXiv", FillFromArxivAsync)));
+        items.Add(Kit.Muted("Sends only the identifier to arxiv.org, and only when you press."));
         items.Add(Kit.Field(fields.Key, value => fields = fields with { Key = value }, "Key", "smith2020"));
         // A type from an imported file that is not listed stays choosable.
         var types = Types.Any(t => t.Value == fields.Type) ? Types : [.. Types, (fields.Type, fields.Type)];
@@ -280,6 +360,8 @@ internal sealed class ReferenceView(Desk desk)
         items.Add(Kit.Field(fields.Volume, value => fields = fields with { Volume = value }, "Volume", ""));
         items.Add(Kit.Field(fields.Pages, value => fields = fields with { Pages = value }, "Pages", "101-118"));
         items.Add(Kit.Field(fields.Doi, value => fields = fields with { Doi = value }, "DOI", "10.1000/xyz"));
+        items.Add(Kit.Field(fields.Url, value => fields = fields with { Url = value }, "Address", "https://example.org/post"));
+        items.Add(Kit.Field(fields.Accessed, value => fields = fields with { Accessed = value }, "Accessed", "2026-03-05"));
         var buttons = new List<Blob>
         {
             Kit.Press(desk, "Save source", () => SaveAsync(fields), Goo.Widgets.ButtonVariant.Primary),
@@ -356,6 +438,6 @@ internal sealed class ReferenceView(Desk desk)
             desk.Workspace.Style is { } style ? $"Style: {Path.GetFileName(style)}" : "No citation style, needed to export citations",
             Kit.Press(desk, "Choose…", StyleAsync)));
 
-        return [Kit.Muted("Offline. Cited by key, formatted when exporting."), .. items];
+        return [Kit.Muted("Cited by key, formatted when exporting."), .. items];
     }
 }

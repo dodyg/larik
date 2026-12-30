@@ -10,41 +10,20 @@ namespace Larik.Tests.U05;
 [NotInParallel]
 public sealed class EmojiListTests
 {
-    private sealed class Reader : AccessibilityAdapter
+    private sealed class Host : HeadlessScreen
     {
-        public AccessibilityTree? Tree { get; private set; }
-
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
-    private sealed class Host : EmbeddedWindowHost
-    {
-        private readonly Reader reader = new();
         private readonly Window window;
 
-        public Host(Window window, int width = 1200, int height = 800)
+        public Host(Window window, int width = 1200, int height = 800) : base(new WorkspaceWindow(window.Launcher), width, height)
         {
             this.window = window;
-            AccessibilityAdapter = reader;
-            _ = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) }.Attach(this);
-            Resize(width, height, width, height);
-            SetFocused(true);
-            Frame();
             window.Desk.Pane!.Handle.Focus();
             Frame();
         }
 
         public string Text => window.Desk.Pane!.Buffer.Text;
 
-        public void Frame()
-        {
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-        }
-
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
-
-        private AccessibilityNode? List => Under(reader.Tree!.Root!).FirstOrDefault(n => n.Name == "Emoji names");
+        private AccessibilityNode? List => All.FirstOrDefault(n => n.Name == "Emoji names");
 
         public bool Open => List is not null;
 
@@ -53,40 +32,8 @@ public sealed class EmojiListTests
 
         public string? Marked => Rows.FirstOrDefault(n => n.Selected == true)?.Name;
 
-        public void Type(string text)
-        {
-            foreach (var letter in text)
-            {
-                if (!Input.CommitText(letter.ToString()))
-                {
-                    throw new InvalidOperationException("The text is not focused.");
-                }
-
-                Frame();
-            }
-        }
-
-        public void Key(Goo.Key key, KeyModifiers modifiers = default)
-        {
-            Input.KeyPress(key, modifiers);
-            Input.KeyRelease(key, modifiers);
-            Frame();
-        }
-
         public void Press(string name) =>
-            Press(Under(reader.Tree!.Root!).First(n => n.Name?.StartsWith(name, StringComparison.Ordinal) == true));
-
-        public void Press(AccessibilityNode node)
-        {
-            var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
-            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
-            Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
-            Frame();
-        }
-
-        protected override void RequestFrame()
-        {
-        }
+            Press(All.First(n => n.Name?.StartsWith(name, StringComparison.Ordinal) == true));
     }
 
     [Test]

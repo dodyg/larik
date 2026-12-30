@@ -1,5 +1,4 @@
 using Goo;
-using Goo.Embedding;
 using Larik.Desktop;
 using Window = Larik.Tests.U01.Window;
 
@@ -9,50 +8,21 @@ namespace Larik.Tests.R08;
 [NotInParallel]
 public sealed class LinkTests
 {
-    private sealed class Reader : AccessibilityAdapter
-    {
-        public AccessibilityTree? Tree { get; private set; }
-
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
     private sealed class Page(Func<Blob> build) : Cell
     {
         protected override Blob Build() => build();
     }
 
-    private sealed class Host : EmbeddedWindowHost
+    private sealed class Host : HeadlessScreen
     {
-        private readonly Reader reader = new();
-
-        public Host(Func<Blob> page)
-        {
-            AccessibilityAdapter = reader;
-            _ = new Goo.Window { Root = new Page(page) }.Attach(this);
-            Resize(900, 700, 900, 700);
-            SetFocused(true);
-            Frame();
-        }
-
-        protected override void RequestFrame()
+        public Host(Func<Blob> page) : base(new Page(page), 900, 700)
         {
         }
-
-        private void Frame()
-        {
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-        }
-
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
 
         public void Press(string name)
         {
-            var node = Under(reader.Tree!.Root!).First(n => n.Name.StartsWith(name, StringComparison.Ordinal));
-            var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
-            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
-            Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
-            Frame();
+            var node = All.First(n => n.Name.StartsWith(name, StringComparison.Ordinal));
+            Press(node);
         }
     }
 
