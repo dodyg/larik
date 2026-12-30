@@ -10,43 +10,21 @@ namespace Larik.Tests.U05;
 [NotInParallel]
 public sealed class HelpTests
 {
-    private sealed class Reader : AccessibilityAdapter
-    {
-        public AccessibilityTree? Tree { get; private set; }
-
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
     /// <summary>The whole window without a display, found and pressed by the names a screen reader gets.</summary>
-    internal sealed class Host : EmbeddedWindowHost
+    internal sealed class Host : HeadlessScreen
     {
-        private readonly Reader reader = new();
-
-        public Host(Launcher launcher)
+        public Host(Launcher launcher) : base(new WorkspaceWindow(launcher), 1200, 900)
         {
-            AccessibilityAdapter = reader;
-            _ = new Goo.Window { Root = new WorkspaceWindow(launcher) }.Attach(this);
-            Resize(1200, 900, 1200, 900);
-            SetFocused(true);
-            Frame();
         }
-
-        public void Frame()
-        {
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-        }
-
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
 
         private AccessibilityNode? Find(string name) =>
-            Under(reader.Tree!.Root!).FirstOrDefault(n =>
+            All.FirstOrDefault(n =>
                 n.Name?.StartsWith(name, StringComparison.Ordinal) == true || n.Value?.StartsWith(name, StringComparison.Ordinal) == true);
 
         public bool Shows(string name) => Find(name) is not null;
 
         /// <summary>How many things are named exactly so.</summary>
-        public int Count(string name) => Under(reader.Tree!.Root!).Count(n => n.Name == name || n.Value == name);
+        public int Count(string name) => All.Count(n => n.Name == name || n.Value == name);
 
         public double WidthOf(string name) => Find(name)!.Bounds.Width;
 
@@ -57,27 +35,6 @@ public sealed class HelpTests
             Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
             Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
             Frame();
-        }
-
-        public void Type(string text)
-        {
-            if (!Input.CommitText(text))
-            {
-                throw new InvalidOperationException("The text is not focused.");
-            }
-
-            Frame();
-        }
-
-        public void Key(Goo.Key key, KeyModifiers modifiers = default)
-        {
-            Input.KeyPress(key, modifiers);
-            Input.KeyRelease(key, modifiers);
-            Frame();
-        }
-
-        protected override void RequestFrame()
-        {
         }
     }
 

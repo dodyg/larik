@@ -10,58 +10,33 @@ namespace Larik.Tests.U05;
 [NotInParallel]
 public sealed class OutlinerTests
 {
-    private sealed class Reader : AccessibilityAdapter
+    internal sealed class Host : HeadlessScreen
     {
-        public AccessibilityTree? Tree { get; private set; }
-
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
-    internal sealed class Host : EmbeddedWindowHost
-    {
-        private readonly Reader reader = new();
         private readonly Window window;
 
-        public Host(Window window, int height = 800)
+        public Host(Window window, int height = 800) : base(new WorkspaceWindow(window.Launcher), 1200, height)
         {
             this.window = window;
-            AccessibilityAdapter = reader;
-            var shell = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) };
-            _ = shell.Attach(this);
-            window.Launcher.Window = shell;
-            Resize(1200, height, 1200, height);
-            SetFocused(true);
-            Frame();
+            window.Launcher.Window = Window;
         }
 
         public string Text => window.Workspace.Current(window.Desk.Document!.Value);
 
-        public void Frame()
-        {
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-        }
+        public bool Says(string part) => All.Any(n => n.Name?.Contains(part, StringComparison.Ordinal) == true);
 
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
-
-        public bool Says(string part) => Under(reader.Tree!.Root!).Any(n => n.Name?.Contains(part, StringComparison.Ordinal) == true);
-
-        public bool Shows(string name) => Under(reader.Tree!.Root!).Any(n => n.Name == name);
+        public bool Shows(string name) => All.Any(n => n.Name == name);
 
         public void Press(string name)
         {
-            var node = Under(reader.Tree!.Root!).First(n => n.Name == name
+            var node = All.First(n => n.Name == name
                 || (name is "Undo" or "Redo" && n.Name?.StartsWith(name, StringComparison.Ordinal) == true));
-            var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
-            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
-            Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
-            Frame();
+            Press(node);
         }
 
         /// <summary>Takes hold of the mark of one line and lets go over another, at this part of its height.</summary>
         public void Drag(string from, string to, double down)
         {
-            var nodes = Under(reader.Tree!.Root!).ToList();
+            var nodes = All.ToList();
             var start = nodes.First(n => n.Name == $"Drag {from}").Bounds;
             var end = nodes.First(n => n.Name == $"Line: {to}").Bounds;
             var (x, y) = (end.X + 20, end.Y + (end.Height * down));
@@ -78,30 +53,6 @@ public sealed class OutlinerTests
         {
             window.Launcher.Window!.Input.SetSelection(start, end);
             Frame();
-        }
-
-        public void Type(string text)
-        {
-            foreach (var letter in text)
-            {
-                if (!Input.CommitText(letter.ToString()))
-                {
-                    throw new InvalidOperationException("No text is focused.");
-                }
-
-                Frame();
-            }
-        }
-
-        public void Key(Goo.Key key, KeyModifiers modifiers = default)
-        {
-            Input.KeyPress(key, modifiers);
-            Input.KeyRelease(key, modifiers);
-            Frame();
-        }
-
-        protected override void RequestFrame()
-        {
         }
     }
 

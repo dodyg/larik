@@ -10,43 +10,15 @@ namespace Larik.Tests.R08;
 [NotInParallel]
 public sealed class ReaderPlaceTests
 {
-    private sealed class Screen : AccessibilityAdapter
+    private sealed class Host : HeadlessScreen
     {
-        public AccessibilityTree? Tree { get; private set; }
+        public string Selected => Window.Input.SelectedText;
 
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
-    private sealed class Host : EmbeddedWindowHost
-    {
-        private readonly Screen screen = new();
-        private readonly Goo.Window goo;
-
-        public string Selected => goo.Input.SelectedText;
-
-        public Host(Window window)
+        public Host(Window window) : base(new WorkspaceWindow(window.Launcher), frames: 4)
         {
-            AccessibilityAdapter = screen;
-            goo = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) };
-            _ = goo.Attach(this);
-            Resize(1200, 800, 1200, 800);
-            SetFocused(true);
-            Frame();
         }
 
-        public void Frame()
-        {
-            for (var i = 0; i < 4; i++)
-            {
-                RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            }
-        }
-
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
-
-        public AccessibilityNode Named(string name) => Under(screen.Tree!.Root!).Last(n => n.Name == name || n.Value == name);
-
-        public IEnumerable<AccessibilityNode> All => Under(screen.Tree!.Root!);
+        public AccessibilityNode Named(string name) => All.Last(n => n.Name == name || n.Value == name);
 
         /// <summary>A click in the middle of what has this name, with the keys held.</summary>
         public void Click(string name, KeyModifiers held)
@@ -82,24 +54,10 @@ public sealed class ReaderPlaceTests
             Frame();
         }
 
-        public void Key(Goo.Key key, KeyModifiers held)
-        {
-            Input.KeyPress(key, held);
-            Input.KeyRelease(key, held);
-            Frame();
-        }
-
         public void Press(string name)
         {
             var node = Named(name);
-            var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
-            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
-            Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
-            Frame();
-        }
-
-        protected override void RequestFrame()
-        {
+            Press(node);
         }
     }
 

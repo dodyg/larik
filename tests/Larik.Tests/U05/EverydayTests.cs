@@ -1,5 +1,4 @@
 using Goo;
-using Goo.Embedding;
 using Larik.Desktop;
 using Window = Larik.Tests.U01.Window;
 
@@ -9,37 +8,12 @@ namespace Larik.Tests.U05;
 [NotInParallel]
 public sealed class EverydayTests
 {
-    private sealed class Reader : AccessibilityAdapter
+    private sealed class Host : HeadlessScreen
     {
-        public AccessibilityTree? Tree { get; private set; }
-
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
-    private sealed class Host : EmbeddedWindowHost
-    {
-        private readonly Reader reader = new();
-
-        public Host(Window window)
+        public Host(Window window) : base(new WorkspaceWindow(window.Launcher))
         {
-            AccessibilityAdapter = reader;
-            var shell = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) };
-            _ = shell.Attach(this);
-            window.Launcher.Window = shell;
-            Resize(1200, 800, 1200, 800);
-            SetFocused(true);
-            Frame();
+            window.Launcher.Window = Window;
         }
-
-        public void Frame()
-        {
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-        }
-
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
-
-        private IEnumerable<AccessibilityNode> All => Under(reader.Tree!.Root!);
 
         public bool Shows(string name) => All.Any(n => n.Name == name || n.Value == name);
 
@@ -49,10 +23,7 @@ public sealed class EverydayTests
         public void Press(string name)
         {
             var node = All.First(n => n.Name == name);
-            var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
-            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
-            Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
-            Frame();
+            Press(node);
         }
 
         public void Key(Key key, KeyModifiers? modifiers = null)
@@ -60,16 +31,6 @@ public sealed class EverydayTests
             Input.KeyPress(key, modifiers ?? KeyModifiers.Ctrl);
             Input.KeyRelease(key, modifiers ?? KeyModifiers.Ctrl);
             Frame();
-        }
-
-        public void Type(string text)
-        {
-            Input.CommitText(text);
-            Frame();
-        }
-
-        protected override void RequestFrame()
-        {
         }
     }
 
@@ -107,13 +68,13 @@ public sealed class EverydayTests
         window.Desk.Pane!.Handle.Focus();
         host.Frame();
         host.Key(Goo.Key.F);
-        host.Type("tide");
+        host.Insert("tide");
         window.Desk.Pane!.Handle.Focus();
         host.Frame();
 
         host.Key(Goo.Key.F);
         await Assert.That(host.Shows("Replace all")).IsTrue();
-        host.Type("wall");
+        host.Insert("wall");
 
         await Assert.That(host.Shows("1 place")).IsTrue();
     }
@@ -191,7 +152,7 @@ public sealed class EverydayTests
         host.Press("Read");
 
         host.Key(Goo.Key.N);
-        host.Type("Second");
+        host.Insert("Second");
         host.Key(Goo.Key.Enter, KeyModifiers.None);
 
         await Assert.That(window.Workspace.Nodes.Count).IsEqualTo(before + 1);
@@ -207,9 +168,9 @@ public sealed class EverydayTests
         host.Frame();
 
         host.Key(Goo.Key.P, KeyModifiers.Ctrl | KeyModifiers.Shift);
-        host.Type("New document");
+        host.Insert("New document");
         host.Key(Goo.Key.Enter, KeyModifiers.None);
-        host.Type("Third");
+        host.Insert("Third");
         host.Key(Goo.Key.Enter, KeyModifiers.None);
 
         await Assert.That(window.Workspace.Nodes.Select(n => n.Title)).Contains("Third");
@@ -227,7 +188,7 @@ public sealed class EverydayTests
         {
             var before = host.Named(command);
             host.Key(Goo.Key.P, KeyModifiers.Ctrl | KeyModifiers.Shift);
-            host.Type(command);
+            host.Insert(command);
             await Assert.That(host.Named(command)).IsEqualTo(before + 1);
             window.Desk.Pane!.Handle.Focus();
             host.Frame();

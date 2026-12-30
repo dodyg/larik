@@ -7,7 +7,7 @@
   <ItemGroup Label="Product">
     <PackageVersion Include="FSharp.Core" Version="11.0.102" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
-    <PackageVersion Include="Goo" Version="0.34.2" />
+    <PackageVersion Include="Goo" Version="0.34.3" />
     <PackageVersion Include="Goo.Widgets" Version="0.25.0" />
     <PackageVersion Include="R3" Version="1.3.1" />
     <PackageVersion Include="LeanCorpus" Version="4.2.2" />

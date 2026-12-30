@@ -294,7 +294,7 @@ public sealed class WritingDaysTests
         host.Frame();
         host.Key(Goo.Key.U, KeyModifiers.Ctrl | KeyModifiers.Shift);
         // Its row is far down the list, so it is searched for.
-        host.Type("Writing days");
+        host.Insert("Writing days");
         host.Press("Open Writing days");
 
         await Assert.That(host.Shows("This week: 1 day, 3 added, 0 removed")).IsTrue();

@@ -10,37 +10,12 @@ namespace Larik.Tests.U05;
 [NotInParallel]
 public sealed class ImagesPageTests
 {
-    private sealed class Reader : AccessibilityAdapter
+    private sealed class Host : HeadlessScreen
     {
-        public AccessibilityTree? Tree { get; private set; }
-
-        public void Update(AccessibilityTree tree) => Tree = tree;
-    }
-
-    private sealed class Host : EmbeddedWindowHost
-    {
-        private readonly Reader reader = new();
-
-        public Host(Window window)
+        public Host(Window window) : base(new WorkspaceWindow(window.Launcher), 1200, 1600)
         {
-            AccessibilityAdapter = reader;
-            var shell = new Goo.Window { Root = new WorkspaceWindow(window.Launcher) };
-            _ = shell.Attach(this);
-            window.Launcher.Window = shell;
-            Resize(1200, 1600, 1200, 1600);
-            SetFocused(true);
-            Frame();
+            window.Launcher.Window = Window;
         }
-
-        public void Frame()
-        {
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-            RenderFrame(TimeSpan.FromSeconds(1.0 / 60));
-        }
-
-        private static IEnumerable<AccessibilityNode> Under(AccessibilityNode node) => node.Children.SelectMany(Under).Prepend(node);
-
-        private IEnumerable<AccessibilityNode> All => Under(reader.Tree!.Root!);
 
         public bool Shows(string name) => All.Any(n => n.Name == name);
 
@@ -51,10 +26,7 @@ public sealed class ImagesPageTests
         public void Press(string name)
         {
             var node = All.First(n => n.Name?.StartsWith(name, StringComparison.Ordinal) == true);
-            var (x, y) = (node.Bounds.X + (node.Bounds.Width / 2), node.Bounds.Y + (node.Bounds.Height / 2));
-            Input.PointerPress(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 1);
-            Input.PointerRelease(1, PointerDevice.Mouse, x, y, PointerButton.Primary, KeyModifiers.None, 0);
-            Frame();
+            Press(node);
         }
 
         /// <summary>Presses, moves and lets go, at places counted from the upper left of what has the name.</summary>
@@ -67,27 +39,10 @@ public sealed class ImagesPageTests
             Frame();
         }
 
-        public void Type(string text)
-        {
-            foreach (var letter in text)
-            {
-                if (!Input.CommitText(letter.ToString()))
-                {
-                    throw new InvalidOperationException("No text is focused.");
-                }
-
-                Frame();
-            }
-        }
-
         public void Open()
         {
             Press("Library");
             Press("All images");
-        }
-
-        protected override void RequestFrame()
-        {
         }
     }
 
